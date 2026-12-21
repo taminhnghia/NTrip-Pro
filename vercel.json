@@ -1,0 +1,20 @@
+{
+  "rewrites": [
+    {
+      "source": "/vi/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/en/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/zh/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ja/:path*",
+      "destination": "/index.html"
+    }
+  ]
+}
