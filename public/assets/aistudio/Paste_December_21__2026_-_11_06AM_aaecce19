@@ -1,0 +1,1687 @@
+PROJECT: NTrip Pro
+TARGET VERSION: 1.3.1
+
+TASK:
+COMPLETE INDUSTRY-SPECIFIC CUSTOMER DETAIL PAGES,
+MARKETPLACE NAVIGATION, DYNAMIC STOREFRONTS,
+PRODUCT DETAIL PAGES AND FUNCTIONAL BOOKING UX.
+
+This is a focused corrective and visual upgrade
+to the existing NTrip Pro application.
+
+The current source contains V1.3 marketplace and
+multi-service venue foundations.
+
+The customer-facing industry-specific browsing
+and booking experience remains incomplete.
+
+Implement the actual source code changes.
+
+Do not return only explanations.
+
+Do not rebuild the application from scratch.
+
+Do not remove existing PMS, administration,
+partner management or marketplace functionality.
+
+==================================================
+01. PRIMARY CUSTOMER EXPERIENCE REQUIREMENT
+==================================================
+
+The current customer experience must be corrected.
+
+When a customer clicks a coffee shop,
+they must see a professional coffee shop page.
+
+When a customer clicks a restaurant,
+they must see a professional restaurant page.
+
+When a customer clicks a spa,
+they must see a professional spa service page.
+
+When a customer clicks a workshop,
+they must see a professional workshop page.
+
+When a customer clicks a sports venue,
+they must see a professional sports booking page.
+
+Every industry must have the appropriate:
+
+- Business information
+- Photography
+- Content hierarchy
+- Service catalog
+- Product detail experience
+- Availability selection
+- Booking workflow
+- Pricing presentation
+- Primary action buttons
+
+A generic ListingDetailPage with a different title
+is insufficient.
+
+Create distinct customer-facing experiences.
+
+==================================================
+02. EXISTING SOURCE CODE PROBLEMS
+==================================================
+
+Inspect the current implementation:
+
+src/App.tsx
+
+src/components/marketplace/ListingCard.tsx
+
+src/pages/marketplace/MarketplaceHomePage.tsx
+
+src/pages/marketplace/SearchCatalogPage.tsx
+
+src/pages/marketplace/ListingDetailPage.tsx
+
+src/pages/partner-site/DynamicStorefrontPage.tsx
+
+src/pages/marketplace/CartCheckoutPage.tsx
+
+src/pages/partner/WebsiteBuilderPage.tsx
+
+src/pages/partner/ServiceCatalogPage.tsx
+
+src/data/seeds/v13Seed.ts
+
+src/services/bookingMethodRegistry.ts
+
+src/services/productPricingService.ts
+
+src/services/sharedResourceService.ts
+
+src/stores/useMarketplaceStore.ts
+
+Review the following observed problems.
+
+PROBLEM 1:
+
+ListingCard currently defaults to:
+
+/[locale]/listing/[listing.id]
+
+SearchCatalogPage renders ListingCard without
+industry-specific destination resolution.
+
+PROBLEM 2:
+
+Marketplace homepage quick categories use
+hardcoded demonstration venue paths such as:
+
+/p/roar-farm/coffee
+/p/roar-farm/restaurant
+/p/roar-farm/spa
+/p/roar-farm/workshop
+
+PROBLEM 3:
+
+The generic ListingDetailPage focuses primarily
+on accommodation, tours and vehicle categories.
+
+PROBLEM 4:
+
+App.tsx defines a serviceUnitSlug route parameter,
+but DynamicStorefrontPage currently reads
+partnerSlug and wildcard splat without consistently
+reading serviceUnitSlug.
+
+PROBLEM 5:
+
+Some existing spa selections use hardcoded
+staff IDs, times and customer names.
+
+PROBLEM 6:
+
+A service resource may be allocated before
+a cart operation is completed.
+
+Repair the associated hold lifecycle.
+
+Preserve existing functionality while correcting
+these problems.
+
+==================================================
+03. STANDARD CUSTOMER INFORMATION ARCHITECTURE
+==================================================
+
+Implement five customer browsing levels.
+
+LEVEL 1:
+Marketplace Homepage
+
+LEVEL 2:
+Industry Discovery and Search Results
+
+LEVEL 3:
+Venue or Business Detail
+
+LEVEL 4:
+Service Unit Storefront
+
+LEVEL 5:
+Individual Product or Service Detail
+
+A single-service business may open directly
+on its specialized service unit page.
+
+A multi-service venue must support both:
+
+- Main venue overview
+- Direct service unit deep links
+
+Always provide navigation back to the
+appropriate parent category.
+
+Do not direct coffee, spa or restaurant customers
+back to the vehicle category.
+
+==================================================
+04. CENTRALIZED MARKETPLACE ROUTE RESOLVER
+==================================================
+
+Create a centralized industry-aware routing service.
+
+Suggested file:
+
+src/services/marketplaceRouteService.ts
+
+Create typed helpers:
+
+resolveIndustryRoute()
+resolveListingRoute()
+resolveVenueRoute()
+resolveServiceUnitRoute()
+resolveProductRoute()
+resolveBookingRoute()
+resolveBackNavigation()
+
+Do not duplicate route construction in multiple files.
+
+Every customer-facing listing card must use
+the same route resolver.
+
+Update:
+
+- Homepage featured listings
+- Homepage discovery categories
+- Search results
+- Destination pages
+- Nearby discovery
+- Recommendations
+- Favorite lists
+- Recently viewed
+- Related products
+- Partner websites
+- Shared links
+- QR links
+- Customer booking history
+- Build Your Trip
+
+Ensure the correct venue and service unit
+are always selected.
+
+Use explicit mapping between:
+
+MarketplaceListing
+Venue
+ServiceUnit
+Product
+ServiceOffering
+Partner
+
+Do not route a listing to an unrelated
+demonstration venue.
+
+If a legacy listing has no valid mapping,
+provide a category-specific fallback page
+with accurate available information.
+
+Do not fabricate a service catalog.
+
+==================================================
+05. ROUTE STRUCTURE
+==================================================
+
+Support industry discovery routes:
+
+/[locale]/coffee
+/[locale]/restaurants
+/[locale]/spa
+/[locale]/salons
+/[locale]/nail
+/[locale]/workshops
+/[locale]/craft-villages
+/[locale]/farms
+/[locale]/sports
+/[locale]/karaoke
+/[locale]/entertainment
+/[locale]/shops
+
+Support customer detail routes:
+
+/[locale]/coffee/[venueSlug]
+/[locale]/restaurants/[venueSlug]
+/[locale]/spa/[venueSlug]
+/[locale]/workshops/[venueSlug]
+/[locale]/sports/[venueSlug]
+
+Support canonical venue routes:
+
+/[locale]/p/[venueSlug]
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]/menu
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]/book
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]/products/[productSlug]
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]/services/[serviceSlug]
+
+Maintain working existing friendly routes:
+
+/vi/p/roar-farm/coffee
+/vi/p/roar-farm/restaurant
+/vi/p/roar-farm/spa
+/vi/p/roar-farm/workshop
+/vi/p/roar-farm/stay
+/vi/p/roar-farm/shop
+/vi/p/azure-bay-retreat/spa
+/vi/p/azure-bay-retreat/sports
+/vi/p/lantern-house-hoian/coffee
+
+Correctly read serviceUnitSlug from useParams.
+
+Support multiple service units of the same industry
+at a single venue.
+
+Use unique slugs rather than assuming one
+coffee shop or one spa per venue.
+
+Handle invalid venue, service and product combinations
+using meaningful localized error pages.
+
+==================================================
+06. HOMEPAGE CATEGORY NAVIGATION
+==================================================
+
+Replace hardcoded business destinations
+in industry category buttons.
+
+Clicking Coffee:
+
+Open the coffee discovery page containing
+multiple coffee shops.
+
+Clicking Restaurants:
+
+Open the restaurant discovery page.
+
+Clicking Spa:
+
+Open the spa discovery page.
+
+Clicking Workshop:
+
+Open the workshop discovery page.
+
+Clicking Sports:
+
+Open the sports venue discovery page.
+
+Featured business cards may link directly
+to their own appropriate venue detail page.
+
+Distinguish clearly between:
+
+- Category navigation
+- Venue navigation
+- Service unit navigation
+- Product navigation
+
+Add a visible Industry Showcase section
+on the public homepage.
+
+Display at least:
+
+- Coffee
+- Restaurants
+- Spa
+- Workshops
+- Sports
+- Tours
+- Motorbike rental
+- Accommodation
+
+Every tile must have working navigation.
+
+==================================================
+07. PREMIUM INDUSTRY DISCOVERY PAGES
+==================================================
+
+Create distinct discovery experiences.
+
+Each industry page includes:
+
+- Industry-specific hero
+- Relevant photography
+- Search
+- Destination selector
+- Nearby search
+- Industry-specific filters
+- Sort options
+- List and grid views
+- Map fallback when necessary
+- Featured businesses
+- Available-now section
+- Related categories
+
+COFFEE FILTERS:
+
+- Specialty coffee
+- Vietnamese coffee
+- Garden coffee
+- Mountain view
+- Beach view
+- Rooftop
+- Working space
+- Pet friendly
+- Breakfast
+- Workshop available
+- Takeaway
+- Parking
+- Open now
+- Price range
+
+RESTAURANT FILTERS:
+
+- Cuisine
+- Table availability
+- Guest count
+- Indoor or outdoor
+- Private room
+- Vegetarian
+- Seafood
+- BBQ
+- Family friendly
+- Group dining
+- Price per person
+
+SPA FILTERS:
+
+- Service category
+- Appointment date
+- Available time
+- Treatment duration
+- Individual or couple
+- Specialist availability
+- Price range
+
+WORKSHOP FILTERS:
+
+- Activity category
+- Start date
+- Duration
+- Language
+- Available seats
+- Skill level
+- Suitable age
+- Group size
+- Included materials
+
+SPORTS FILTERS:
+
+- Sport type
+- Date
+- Time
+- Number of courts
+- Indoor or outdoor
+- Equipment rental
+- Coach availability
+- Hourly price
+
+Do not show irrelevant accommodation search fields
+for these industries.
+
+==================================================
+08. INDUSTRY-SPECIFIC COMPONENTS
+==================================================
+
+Create reusable but visually differentiated
+storefront components.
+
+Suggested components:
+
+CoffeeStorefront
+RestaurantStorefront
+SpaStorefront
+WorkshopStorefront
+SportsStorefront
+FarmStorefront
+RetailStorefront
+SalonStorefront
+NailStorefront
+KaraokeStorefront
+
+Create an industry template registry.
+
+Each template defines:
+
+- Header style
+- Hero composition
+- Relevant tabs
+- Product cards
+- Booking form
+- Availability component
+- Primary CTA
+- Secondary CTA
+- Scheduling logic
+- Related products
+- Relevant information blocks
+
+Use shared UI components where appropriate.
+
+Each template must have a genuinely specialized
+customer experience.
+
+==================================================
+09. COFFEE SHOP DETAIL PAGE
+==================================================
+
+Create a premium coffee shop storefront.
+
+Visual direction:
+
+- Warm coffee photography
+- Natural atmosphere
+- Editorial food photography
+- Modern menu cards
+- Strong product hierarchy
+- Recognizable partner identity
+
+HEADER:
+
+- Coffee shop logo
+- Cover image
+- Photo gallery
+- Business name
+- Business category
+- Rating
+- Review count
+- Opening hours
+- Open or closed status
+- Address
+- Distance when available
+- Average price range
+- Follow
+- Favorite
+- Share
+- Directions
+
+Sticky navigation:
+
+- Tổng quan
+- Thực đơn
+- Đặt bàn
+- Workshop
+- Không gian
+- Sản phẩm
+- Đánh giá
+
+Coffee menu categories:
+
+- Best Sellers
+- Vietnamese Coffee
+- Espresso
+- Milk Coffee
+- Signature Drinks
+- Cold Brew
+- Tea
+- Smoothies
+- Juice
+- Desserts
+- Breakfast
+- Combos
+- Packaged Coffee
+- Coffee Equipment
+
+Create visually rich product cards.
+
+Each product card must show:
+
+- Product-specific photo
+- Product name
+- Short description
+- Current price
+- Original price when applicable
+- Availability
+- Favorite button
+- Quick add button
+- Product detail link
+
+Desktop:
+
+Menu category navigation on the left.
+Product menu in the center.
+Sticky order summary on the right.
+
+Mobile:
+
+Horizontal sticky category tabs.
+Touch-friendly menu cards.
+Sticky bottom cart summary.
+
+Customer actions:
+
+Xem menu
+Đặt món
+Đặt bàn
+Mang đi
+Hẹn giờ
+Đăng ký workshop
+
+==================================================
+10. INDIVIDUAL COFFEE PRODUCT DETAIL
+==================================================
+
+Create an individual product detail page
+and responsive quick customization sheet.
+
+Example:
+
+ROAR Vietnamese Iced Milk Coffee
+
+Show:
+
+- Large product photography
+- Product gallery
+- Name
+- Description
+- Flavor information
+- Ingredients
+- Allergen information when supplied
+- Base price
+- Available variants
+- Preparation time
+- Availability
+
+Configurable options:
+
+Size:
+S
+M
+L
+
+Brewing:
+Traditional Phin
+Espresso
+
+Strength:
+Light
+Medium
+Bold
+
+Sugar:
+0%
+30%
+50%
+70%
+100%
+
+Ice:
+No ice
+Less ice
+Regular
+Extra ice
+
+Milk:
+Condensed milk
+Fresh milk
+Alternative milk when available
+
+Extras:
+Coffee shot
+Toppings
+Additional ingredients
+
+Fulfillment:
+
+Dine in
+Takeaway
+Scheduled pickup
+Delivery when enabled
+
+Allow:
+
+- Product-specific option groups
+- Required options
+- Multiple optional selections
+- Quantity
+- Preparation notes
+- Scheduled collection
+- Save favorite configuration
+- Add to cart
+- Buy now
+
+Calculate the live final price.
+
+Example:
+
+Base price 35000 VND.
+Large size +10000 VND.
+Extra shot +15000 VND.
+
+Final unit price 60000 VND.
+
+Preserve all customer selections in the cart,
+checkout, order history and preparation ticket.
+
+==================================================
+11. RESTAURANT DETAIL PAGE
+==================================================
+
+Create a dedicated restaurant storefront.
+
+Show:
+
+- Restaurant photography
+- Signature menu
+- Cuisine
+- Average spending per guest
+- Opening hours
+- Seating capacity
+- Available seating areas
+- Parking
+- Facilities
+- Service charges
+- Deposit conditions
+- Reservation policy
+- Customer reviews
+
+Tabs:
+
+- Tổng quan
+- Thực đơn
+- Set Menu
+- Sơ đồ bàn
+- Phòng riêng
+- Đặt tiệc
+- Ưu đãi
+- Đánh giá
+
+Support:
+
+1. Table reservation only.
+2. Table reservation with pre-order.
+3. Individual food ordering.
+4. Group set menu.
+5. Private dining.
+6. Scheduled pickup.
+7. Event quotation.
+
+Create an interactive table map.
+
+Display:
+
+- Table number
+- Capacity
+- Location
+- Availability
+- Deposit
+- Minimum spend
+
+Allow users to select:
+
+- Dining date
+- Arrival time
+- Guest count
+- Seating area
+- Specific table when supported
+- Individual menu items
+- Quantity
+- Serving time
+- Special requirements
+
+Create individual food detail pages.
+
+Include:
+
+- Food photograph
+- Ingredients
+- Portion size
+- Preparation preferences
+- Spice level when applicable
+- Dietary information when supplied
+- Optional additions
+- Quantity
+- Final price
+
+Maintain a sticky dining summary.
+
+Customer CTAs:
+
+Đặt bàn
+Chọn món
+Đặt tiệc
+Đặt trước
+
+==================================================
+12. SPA AND WELLNESS DETAIL PAGE
+==================================================
+
+Create a dedicated spa storefront.
+
+Visual direction:
+
+- Calm premium wellness experience
+- Professional treatment photography
+- Clean typography
+- Soft neutral surfaces
+- Clear service duration and pricing
+
+Header information:
+
+- Spa name
+- Photo gallery
+- Opening hours
+- Address
+- Service categories
+- Facilities
+- Reviews
+- Current appointment availability
+
+Tabs:
+
+- Tổng quan
+- Liệu trình
+- Chuyên viên
+- Không gian
+- Gói dịch vụ
+- Thẻ thành viên
+- Đánh giá
+
+Service cards must include:
+
+- Service-specific photo
+- Name
+- Short description
+- Duration
+- Price
+- Available booking options
+
+Create individual spa service detail pages.
+
+Each detail includes:
+
+- Detailed service description
+- Service steps
+- Duration
+- Included products
+- Preparation information
+- Customer considerations
+- Optional upgrades
+- Eligible staff
+- Available rooms
+- Deposit rules
+- Rescheduling policy
+- Cancellation policy
+
+Booking wizard:
+
+Step 1:
+Select treatment.
+
+Step 2:
+Select duration and optional upgrades.
+
+Step 3:
+Select preferred specialist or any available
+qualified specialist.
+
+Step 4:
+Select date.
+
+Step 5:
+Display real available time slots from demo data.
+
+Step 6:
+Select individual or couple session.
+
+Step 7:
+Review price and confirm.
+
+Remove hardcoded default customer names.
+
+Remove hardcoded universal therapist IDs.
+
+Derive eligible employees from:
+
+- Venue
+- Service unit
+- Employee qualifications
+- Service requirements
+- Staff working hours
+- Current resource availability
+
+Validate simultaneous availability of:
+
+- Required therapist
+- Treatment room
+- Spa bed
+- Required equipment
+- Setup and cleanup time
+
+Do not reserve resources permanently
+when a customer simply opens the booking form.
+
+Use temporary holds with expiration when necessary.
+
+Release holds when:
+
+- Selection changes
+- Customer removes item from cart
+- Customer cancels booking
+- Hold expires
+- Customer changes supplier
+- Checkout fails
+
+Customer CTAs:
+
+Xem liệu trình
+Chọn chuyên viên
+Xem lịch trống
+Đặt lịch ngay
+
+==================================================
+13. WORKSHOP AND CRAFT VILLAGE DETAIL PAGE
+==================================================
+
+Create an inspiring cultural experience storefront.
+
+The layout should prioritize:
+
+- Storytelling
+- Artisan photography
+- Finished product examples
+- Workshop details
+- Session schedule
+- Learning experience
+
+Header:
+
+- Workshop name
+- Venue
+- Instructor or artisan
+- Duration
+- Available languages
+- Maximum capacity
+- Price per participant
+- Next available session
+
+Tabs:
+
+- Giới thiệu
+- Chương trình
+- Nghệ nhân
+- Thành phẩm
+- Lịch trải nghiệm
+- Đánh giá
+- Hỏi đáp
+
+Create individual workshop detail pages.
+
+Include:
+
+- Hero photography
+- Activity description
+- Instructor profile
+- Learning outcomes
+- Step-by-step program
+- Materials provided
+- Products participants can take home
+- Additional material charges
+- Suitable participant ages
+- Skill levels
+- Available language
+- Meeting point
+- Transportation information
+- Weather policy
+- Cancellation policy
+- Finished product delivery options
+
+Support:
+
+- Individual registration
+- Group registration
+- Private workshop
+- Corporate experience
+- Multi-session course
+- Custom quotation
+
+Provide session selection.
+
+Show:
+
+- Start time
+- End time
+- Available seats
+- Instructor
+- Session language
+- Adult price
+- Child price
+- Available material packages
+
+Customer CTAs:
+
+Đăng ký ngay
+Đặt lớp riêng
+Mua vé trải nghiệm
+Nhận báo giá đoàn
+
+==================================================
+14. SPORTS VENUE DETAIL PAGE
+==================================================
+
+Create a specialized sports venue experience.
+
+Support:
+
+- Pickleball
+- Badminton
+- Tennis
+- Football
+- Golf
+- Swimming
+- Billiards
+- Bowling
+
+Public information:
+
+- Venue photos
+- Court count
+- Court surface
+- Indoor or outdoor
+- Changing facilities
+- Parking
+- Lighting
+- Equipment rental
+- Coach availability
+- Opening hours
+- Peak pricing
+- Off-peak pricing
+
+Create an interactive availability matrix.
+
+Rows:
+Specific courts.
+
+Columns:
+Time slots.
+
+Users can:
+
+- Select a date
+- Select a court
+- Select consecutive time slots
+- Add equipment
+- Add sports accessories
+- Add beverages
+- Select coach
+- Create recurring booking request
+- Invite participants
+- View cost per participant
+
+Display available, reserved, held and blocked slots.
+
+Prevent invalid overlapping court reservations.
+
+Customer CTAs:
+
+Chọn sân
+Đặt sân ngay
+Thuê dụng cụ
+Đặt huấn luyện viên
+
+==================================================
+15. MULTI-SERVICE VENUE DETAIL EXPERIENCE
+==================================================
+
+Create a premium dedicated main page
+for multi-service venues.
+
+Example:
+
+ROAR Coffee & Experience Farm
+
+Show configurable service category cards:
+
+- Coffee House
+- Restaurant
+- Coffee Farm
+- Coffee Workshop
+- Spa and Wellness
+- Yoga Garden
+- Homestay
+- Camping
+- Retail Shop
+- Event Space
+- Photography
+- Motorbike Rental
+
+Every category card must show:
+
+- Relevant individual photograph
+- Service unit name
+- Service description
+- Starting price when available
+- Opening status
+- Booking availability
+- Correct action label
+
+Clicking a service category must open
+its specialized storefront.
+
+At the top provide:
+
+- Venue identity
+- Gallery
+- Video
+- Story
+- Location
+- Amenities
+- Contact
+- Opening status
+
+Below provide:
+
+- Available services
+- Popular products
+- Featured experiences
+- Combined packages
+- Upcoming workshops
+- Recommended itinerary
+- Reviews
+- Related services
+
+Maintain one shared customer cart.
+
+Allow quick navigation between service units
+without losing product selections.
+
+==================================================
+16. ADDITIONAL INDUSTRY TEMPLATES
+==================================================
+
+Prepare specialized configurable templates for:
+
+SALON:
+
+Service pricing.
+Hairstylist.
+Portfolio.
+Appointment.
+Hair length options.
+Additional products.
+
+NAIL:
+
+Design gallery.
+Nail style selection.
+Technician.
+Service duration.
+Appointment.
+
+FARM:
+
+Farm introduction.
+Seasonal activities.
+Harvest experience.
+Admission tickets.
+Local products.
+
+KARAOKE:
+
+Room gallery.
+Room capacity.
+Hourly price.
+Available hours.
+Food and beverage pre-order.
+
+RETAIL:
+
+Product catalog.
+Variants.
+Available stock.
+Pickup.
+Delivery.
+
+TOUR:
+
+Itinerary.
+Departure.
+Pickup.
+Guide.
+Participant count.
+
+VEHICLE:
+
+Fleet specifications.
+Rental duration.
+Availability.
+Deposit.
+Pickup and return.
+
+Use existing booking capabilities.
+
+Do not create visual-only booking controls.
+
+==================================================
+17. CUSTOMER BOOKING AND CART INTEGRITY
+==================================================
+
+Ensure all new customer actions connect
+to existing authoritative booking services.
+
+Maintain:
+
+- Listing ID
+- Venue ID
+- Service unit ID
+- Product ID
+- Service offering ID
+- Selected options
+- Quantity
+- Date and time
+- Assigned resources
+- Staff
+- Funnel source
+- Distribution channel
+- Actual supplier
+- Reseller agreement
+- Financial allocation
+
+Support adding coffee, spa, restaurant and workshop
+services to the same customer cart.
+
+Preserve separate fulfillment groups.
+
+Validate:
+
+- Business operating status
+- Product availability
+- Required options
+- Price
+- Inventory
+- Staff
+- Shared resources
+- Reservation duration
+- Customer confirmation
+- Reseller agreement
+
+Prevent a single booking action from
+confirming unrelated service groups.
+
+If an add-to-cart operation fails,
+release any temporary resources created
+specifically for that failed operation.
+
+Show confirmation only after the relevant
+operation succeeds.
+
+==================================================
+18. HIGH-QUALITY DEMONSTRATION DATA
+==================================================
+
+Expand the existing V1.3 demo data.
+
+Create at least:
+
+- 8 coffee shops
+- 8 restaurants
+- 5 spa businesses
+- 5 workshop venues
+- 5 sports venues
+- 3 multi-service venues
+
+Provide multiple distinct businesses so customers
+can browse each category before selecting one.
+
+Each coffee shop should have a meaningful menu.
+
+Each restaurant should have categories,
+food items and seating information.
+
+Each spa should have its own eligible
+therapists and service menu.
+
+Each workshop should have unique session data.
+
+Each sports venue should have individual courts.
+
+Minimum content targets:
+
+- 15 coffee menu items per coffee shop
+- 20 food items per restaurant
+- 8 services per spa
+- 4 workshop offerings per workshop venue
+- 3 bookable resources per sports venue
+
+Use fictional business identities.
+
+Use deterministic generated sample data
+with industry-specific attributes.
+
+Preserve existing IDs and user-modified records.
+
+Implement a versioned IndexedDB migration
+for existing V1.3 installations.
+
+Do not require users to reset all existing data
+to see new industry pages.
+
+==================================================
+19. VISUAL QUALITY AND MEDIA
+==================================================
+
+Use relevant product-specific imagery.
+
+Coffee menu items must use coffee-related photos.
+
+Restaurant items must use relevant food images.
+
+Spa services must use appropriate wellness imagery.
+
+Workshops must use relevant craft, coffee,
+art or activity photographs.
+
+Sports venues must show corresponding courts.
+
+Do not reuse unrelated hotel photos
+for coffee products or spa treatments.
+
+Do not display random generic travel photography
+for every menu item.
+
+Use authorized media assets.
+
+Provide consistent local fallback assets.
+
+Create a centralized media registry.
+
+Ensure images have:
+
+- Appropriate crop
+- Responsive sizes
+- Alt text
+- Lazy loading
+- Stable aspect ratio
+- Error fallback
+
+Create distinct customer-facing visual experiences
+for different partner brands.
+
+Keep NTrip Pro navigation consistent.
+
+==================================================
+20. MOBILE CUSTOMER EXPERIENCE
+==================================================
+
+Prioritize mobile order conversion.
+
+Coffee:
+
+Sticky category tabs.
+Quick add button.
+Product customization bottom sheet.
+Sticky cart total.
+
+Restaurant:
+
+Sticky reservation summary.
+Guest count picker.
+Table map.
+Menu selection.
+
+Spa:
+
+Date picker.
+Available time chips.
+Therapist cards.
+Treatment summary.
+
+Workshop:
+
+Session cards.
+Participant picker.
+Schedule and availability.
+Sticky registration action.
+
+Sports:
+
+Scrollable booking matrix.
+Court selector.
+Duration picker.
+Live price total.
+
+Validate at:
+
+360px
+390px
+430px
+768px
+1024px
+1440px
+
+Prevent overlap between mobile navigation,
+shopping cart bars and booking buttons.
+
+==================================================
+21. LANGUAGE SUPPORT
+==================================================
+
+Maintain complete four-language support.
+
+Vietnamese
+English
+Simplified Chinese
+Japanese
+
+Translate:
+
+- Industry category names
+- Product names
+- Service descriptions
+- Menu category names
+- Storefront tabs
+- Product options
+- Booking instructions
+- Availability labels
+- Confirmation states
+- Errors
+- CTA labels
+
+Remove hardcoded Vietnamese customer-facing text
+from the upgraded components.
+
+Maintain:
+
+VND
+USD
+CNY
+JPY
+
+Preserve the current business, route,
+product and cart state during language changes.
+
+==================================================
+22. PARTNER CONTENT MANAGEMENT
+==================================================
+
+Connect the public industry pages to
+the partner management system.
+
+A partner must be able to:
+
+- Edit business profile
+- Edit opening hours
+- Add photos
+- Create service categories
+- Create menu products
+- Configure product options
+- Configure appointment services
+- Manage staff
+- Manage availability
+- Manage tables
+- Manage workshop sessions
+- Manage prices
+- Pause individual offerings
+- Preview public pages
+- Publish storefront changes
+
+Changes must be visible on the public
+demonstration storefront.
+
+Avoid separate public and management datasets
+containing inconsistent information.
+
+Create a clear preview link:
+
+Xem trang khách hàng
+
+Display this action on each venue and
+service unit management page.
+
+==================================================
+23. REQUIRED END-TO-END BROWSER SCENARIOS
+==================================================
+
+SCENARIO A - COFFEE
+
+1. Open marketplace homepage.
+2. Click Coffee category.
+3. See multiple coffee shops.
+4. Open a coffee shop.
+5. View its unique menu.
+6. Open a specific drink.
+7. Select sugar, ice and size.
+8. Select pickup time.
+9. Add product to cart.
+10. Complete demo checkout.
+11. Verify preparation ticket.
+
+SCENARIO B - RESTAURANT
+
+1. Open restaurant discovery.
+2. Select a restaurant.
+3. View its own food menu.
+4. Select dining date and time.
+5. Select table.
+6. Add three dishes.
+7. Confirm reservation.
+8. Verify restaurant receives table booking
+   and scheduled food order.
+
+SCENARIO C - SPA
+
+1. Open spa discovery.
+2. Select a spa other than ROAR Farm.
+3. Open a treatment.
+4. Select a qualified employee belonging
+   to that spa.
+5. View available slots.
+6. Select time.
+7. Add appointment.
+8. Remove appointment.
+9. Verify temporary resources are released.
+10. Book another valid appointment.
+
+SCENARIO D - WORKSHOP
+
+1. Open workshop discovery.
+2. Select a workshop.
+3. Read the activity details.
+4. Select session.
+5. Select two participants.
+6. Confirm registration.
+7. Verify seat inventory.
+
+SCENARIO E - MULTI-SERVICE
+
+1. Open ROAR Coffee & Experience Farm.
+2. Select coffee.
+3. Add a customized beverage.
+4. Navigate to spa.
+5. Add a treatment.
+6. Navigate to workshop.
+7. Register for an activity.
+8. Verify the shared customer cart.
+9. Complete demo checkout.
+10. Verify separate fulfillment groups.
+
+SCENARIO F - PARTNER EDIT
+
+1. Open partner management.
+2. Change coffee product price.
+3. Disable one product.
+4. Publish changes.
+5. Open the public coffee page.
+6. Verify updated price.
+7. Verify unavailable product status.
+
+==================================================
+24. AUTOMATED REGRESSION TESTS
+==================================================
+
+Preserve existing meaningful tests.
+
+Add regression coverage for:
+
+01. Coffee category opens coffee discovery.
+02. Spa category opens spa discovery.
+03. Restaurant category opens restaurant discovery.
+04. Workshop category opens workshop discovery.
+05. ListingCard resolves correct venue.
+06. ListingCard resolves correct service unit.
+07. Correct serviceUnitSlug handling.
+08. Invalid service unit returns appropriate error.
+09. Product deep link refresh works.
+10. Industry-specific back navigation.
+11. Different coffee shops have distinct menus.
+12. Spa employee belongs to selected venue.
+13. Ineligible therapist cannot be booked.
+14. Coffee option price calculation.
+15. Product required option validation.
+16. Restaurant table availability.
+17. Restaurant pre-order preservation.
+18. Workshop capacity.
+19. Sports consecutive slots.
+20. Shared resource conflicts.
+21. Cart removal releases resource hold.
+22. Failed cart operation releases hold.
+23. Mixed service order independence.
+24. Partner menu edits appear publicly.
+25. Existing IndexedDB data migration.
+26. Locale switching preserves product route.
+27. Four-language translation completeness.
+28. Customer without accommodation may order.
+29. No unrelated venue fallback.
+30. Existing PMS workflows remain functional.
+
+Use actual rendered component or browser tests
+for navigation scenarios where supported.
+
+Do not replace UI navigation tests with
+meaningless static string assertions.
+
+==================================================
+25. RELEASE ACCEPTANCE
+==================================================
+
+The release is acceptable when:
+
+- Customers discover multiple businesses per industry.
+- Each business has a working detail page.
+- Coffee pages contain functional individual menus.
+- Restaurant pages support table and food booking.
+- Spa pages provide actual appointment selection.
+- Workshops provide actual session registration.
+- Sports venues provide bookable resource selection.
+- Multi-service venues expose independent storefronts.
+- Product detail pages support direct URLs.
+- Customer cart integrates all supported services.
+- Partner management edits update public information.
+- All four languages remain functional.
+- Existing PMS and marketplace operations are preserved.
+
+Do not claim completion based only on new files,
+routes, component names or seed data.
+
+Verify actual user navigation and functional actions.
+
+==================================================
+26. IMPLEMENTATION PRIORITIES
+==================================================
+
+PHASE 1:
+Repair marketplace routes and navigation.
+
+PHASE 2:
+Implement coffee, restaurant, spa, workshop
+and sports discovery pages.
+
+PHASE 3:
+Implement their specialized business detail pages.
+
+PHASE 4:
+Implement individual product and service detail pages.
+
+PHASE 5:
+Connect booking, cart and partner operations.
+
+PHASE 6:
+Expand meaningful demo content and photography.
+
+PHASE 7:
+Test mobile layouts, routing and functionality.
+
+Prioritize fully functional customer experiences.
+
+Do not spend implementation time on unrelated
+new administration or enterprise modules.
+
+==================================================
+27. FINAL DELIVERY
+==================================================
+
+Run available commands:
+
+npm install
+npm run lint
+npm run check:i18n
+npm run test:run
+npm run build
+
+Execute browser tests when supported.
+
+Provide:
+
+1. Actual pages implemented.
+2. Actual customer URLs for testing.
+3. Coffee shop demo URL.
+4. Restaurant demo URL.
+5. Spa demo URL.
+6. Workshop demo URL.
+7. Sports demo URL.
+8. Multi-service venue demo URL.
+9. Individual product detail demo URL.
+10. Files created.
+11. Files modified.
+12. Test results.
+13. Build results.
+14. Remaining limitations.
+
+Include desktop and mobile screenshots
+when the environment supports them.
+
+Do not fabricate successful test results.
+
+Keep demo mode operational.
+
+Do not require paid APIs.
+
+Start implementation immediately.
+
+TARGET RELEASE:
+NTrip Pro V1.3.1
+
+PRIMARY OBJECTIVE:
+
+Customers must be able to discover a business,
+open a genuinely industry-specific detail page,
+explore its products and services,
+customize their selections and complete a booking.

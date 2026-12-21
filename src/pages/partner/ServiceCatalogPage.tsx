@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Download, Plus, Search, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, Download, ExternalLink, Pencil, Plus, Search, X } from 'lucide-react';
 import { HERO_ASSETS } from '../../config/brand';
+import { useI18n } from '../../hooks/useI18n';
+import { resolveProductRoute, slugifyItem } from '../../services/marketplaceRouteService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
 import type { ProductMaster } from '../../types/v13';
 import { formatCurrency } from '../../utils/currency';
 
 export function ServiceCatalogPage({ defaultSection }: { defaultSection?: string }) {
+  const { locale } = useI18n();
   const { db, currency, pushToast } = useAppStore();
   const { toggleProductSoldOut, upsertProduct, bulkUpdateProductPrices } = useMarketplaceStore();
   const v13 = db?.marketplace?.v13;
@@ -18,6 +22,8 @@ export function ServiceCatalogPage({ defaultSection }: { defaultSection?: string
   const [draftName, setDraftName] = useState('');
   const [draftPrice, setDraftPrice] = useState(45000);
   const [draftType, setDraftType] = useState<ProductMaster['productType']>('DRINK');
+  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
+  const [editingPriceVal, setEditingPriceVal] = useState<number>(0);
 
   const filtered = useMemo(() => {
     if (!v13) return [];
@@ -60,6 +66,7 @@ export function ServiceCatalogPage({ defaultSection }: { defaultSection?: string
       serviceUnitId: targetUnit.id,
       menuSection: 'Mới thêm',
       category: targetUnit.category,
+      slug: slugifyItem(draftName.trim()),
       name: draftName.trim(),
       localizedName: { vi: draftName.trim(), en: draftName.trim(), zh: draftName.trim(), ja: draftName.trim() },
       description: draftName.trim(),
@@ -177,36 +184,111 @@ export function ServiceCatalogPage({ defaultSection }: { defaultSection?: string
               <th className="p-3 font-semibold text-right">Giá vốn</th>
               <th className="p-3 font-semibold text-right">Giá bán</th>
               <th className="p-3 font-semibold text-center">Trạng thái bán</th>
+              <th className="p-3 font-semibold text-right">Khách hàng</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((p) => (
-              <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:bg-slate-50/70">
-                <td className="p-3 font-mono text-slate-500">{p.sku}</td>
-                <td className="p-3 font-semibold">
-                  <div>{p.name}</div>
-                  <div className="text-[11px] font-normal text-slate-500">{p.menuSection}</div>
-                </td>
-                <td className="p-3">{p.productType}</td>
-                <td className="p-3 tabular-nums">{p.optionGroupIds.length} nhóm</td>
-                <td className="p-3 text-right tabular-nums text-slate-500">{formatCurrency(p.costPriceVnd, currency)}</td>
-                <td className="p-3 text-right tabular-nums font-bold">{formatCurrency(p.retailPriceVnd, currency)}</td>
-                <td className="p-3 text-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const res = toggleProductSoldOut(p.id, !p.soldOut);
-                      pushToast('info', res.message);
-                    }}
-                    className={`px-3 py-1 rounded-lg font-semibold ${
-                      p.soldOut ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
-                    }`}
-                  >
-                    {p.soldOut ? 'Tạm hết' : 'Đang bán'}
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {filtered.map((p) => {
+              const parentVenue = v13.venues.find((v) => v.id === p.venueId);
+              const parentUnit = v13.serviceUnits.find((u) => u.id === p.serviceUnitId);
+              const previewUrl =
+                parentVenue && parentUnit
+                  ? resolveProductRoute({
+                      locale,
+                      venueSlug: parentVenue.slug,
+                      serviceUnitSlug: parentUnit.slug,
+                      product: p,
+                    })
+                  : null;
+              const isEditing = editingPriceId === p.id;
+              return (
+                <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800 last:border-b-0 hover:bg-slate-50/70">
+                  <td className="p-3 font-mono text-slate-500">{p.sku}</td>
+                  <td className="p-3 font-semibold">
+                    <div>{p.name}</div>
+                    <div className="text-[11px] font-normal text-slate-500">{p.menuSection}</div>
+                  </td>
+                  <td className="p-3">{p.productType}</td>
+                  <td className="p-3 tabular-nums">{p.optionGroupIds.length} nhóm</td>
+                  <td className="p-3 text-right tabular-nums text-slate-500">{formatCurrency(p.costPriceVnd, currency)}</td>
+                  <td className="p-3 text-right tabular-nums font-bold">
+                    {isEditing ? (
+                      <div className="inline-flex items-center gap-1 justify-end">
+                        <input
+                          type="number"
+                          min={0}
+                          step={1000}
+                          value={editingPriceVal}
+                          onChange={(e) => setEditingPriceVal(Number(e.target.value))}
+                          className="w-24 h-7 px-2 rounded border border-slate-300 text-right tabular-nums text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingPriceVal > 0) {
+                              upsertProduct({ ...p, retailPriceVnd: editingPriceVal });
+                              pushToast('success', `Đã cập nhật giá ${p.name}`);
+                            }
+                            setEditingPriceId(null);
+                          }}
+                          className="p-1 rounded bg-emerald-600 text-white"
+                          title="Lưu giá"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingPriceId(null)}
+                          className="p-1 rounded border border-slate-200 text-slate-500"
+                          title="Hủy"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPriceId(p.id);
+                          setEditingPriceVal(p.retailPriceVnd);
+                        }}
+                        className="inline-flex items-center gap-1 hover:text-[#0066FF]"
+                        title="Nhấn để sửa giá"
+                      >
+                        {formatCurrency(p.retailPriceVnd, currency)}
+                        <Pencil className="w-3 h-3 opacity-50" />
+                      </button>
+                    )}
+                  </td>
+                  <td className="p-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = toggleProductSoldOut(p.id, !p.soldOut);
+                        pushToast('info', res.message);
+                      }}
+                      className={`px-3 py-1 rounded-lg font-semibold ${
+                        p.soldOut ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {p.soldOut ? 'Tạm hết' : 'Đang bán'}
+                    </button>
+                  </td>
+                  <td className="p-3 text-right whitespace-nowrap">
+                    {previewUrl ? (
+                      <Link
+                        to={previewUrl}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-[#0066FF] hover:bg-blue-50"
+                      >
+                        Xem trang khách hàng <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

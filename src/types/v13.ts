@@ -25,7 +25,31 @@ export type StorefrontThemeId =
   | 'T07_ADVENTURE'
   | 'T08_MOBILITY'
   | 'T09_RETREAT'
-  | 'T10_LOCAL';
+  | 'T10_LOCAL'
+  | 'T01_LUXURY_GOLD'
+  | 'T02_PREMIUM_BLACK'
+  | 'T03_MINIMAL_WHITE'
+  | 'T04_SCANDINAVIAN'
+  | 'T05_JAPANESE_ZEN'
+  | 'T06_KOREAN_PASTEL'
+  | 'T07_TROPICAL_GREEN'
+  | 'T08_OCEAN_BLUE'
+  | 'T09_MOUNTAIN_PINE'
+  | 'T10_VINTAGE_COFFEE'
+  | 'T11_INDUSTRIAL'
+  | 'T12_MODERN_URBAN'
+  | 'T13_VIETNAMESE_HERITAGE'
+  | 'T14_INDOCHINE'
+  | 'T15_ORGANIC_FARM'
+  | 'T16_WELLNESS_BEIGE'
+  | 'T17_SPORT_DYNAMIC'
+  | 'T18_CREATIVE_COLORFUL'
+  | 'T19_FAMILY_FRIENDLY'
+  | 'T20_ADVENTURE_OUTDOOR'
+  | 'T21_FINE_DINING'
+  | 'T22_STREET_FOOD'
+  | 'T23_ARTISAN_CRAFT'
+  | 'T24_CONTEMPORARY_FASHION';
 
 export type ServiceUnitType =
   | 'COFFEE'
@@ -106,6 +130,11 @@ export interface Venue {
   rating: number | null;
   reviewCount: number;
   tags: string[];
+  industryGroupId?: string;
+  subtypeCode?: string;
+  isMultiService?: boolean;
+  priceRangeLabel?: string;
+  amenities?: string[];
   blocks: StorefrontBlock[];
   version: number;
   updatedAt: string;
@@ -219,6 +248,9 @@ export interface ProductMaster {
   soldOut: boolean;
   active: boolean;
   savedFavoriteCount: number;
+  slug?: string;
+  originalPriceVnd?: number;
+  attributes?: Record<string, string | number | boolean | string[]>;
 }
 
 export type SharedResourceType =
@@ -270,6 +302,8 @@ export interface ResourceAllocation {
   bufferEndTime: string; // HH:mm including cleanupMinutes
   unitsReserved: number;
   status: 'HELD' | 'CONFIRMED' | 'RELEASED' | 'CANCELLED';
+  cartItemId?: string;
+  expiresAt?: string;
   note?: string;
 }
 
@@ -496,4 +530,6 @@ export interface MarketplaceV13Database {
   itineraries: TripItinerary[];
   sharedExpenses: SharedExpenseAllocation[];
   industryConfigs: IndustryCategoryConfig[];
+  datasetMode?: 'LIGHT' | 'STANDARD' | 'FULL';
+  migrationVersion?: number;
 }

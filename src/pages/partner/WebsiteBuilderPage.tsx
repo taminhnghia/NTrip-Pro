@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ExternalLink, Monitor, Smartphone } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
-import { STOREFRONT_THEMES } from '../../data/seeds/v13Seed';
+import { resolveStorefrontTheme, STOREFRONT_THEME_PRESETS } from '../../config/storefrontThemes';
 import { useI18n } from '../../hooks/useI18n';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
@@ -25,7 +25,7 @@ export function WebsiteBuilderPage() {
 
   if (!v13 || !venue) return null;
 
-  const activeTheme = STOREFRONT_THEMES.find((t) => t.id === themeId) ?? STOREFRONT_THEMES[0];
+  const activeTheme = resolveStorefrontTheme(themeId);
 
   const handleSelectVenue = (id: string) => {
     const next = v13.venues.find((v) => v.id === id);
@@ -38,7 +38,7 @@ export function WebsiteBuilderPage() {
   };
 
   const handleSelectTheme = (id: StorefrontThemeId) => {
-    const preset = STOREFRONT_THEMES.find((t) => t.id === id);
+    const preset = STOREFRONT_THEME_PRESETS.find((t) => t.id === id || t.legacyId === id);
     setThemeId(id);
     if (preset) {
       setPrimaryColor(preset.primaryHex);
@@ -75,14 +75,14 @@ export function WebsiteBuilderPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Website Builder (10 Themes · 30 Blocks)"
+        title={`Website Builder (${STOREFRONT_THEME_PRESETS.length} Themes · 30 Blocks)`}
         subtitle={`Đang cấu hình storefront động cho: ${venue.name}`}
         actions={
           <Link
             to={`/${locale}/p/${venue.slug}`}
             className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50"
           >
-            Xem storefront thật <ExternalLink className="w-3.5 h-3.5" />
+            Xem trang khách hàng <ExternalLink className="w-3.5 h-3.5" />
           </Link>
         }
       />
@@ -101,23 +101,29 @@ export function WebsiteBuilderPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-2">10 Theme Presets</label>
-            <div className="grid grid-cols-2 gap-2">
-              {STOREFRONT_THEMES.map((th) => (
-                <button
-                  key={th.id}
-                  type="button"
-                  onClick={() => handleSelectTheme(th.id)}
-                  className={`p-2 rounded-xl border text-left text-xs transition-colors ${
-                    themeId === th.id ? 'border-[#0066FF] bg-blue-50/50 dark:bg-blue-950/30' : 'border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: th.primaryHex }} />
-                    <span className="font-semibold truncate">{th.name}</span>
-                  </div>
-                </button>
-              ))}
+            <label className="block text-xs font-semibold text-slate-600 mb-2">
+              {STOREFRONT_THEME_PRESETS.length} Theme Presets
+            </label>
+            <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+              {STOREFRONT_THEME_PRESETS.map((th) => {
+                const isSelected = activeTheme.id === th.id;
+                return (
+                  <button
+                    key={th.id}
+                    type="button"
+                    onClick={() => handleSelectTheme(th.id as StorefrontThemeId)}
+                    className={`p-2 rounded-xl border text-left text-xs transition-colors ${
+                      isSelected ? 'border-[#0066FF] bg-blue-50/50 dark:bg-blue-950/30' : 'border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: th.primaryHex }} />
+                      <span className="font-semibold truncate">{th.name}</span>
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5 truncate">{th.layoutFamily}</div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

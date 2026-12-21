@@ -160,6 +160,10 @@ export interface MarketplaceListing {
   ticketId?: string;
   experienceId?: string;
   packageId?: string;
+  venueId?: string;
+  serviceUnitId?: string;
+  industryGroupId?: string;
+  subtypeCode?: string;
   latitude: number;
   longitude: number;
   cancellationPolicy: string;

@@ -116,7 +116,7 @@ export function checkSharedResourceAvailability(params: {
     (a) =>
       a.resourceId === resource.id &&
       a.date === date &&
-      (a.status === 'CONFIRMED' || a.status === 'HELD') &&
+      isAllocationActive(a) &&
       intervalsOverlap(startTime, bufferEndTime, a.startTime, a.bufferEndTime),
   );
 
@@ -191,4 +191,62 @@ export function buildResourceAllocationRecord(params: {
     status: 'CONFIRMED',
     note: params.note,
   };
+}
+
+export function isAllocationActive(alloc: ResourceAllocation, nowMs = Date.now()): boolean {
+  if (alloc.status === 'CONFIRMED') return true;
+  if (alloc.status === 'HELD') {
+    if (!alloc.expiresAt) return true;
+    return new Date(alloc.expiresAt).getTime() > nowMs;
+  }
+  return false;
+}
+
+export function filterActiveAllocations(allocations: ResourceAllocation[], nowMs = Date.now()): ResourceAllocation[] {
+  return allocations.filter((a) => isAllocationActive(a, nowMs));
+}
+
+export function buildTemporaryHoldRecord(params: {
+  id: string;
+  resource: SharedResource;
+  serviceUnitId: string;
+  cartItemId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  holdMinutes?: number;
+  unitsReserved?: number;
+  note?: string;
+}): ResourceAllocation {
+  const expiresAt = new Date(Date.now() + (params.holdMinutes ?? 10) * 60_000).toISOString();
+  return {
+    id: params.id,
+    resourceId: params.resource.id,
+    serviceUnitId: params.serviceUnitId,
+    orderId: `cart-hold-${params.cartItemId}`,
+    fulfillmentGroupId: `fg-hold-${params.cartItemId}`,
+    cartItemId: params.cartItemId,
+    date: params.date,
+    startTime: params.startTime,
+    endTime: params.endTime,
+    bufferEndTime: fromMinutes(toMinutes(params.endTime) + params.resource.cleanupMinutes),
+    unitsReserved: params.unitsReserved ?? 1,
+    status: 'HELD',
+    expiresAt,
+    note: params.note,
+  };
+}
+
+export function getEligibleStaffForServiceUnit(
+  resources: SharedResource[],
+  venueId: string,
+  serviceUnitId: string,
+): SharedResource[] {
+  return resources.filter(
+    (r) =>
+      r.active &&
+      r.venueId === venueId &&
+      (r.type === 'STAFF' || r.type === 'INSTRUCTOR') &&
+      (r.serviceUnitIds.length === 0 || r.serviceUnitIds.includes(serviceUnitId)),
+  );
 }

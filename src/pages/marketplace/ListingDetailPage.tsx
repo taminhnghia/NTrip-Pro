@@ -20,6 +20,7 @@ import {
 } from '../../services/marketplaceInventoryService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
+import { resolveBackNavigation } from '../../services/marketplaceRouteService';
 import { formatCurrency } from '../../utils/currency';
 import { addDaysIso, daysBetween, todayIso } from '../../utils/date';
 
@@ -174,12 +175,14 @@ export function ListingDetailPage() {
     if (goCheckout) navigate(`/${locale}/cart`);
   };
 
+  const backNav = resolveBackNavigation({ locale, category: listing.category });
+
   return (
     <MarketplaceLayout>
       <div className="max-w-7xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-6">
-          <Link to={`/${locale}/${listing.category === 'STAY' ? 'stays' : listing.category === 'TOUR' ? 'tours' : 'vehicles'}`} className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-[#0066FF]">
-            <ArrowLeft className="w-4 h-4" /> Quay lại danh sách
+          <Link to={backNav.to} className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-[#0066FF]">
+            <ArrowLeft className="w-4 h-4" /> Quay lại {backNav.label[locale]}
           </Link>
           <button
             type="button"

@@ -47,8 +47,11 @@ import { BusinessMarketingPage } from './pages/business/BusinessMarketingPage';
 import { PartnerRegisterPage } from './pages/partner-auth/PartnerRegisterPage';
 import { PartnerWebsitePage } from './pages/partner-site/PartnerWebsitePage';
 import { DynamicStorefrontPage } from './pages/partner-site/DynamicStorefrontPage';
+import { ProductDetailPage } from './pages/partner-site/ProductDetailPage';
 import { GuestPortalPage } from './pages/guest/GuestPortalPage';
 import { BuildYourTripPage } from './pages/marketplace/BuildYourTripPage';
+import { IndustryDiscoveryPage } from './pages/marketplace/IndustryDiscoveryPage';
+import { ShowcaseCenterPage } from './pages/marketplace/ShowcaseCenterPage';
 
 // v1.1.0–v1.3.0 BE01 Partner Upgrades & BE02 Platform Admin
 import { PartnerInboxPage } from './pages/partner/PartnerInboxPage';
@@ -199,9 +202,24 @@ export default function App() {
           <Route path="/:locale/transfers" element={<LocaleSync><SearchCatalogPage mode="TRANSFERS" /></LocaleSync>} />
           <Route path="/:locale/tickets" element={<LocaleSync><SearchCatalogPage mode="TICKETS" /></LocaleSync>} />
           <Route path="/:locale/experiences" element={<LocaleSync><SearchCatalogPage mode="EXPERIENCES" /></LocaleSync>} />
-          <Route path="/:locale/restaurants" element={<LocaleSync><SearchCatalogPage mode="RESTAURANTS" /></LocaleSync>} />
-          <Route path="/:locale/coffee" element={<LocaleSync><SearchCatalogPage mode="COFFEE" /></LocaleSync>} />
-          <Route path="/:locale/spa" element={<LocaleSync><SearchCatalogPage mode="SPA" /></LocaleSync>} />
+          <Route path="/:locale/restaurants" element={<LocaleSync><IndustryDiscoveryPage industry="restaurants" /></LocaleSync>} />
+          <Route path="/:locale/restaurants/:venueSlug" element={<LocaleSync><DynamicStorefrontPage forcedIndustry="RESTAURANT" /></LocaleSync>} />
+          <Route path="/:locale/coffee" element={<LocaleSync><IndustryDiscoveryPage industry="coffee" /></LocaleSync>} />
+          <Route path="/:locale/coffee/:venueSlug" element={<LocaleSync><DynamicStorefrontPage forcedIndustry="COFFEE" /></LocaleSync>} />
+          <Route path="/:locale/spa" element={<LocaleSync><IndustryDiscoveryPage industry="spa" /></LocaleSync>} />
+          <Route path="/:locale/spa/:venueSlug" element={<LocaleSync><DynamicStorefrontPage forcedIndustry="SPA" /></LocaleSync>} />
+          <Route path="/:locale/salons" element={<LocaleSync><IndustryDiscoveryPage industry="salons" /></LocaleSync>} />
+          <Route path="/:locale/nail" element={<LocaleSync><IndustryDiscoveryPage industry="nail" /></LocaleSync>} />
+          <Route path="/:locale/workshops" element={<LocaleSync><IndustryDiscoveryPage industry="workshops" /></LocaleSync>} />
+          <Route path="/:locale/workshops/:venueSlug" element={<LocaleSync><DynamicStorefrontPage forcedIndustry="WORKSHOP" /></LocaleSync>} />
+          <Route path="/:locale/craft-villages" element={<LocaleSync><IndustryDiscoveryPage industry="craft-villages" /></LocaleSync>} />
+          <Route path="/:locale/farms" element={<LocaleSync><IndustryDiscoveryPage industry="farms" /></LocaleSync>} />
+          <Route path="/:locale/sports" element={<LocaleSync><IndustryDiscoveryPage industry="sports" /></LocaleSync>} />
+          <Route path="/:locale/sports/:venueSlug" element={<LocaleSync><DynamicStorefrontPage forcedIndustry="SPORTS" /></LocaleSync>} />
+          <Route path="/:locale/karaoke" element={<LocaleSync><IndustryDiscoveryPage industry="karaoke" /></LocaleSync>} />
+          <Route path="/:locale/entertainment" element={<LocaleSync><IndustryDiscoveryPage industry="entertainment" /></LocaleSync>} />
+          <Route path="/:locale/shops" element={<LocaleSync><IndustryDiscoveryPage industry="shops" /></LocaleSync>} />
+          <Route path="/:locale/showcase" element={<LocaleSync><ShowcaseCenterPage /></LocaleSync>} />
           <Route path="/:locale/packages" element={<LocaleSync><SearchCatalogPage mode="PACKAGES" /></LocaleSync>} />
           <Route path="/:locale/deals" element={<LocaleSync><SearchCatalogPage mode="DEALS" /></LocaleSync>} />
           <Route path="/:locale/guides" element={<LocaleSync><SearchCatalogPage mode="GUIDES" /></LocaleSync>} />
@@ -228,6 +246,10 @@ export default function App() {
           <Route path="/:locale/p/:partnerSlug/stay" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="stay" /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/shop" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="shop" /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/sports" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="sports" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug/products/:productSlug" element={<LocaleSync><ProductDetailPage /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug/services/:serviceSlug" element={<LocaleSync><ProductDetailPage /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug/menu" element={<LocaleSync><DynamicStorefrontPage /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug/book" element={<LocaleSync><DynamicStorefrontPage /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug" element={<LocaleSync><DynamicStorefrontPage /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/*" element={<LocaleSync><DynamicStorefrontPage /></LocaleSync>} />
           <Route path="/:locale/legacy-site/:partnerSlug" element={<LocaleSync><PartnerWebsitePage /></LocaleSync>} />

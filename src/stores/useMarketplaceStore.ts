@@ -37,9 +37,15 @@ import {
   validateCartInventoryAtomic,
 } from '../services/transactionEngine';
 import { calculateConfiguredProductPrice, validateQuickReorder } from '../services/productPricingService';
-import { buildResourceAllocationRecord, checkSharedResourceAvailability } from '../services/sharedResourceService';
+import {
+  buildResourceAllocationRecord,
+  buildTemporaryHoldRecord,
+  checkSharedResourceAvailability,
+  getEligibleStaffForServiceUnit,
+} from '../services/sharedResourceService';
 import { allocateSharedExpense, issueLoyaltyPoints } from '../services/departmentFinanceService';
 import { generateB2BSeed } from '../data/seeds/b2bSeed';
+import { applyV131Migration } from '../data/seeds/v131Seed';
 import { generateV13Seed } from '../data/seeds/v13Seed';
 import type { DemoDatabase, Reservation, ReservationServiceLine } from '../types/domain';
 import type {
@@ -283,6 +289,7 @@ interface MarketplaceUiState {
     orderMode?: KitchenTicket['orderMode'];
     requestedServingAt?: string;
     createKdsTicket?: boolean;
+    resourceHold?: { resourceId: string; date: string; startTime: string; endTime: string; note?: string };
   }) => MarketplaceActionResult;
   createKitchenTicket: (ticket: Omit<KitchenTicket, 'id' | 'createdAt'>) => MarketplaceActionResult;
   updateKitchenTicketStatus: (ticketId: string, status: KitchenTicketStatus) => MarketplaceActionResult;
@@ -321,6 +328,8 @@ interface MarketplaceUiState {
     published: boolean;
   }) => MarketplaceActionResult;
   updateIndustryConfig: (configId: string, patch: Partial<IndustryCategoryConfig>) => MarketplaceActionResult;
+  releaseCartItemHolds: (cartItemId: string) => void;
+  setDatasetMode: (mode: 'LIGHT' | 'STANDARD' | 'FULL') => MarketplaceActionResult;
 }
 
 function buildPmsReservationForListing(
@@ -584,6 +593,14 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
           items: mkt.cart.items.filter((i) => i.id !== itemId),
           updatedAt: new Date().toISOString(),
         },
+        v13: mkt.v13
+          ? {
+              ...mkt.v13,
+              resourceAllocations: mkt.v13.resourceAllocations.map((ra) =>
+                ra.cartItemId === itemId && ra.status === 'HELD' ? { ...ra, status: 'RELEASED' } : ra,
+              ),
+            }
+          : mkt.v13,
       },
     }));
   },
@@ -609,13 +626,26 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
   },
 
   clearCart: () => {
-    mutateDb((db, mkt) => ({
-      ...db,
-      marketplace: {
-        ...mkt,
-        cart: { ...mkt.cart, items: [], voucherCode: undefined, updatedAt: new Date().toISOString() },
-      },
-    }));
+    mutateDb((db, mkt) => {
+      const cartItemIds = new Set(mkt.cart.items.map((i) => i.id));
+      return {
+        ...db,
+        marketplace: {
+          ...mkt,
+          cart: { ...mkt.cart, items: [], voucherCode: undefined, updatedAt: new Date().toISOString() },
+          v13: mkt.v13
+            ? {
+                ...mkt.v13,
+                resourceAllocations: mkt.v13.resourceAllocations.map((ra) =>
+                  ra.cartItemId && cartItemIds.has(ra.cartItemId) && ra.status === 'HELD'
+                    ? { ...ra, status: 'RELEASED' }
+                    : ra,
+                ),
+              }
+            : mkt.v13,
+        },
+      };
+    });
   },
 
   checkoutCart: (customer) => {
@@ -917,6 +947,21 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
         commissions: newCommissions,
         distributionRequests: newDistributions,
         cart: { ...currMkt.cart, items: [], voucherCode: undefined, updatedAt: nowIso },
+        v13: currMkt.v13
+          ? {
+              ...currMkt.v13,
+              resourceAllocations: currMkt.v13.resourceAllocations.map((ra) => {
+                if (
+                  ra.status === 'HELD' &&
+                  ra.cartItemId &&
+                  currMkt.cart.items.some((ci) => ci.id === ra.cartItemId)
+                ) {
+                  return { ...ra, status: 'CONFIRMED', orderId, expiresAt: undefined };
+                }
+                return ra;
+              }),
+            }
+          : currMkt.v13,
       },
     }));
 
@@ -2066,6 +2111,9 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
     const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
     const product = v13.products.find((p) => p.id === input.productId);
     if (!product) return { ok: false, message: 'Không tìm thấy sản phẩm/dịch vụ.' };
+    if (product.soldOut || !product.active) {
+      return { ok: false, errorCode: 'SOLD_OUT', message: `"${product.name}" hiện tạm ngưng nhận đặt.` };
+    }
     const priced = calculateConfiguredProductPrice({
       product,
       optionGroups: v13.optionGroups,
@@ -2076,18 +2124,54 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
       return { ok: false, errorCode: priced.errorCode, message: priced.message ?? 'Cấu hình tùy chọn chưa hợp lệ.' };
     }
 
+    const cartItemId = `ci-v13-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    let pendingHold: ReturnType<typeof buildTemporaryHoldRecord> | undefined;
+    if (input.resourceHold) {
+      const resource = v13.sharedResources.find((r) => r.id === input.resourceHold!.resourceId);
+      if (!resource || resource.venueId !== product.venueId) {
+        return { ok: false, errorCode: 'INVALID_RESOURCE', message: 'Chuyên viên/tài nguyên không thuộc cơ sở dịch vụ đã chọn.' };
+      }
+      if (resource.type === 'STAFF' || resource.type === 'INSTRUCTOR') {
+        const eligible = getEligibleStaffForServiceUnit(v13.sharedResources, product.venueId, product.serviceUnitId);
+        if (!eligible.some((e) => e.id === resource.id)) {
+          return { ok: false, errorCode: 'INELIGIBLE_STAFF', message: `Chuyên viên "${resource.name}" không phụ trách dịch vụ này.` };
+        }
+      }
+      const resCheck = checkSharedResourceAvailability({
+        resource,
+        allocations: v13.resourceAllocations,
+        date: input.resourceHold.date,
+        startTime: input.resourceHold.startTime,
+        endTime: input.resourceHold.endTime,
+      });
+      if (!resCheck.ok) {
+        return { ok: false, errorCode: resCheck.code, message: resCheck.message ?? 'Tài nguyên đã kín lịch.' };
+      }
+      pendingHold = buildTemporaryHoldRecord({
+        id: `ra-hold-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+        resource,
+        serviceUnitId: product.serviceUnitId,
+        cartItemId,
+        date: input.resourceHold.date,
+        startTime: input.resourceHold.startTime,
+        endTime: input.resourceHold.endTime,
+        holdMinutes: APP_CONFIG.defaultHoldDurationMinutes,
+        note: input.resourceHold.note,
+      });
+    }
+
     const unit = v13.serviceUnits.find((u) => u.id === product.serviceUnitId);
     const partnerId = unit?.partnerId ?? mkt.partners[0].id;
     const nowIso = new Date().toISOString();
     const cartItem: CartItem = {
-      id: `ci-v13-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: cartItemId,
       listingId: product.id,
       partnerId,
       venueId: product.venueId,
       serviceUnitId: product.serviceUnitId,
       productId: product.id,
       tableId: input.tableId,
-      resourceId: input.resourceId,
+      resourceId: input.resourceHold?.resourceId ?? input.resourceId,
       selectedOptions: priced.snapshots,
       category: product.category,
       title: priced.snapshots.length > 0
@@ -2145,11 +2229,20 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
           v13: {
             ...currV13,
             kitchenTickets: nextTickets,
+            resourceAllocations: pendingHold
+              ? [pendingHold, ...currV13.resourceAllocations]
+              : currV13.resourceAllocations,
           },
         },
       };
     });
-    return { ok: true, message: `Đã thêm "${product.name}" (${priced.lineTotalVnd.toLocaleString('vi-VN')}₫).`, id: cartItem.id };
+    return {
+      ok: true,
+      message: pendingHold
+        ? `Đã giữ tạm lịch (${APP_CONFIG.defaultHoldDurationMinutes} phút) và thêm "${product.name}" vào giỏ.`
+        : `Đã thêm "${product.name}" (${priced.lineTotalVnd.toLocaleString('vi-VN')}₫).`,
+      id: cartItem.id,
+    };
   },
 
   createKitchenTicket: (ticket) => {
@@ -2517,5 +2610,32 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
       };
     });
     return { ok: true, message: 'Đã cập nhật cấu hình ngành hàng.' };
+  },
+
+  releaseCartItemHolds: (cartItemId) => {
+    mutateDb((curr, currMkt) => {
+      if (!currMkt.v13) return curr;
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...currMkt.v13,
+            resourceAllocations: currMkt.v13.resourceAllocations.map((ra) =>
+              ra.cartItemId === cartItemId && ra.status === 'HELD' ? { ...ra, status: 'RELEASED' } : ra,
+            ),
+          },
+        },
+      };
+    });
+  },
+
+  setDatasetMode: (mode) => {
+    const currDb = useAppStore.getState().db;
+    if (!currDb) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const upgraded = applyV131Migration(currDb, mode);
+    void saveDemoDatabase(upgraded);
+    useAppStore.setState({ db: upgraded });
+    return { ok: true, message: `Đã chuyển bộ dữ liệu demo sang chế độ ${mode}.` };
   },
 }));

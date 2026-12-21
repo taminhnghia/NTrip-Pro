@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom';
 import { Heart, MapPin, Star } from 'lucide-react';
+import { SafeImage } from '../common/SafeImage';
+import { mapProductTypeToMediaCategory, type MediaCategory } from '../../config/mediaRegistry';
 import { useI18n } from '../../hooks/useI18n';
+import { resolveListingRoute } from '../../services/marketplaceRouteService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
 import type { MarketplaceListing } from '../../types/marketplace';
@@ -16,6 +19,18 @@ const UNIT_LABELS: Record<MarketplaceListing['priceUnit'], string> = {
   PACKAGE: '/ gói',
 };
 
+function listingMediaCategory(cat: MarketplaceListing['category'], title: string): MediaCategory {
+  if (cat === 'COFFEE') return 'COFFEE';
+  if (cat === 'RESTAURANT') return 'RESTAURANT';
+  if (cat === 'SPA') return 'SPA';
+  if (cat === 'STAY') return 'STAY';
+  if (cat === 'TOUR') return 'TOUR';
+  if (cat === 'MOTORBIKE' || cat === 'CAR' || cat === 'TRANSFER') return 'VEHICLE';
+  if (cat === 'SHOPPING') return 'RETAIL';
+  if (cat === 'EXPERIENCE') return mapProductTypeToMediaCategory('WORKSHOP', title);
+  return 'WORKSHOP';
+}
+
 export function ListingCard({ listing, basePath }: { listing: MarketplaceListing; basePath?: string }) {
   const { locale, t } = useI18n();
   const { currency, db } = useAppStore();
@@ -23,17 +38,17 @@ export function ListingCard({ listing, basePath }: { listing: MarketplaceListing
 
   const customer = db?.marketplace?.customers.find((c) => c.id === activeCustomerId);
   const wished = customer?.wishlistIds.includes(listing.id) ?? false;
-  const href = basePath ? `${basePath}/${listing.id}` : `/${locale}/listing/${listing.id}`;
+  const href = basePath ? `${basePath}/${listing.id}` : resolveListingRoute(locale, listing, db);
 
   return (
     <article className="group flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
       <div className="relative aspect-[4/3] overflow-hidden bg-slate-100 dark:bg-slate-800">
         <Link to={href} className="block w-full h-full">
-          <img
+          <SafeImage
             src={listing.imageUrl}
             alt={listing.title}
-            loading="lazy"
-            referrerPolicy="no-referrer"
+            category={listingMediaCategory(listing.category, listing.title)}
+            seedKey={listing.id}
             className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-500"
           />
         </Link>

@@ -2,6 +2,7 @@ import { APP_CONFIG } from '../config/app';
 import { generateB2BSeed } from '../data/seeds/b2bSeed';
 import { generateDemoDatabase, SCHEMA_VERSION } from '../data/seeds/demoSeed';
 import { generateMarketplaceSeed } from '../data/seeds/marketplaceSeed';
+import { applyV131Migration } from '../data/seeds/v131Seed';
 import { generateV13Seed } from '../data/seeds/v13Seed';
 import type { DemoDatabase, OnboardingDraft } from '../types/domain';
 
@@ -36,6 +37,9 @@ function ensureMarketplaceSlice(db: DemoDatabase): DemoDatabase {
         v13: generateV13Seed(nextDb, nextDb.marketplace),
       },
     };
+  }
+  if (nextDb.marketplace?.v13 && nextDb.marketplace.v13.migrationVersion !== 131) {
+    nextDb = applyV131Migration(nextDb);
   }
   return nextDb;
 }

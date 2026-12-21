@@ -5,6 +5,7 @@ import { ListingCard } from '../../components/marketplace/ListingCard';
 import { useI18n } from '../../hooks/useI18n';
 import { MarketplaceLayout } from '../../layouts/MarketplaceLayout';
 import { useAppStore } from '../../stores/useAppStore';
+import { resolveListingRoute } from '../../services/marketplaceRouteService';
 import type { MarketplaceCategory } from '../../types/marketplace';
 import { matchesSearch } from '../../utils/search';
 
@@ -160,8 +161,11 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
         {/* Videos View */}
         {mode === 'VIDEOS' && (
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {mkt.videos.map((v) => (
-              <a key={v.id} href={`/${locale}/listing/${v.linkedListingId}`} className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-slate-900">
+            {mkt.videos.map((v) => {
+              const target = mkt.listings.find((l) => l.id === v.linkedListingId);
+              const href = target ? resolveListingRoute(locale, target, db) : `/${locale}/listing/${v.linkedListingId}`;
+              return (
+              <a key={v.id} href={href} className="group relative aspect-[3/4] rounded-xl overflow-hidden bg-slate-900">
                 <img src={v.coverImage} alt={v.title} referrerPolicy="no-referrer" className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-500" />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-4 right-4 text-white">
@@ -169,7 +173,8 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
                   <div className="mt-1 font-semibold text-sm">{v.title}</div>
                 </div>
               </a>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -259,7 +264,7 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
                   {filteredListings.slice(0, 20).map((l) => (
                     <a
                       key={l.id}
-                      href={`/${locale}/listing/${l.id}`}
+                      href={resolveListingRoute(locale, l, db)}
                       className="flex gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[#0066FF] bg-white dark:bg-slate-900"
                     >
                       <img src={l.imageUrl} alt={l.title} referrerPolicy="no-referrer" className="w-20 h-20 rounded-lg object-cover shrink-0" />

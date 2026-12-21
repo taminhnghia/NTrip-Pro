@@ -20,9 +20,12 @@ import {
   Utensils,
 } from 'lucide-react';
 import { ListingCard } from '../../components/marketplace/ListingCard';
+import { SafeImage } from '../../components/common/SafeImage';
+import { getCategoryMediaUrl, mapUnitTypeToMediaCategory } from '../../config/mediaRegistry';
 import { HERO_ASSETS } from '../../config/brand';
 import { useI18n } from '../../hooks/useI18n';
 import { MarketplaceLayout } from '../../layouts/MarketplaceLayout';
+import { resolveIndustryRoute } from '../../services/marketplaceRouteService';
 import { useAppStore } from '../../stores/useAppStore';
 import { addDaysIso, todayIso } from '../../utils/date';
 
@@ -262,17 +265,17 @@ export function MarketplaceHomePage() {
       </section>
 
       <div className="max-w-7xl mx-auto px-4 space-y-16 mt-12">
-        {/* Quick Category Strip */}
+        {/* Quick Category Strip — navigates to Industry Discovery pages (NEVER hardcoded single venue) */}
         <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
           {[
-            { to: `/${locale}/p/roar-farm/coffee`, icon: Coffee, title: 'Cà phê', sub: 'ROAR Farm' },
-            { to: `/${locale}/p/roar-farm/restaurant`, icon: Utensils, title: 'Nhà hàng', sub: 'Đặt bàn' },
-            { to: `/${locale}/p/roar-farm/spa`, icon: Sparkles, title: 'Spa', sub: 'Trị liệu' },
-            { to: `/${locale}/p/roar-farm/workshop`, icon: Store, title: 'Workshop', sub: '15 lớp học' },
-            { to: `/${locale}/stays`, icon: Building2, title: 'Lưu trú', sub: '100 chỗ ở' },
-            { to: `/${locale}/p/azure-bay-retreat/sports`, icon: Compass, title: 'Thể thao', sub: 'Pickleball' },
-            { to: `/${locale}/vehicles?cat=MOTORBIKE`, icon: Bike, title: 'Thuê xe', sub: '150 xe' },
-            { to: `/${locale}/build-your-trip`, icon: Route, title: 'Hành trình', sub: '3N2Đ mẫu' },
+            { to: resolveIndustryRoute(locale, 'coffee'), icon: Coffee, title: 'Cà phê', sub: `${venues.filter((v) => v.industryGroupId === 'IG02_COFFEE').length}+ quán riêng` },
+            { to: resolveIndustryRoute(locale, 'restaurants'), icon: Utensils, title: 'Nhà hàng', sub: `${venues.filter((v) => v.industryGroupId === 'IG03_RESTAURANT').length}+ phong cách` },
+            { to: resolveIndustryRoute(locale, 'spa'), icon: Sparkles, title: 'Spa', sub: `${venues.filter((v) => v.industryGroupId === 'IG05_SPA').length}+ spa trị liệu` },
+            { to: resolveIndustryRoute(locale, 'workshops'), icon: Store, title: 'Workshop', sub: `${venues.filter((v) => v.industryGroupId === 'IG12_WORKSHOPS').length}+ xưởng nghề` },
+            { to: resolveIndustryRoute(locale, 'stays'), icon: Building2, title: 'Lưu trú', sub: 'Khách sạn & Villa' },
+            { to: resolveIndustryRoute(locale, 'sports'), icon: Compass, title: 'Thể thao', sub: `${venues.filter((v) => v.industryGroupId === 'IG07_SPORTS').length}+ cụm sân` },
+            { to: resolveIndustryRoute(locale, 'vehicles', { cat: 'MOTORBIKE' }), icon: Bike, title: 'Thuê xe', sub: 'Xe máy & Ô tô' },
+            { to: `/${locale}/showcase`, icon: Route, title: 'Showcase', sub: '15 ngành · 24 theme' },
           ].map((c) => {
             const Icon = c.icon;
             return (
@@ -287,6 +290,52 @@ export function MarketplaceHomePage() {
               </Link>
             );
           })}
+        </section>
+
+        {/* Industry Showcase Section */}
+        <section>
+          <div className="flex items-end justify-between mb-6 gap-4">
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight">Khám phá theo ngành dịch vụ</h2>
+              <p className="text-sm text-slate-500 mt-1">
+                Mỗi ngành có trang khám phá, bộ lọc, thực đơn và quy trình đặt chỗ chuyên biệt riêng
+              </p>
+            </div>
+            <Link to={`/${locale}/showcase`} className="text-sm font-semibold text-[#0066FF] hover:underline inline-flex items-center gap-1 whitespace-nowrap">
+              Mở Showcase Center <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { key: 'coffee' as const, title: 'Cà phê & Roastery', desc: 'Phin Việt, Specialty, Coworking, Acoustic', media: 'COFFEE' as const },
+              { key: 'restaurants' as const, title: 'Nhà hàng & Ẩm thực', desc: 'Hải sản, BBQ, Fine Dining, Lẩu, Chay', media: 'RESTAURANT' as const },
+              { key: 'spa' as const, title: 'Spa & Trị liệu', desc: 'Herbal, Couple Spa, Head Spa, Wellness', media: 'SPA' as const },
+              { key: 'workshops' as const, title: 'Workshop & Làng nghề', desc: 'Gốm, Đèn lồng, Nấu ăn, Rang cà phê', media: 'POTTERY' as const },
+              { key: 'sports' as const, title: 'Sân thể thao', desc: 'Pickleball, Tennis, Cầu lông, Golf', media: 'PICKLEBALL' as const },
+              { key: 'tours' as const, title: 'Tour & Trải nghiệm', desc: 'Tour ngày, Biển đảo, Văn hóa bản địa', media: 'TOUR' as const },
+              { key: 'vehicles' as const, title: 'Thuê xe máy & Ô tô', desc: 'Xe tay ga, Tự lái & Đưa đón sân bay', media: 'VEHICLE' as const },
+              { key: 'stays' as const, title: 'Lưu trú & Resort', desc: 'Khách sạn, Villa, Homestay đồng bộ PMS', media: 'STAY' as const },
+            ].map((tile) => (
+              <Link
+                key={tile.key}
+                to={resolveIndustryRoute(locale, tile.key)}
+                className="group relative aspect-[16/10] rounded-xl overflow-hidden bg-slate-900 border border-slate-200 dark:border-slate-800"
+              >
+                <SafeImage
+                  src={getCategoryMediaUrl(tile.media, `home-tile-${tile.key}`, tile.title)}
+                  alt={tile.title}
+                  category={tile.media}
+                  seedKey={`home-tile-${tile.key}`}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                <div className="absolute bottom-3 left-3 right-3 text-white">
+                  <div className="font-bold text-sm sm:text-base">{tile.title}</div>
+                  <div className="text-[11px] text-slate-200 line-clamp-1">{tile.desc}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
         </section>
 
         {/* Multi-Service Venues Flagship Showcase (v1.3.0) */}
@@ -304,8 +353,9 @@ export function MarketplaceHomePage() {
               </Link>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredVenues.slice(0, 6).map((v) => {
+              {filteredVenues.filter((v) => v.isMultiService !== false).slice(0, 6).map((v) => {
                 const unitCount = mkt.v13?.serviceUnits.filter((u) => u.venueId === v.id).length ?? 0;
+                const firstUnit = mkt.v13?.serviceUnits.find((u) => u.venueId === v.id);
                 return (
                   <Link
                     key={v.id}
@@ -313,7 +363,13 @@ export function MarketplaceHomePage() {
                     className="group rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900 hover:border-[#0066FF] transition-colors flex flex-col"
                   >
                     <div className="relative aspect-[16/10] bg-slate-900 overflow-hidden">
-                      <img src={v.coverImage} alt={v.name} loading="lazy" referrerPolicy="no-referrer" className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-500" />
+                      <SafeImage
+                        src={v.coverImage}
+                        alt={v.name}
+                        category={mapUnitTypeToMediaCategory(firstUnit?.unitType ?? 'COFFEE')}
+                        seedKey={v.id}
+                        className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-500"
+                      />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
                       <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white text-xs">
                         <span className="font-semibold">{v.city}</span>
