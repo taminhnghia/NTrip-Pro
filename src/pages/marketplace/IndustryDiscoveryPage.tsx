@@ -1,6 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Clock, Grid3X3, List, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Clock,
+  Compass,
+  Grid3X3,
+  Layers,
+  List,
+  MapPin,
+  Navigation,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { SafeImage } from '../../components/common/SafeImage';
 import { getCategoryMediaUrl, mapUnitTypeToMediaCategory, type MediaCategory } from '../../config/mediaRegistry';
 import { resolveStorefrontTheme } from '../../config/storefrontThemes';
@@ -14,8 +27,9 @@ import {
 import { useI18n } from '../../hooks/useI18n';
 import { MarketplaceLayout } from '../../layouts/MarketplaceLayout';
 import { resolveServiceUnitRoute, resolveVenueRoute } from '../../services/marketplaceRouteService';
+import { evaluateVenuesSemantic, parseSemanticQuery } from '../../services/semanticDiscoveryService';
 import { useAppStore } from '../../stores/useAppStore';
-import type { ServiceUnitType } from '../../types/v13';
+import type { ServiceUnit, ServiceUnitType, Venue } from '../../types/v13';
 import { formatCurrency } from '../../utils/currency';
 import { matchesSearch } from '../../utils/search';
 
@@ -42,6 +56,14 @@ interface DiscoveryConfig {
   quickFilters: string[];
   accentHex: string;
 }
+
+const DEMO_LOCATIONS: { id: string; label: string; lat: number; lng: number }[] = [
+  { id: 'loc-dalat', label: 'Trung tâm Đà Lạt (DEMO)', lat: 11.9404, lng: 108.4583 },
+  { id: 'loc-danang', label: 'Cầu Rồng Đà Nẵng (DEMO)', lat: 16.0611, lng: 108.2275 },
+  { id: 'loc-nhatrang', label: 'Bãi biển Nha Trang (DEMO)', lat: 12.2388, lng: 109.1967 },
+  { id: 'loc-hoian', label: 'Phố cổ Hội An (DEMO)', lat: 15.8801, lng: 108.338 },
+  { id: 'loc-hcm', label: 'Quận 1 TP.HCM (DEMO)', lat: 10.7769, lng: 106.7009 },
+];
 
 const CONFIGS: Record<DiscoveryIndustrySlug, DiscoveryConfig> = {
   coffee: {
@@ -156,12 +178,24 @@ const CONFIGS: Record<DiscoveryIndustrySlug, DiscoveryConfig> = {
 
 export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustrySlug }) {
   const { locale } = useI18n();
-  const { db, currency } = useAppStore();
+  const { db, currency, pushToast } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const [viewMode, setViewMode] = useState<'GRID' | 'LIST'>('GRID');
+  const [groupMode, setGroupMode] = useState<'GROUPED_VENUE' | 'INDIVIDUAL_UNIT'>('GROUPED_VENUE');
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
   const [selectedSubtype, setSelectedSubtype] = useState<string>('ALL');
-  const [sortBy, setSortBy] = useState<'FEATURED' | 'PRODUCTS' | 'NAME'>('FEATURED');
+  const [sortBy, setSortBy] = useState<'FEATURED' | 'PRODUCTS' | 'NAME' | 'DISTANCE'>('FEATURED');
+
+  // Semantic & Nearby controls
+  const [semanticQuery, setSemanticQuery] = useState('');
+  const [semanticMode, setSemanticMode] = useState<'AND' | 'OR'>('AND');
+  const [selectedOriginId, setSelectedOriginId] = useState<string>('NONE');
+  const [customOrigin, setCustomOrigin] = useState<{ lat: number; lng: number; label: string } | null>(null);
+  const [radiusKm, setRadiusKm] = useState<number | undefined>(undefined);
+  const [openNowOnly, setOpenNowOnly] = useState(false);
+
+  // Multi-unit drawer state (never silently choose matchingUnits[0]!)
+  const [drawerVenue, setDrawerVenue] = useState<{ venue: Venue; units: ServiceUnit[] } | null>(null);
 
   const q = searchParams.get('q') ?? '';
   const city = searchParams.get('city') ?? 'ALL';
@@ -174,12 +208,42 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
       .flatMap((g) => g.subtypes);
   }, [cfg.groupIds]);
 
+  const activeOrigin = useMemo(() => {
+    if (selectedOriginId === 'GEO' && customOrigin) return customOrigin;
+    return DEMO_LOCATIONS.find((l) => l.id === selectedOriginId) ?? null;
+  }, [selectedOriginId, customOrigin]);
+
+  const semanticResults = useMemo(() => {
+    if (!v13) return null;
+    if (!semanticQuery.trim() && !activeOrigin && !openNowOnly) return null;
+    const parsed = parseSemanticQuery(semanticQuery);
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    return evaluateVenuesSemantic({
+      venues: v13.venues,
+      serviceUnits: v13.serviceUnits,
+      products: v13.products,
+      sharedResources: v13.sharedResources,
+      filters: {
+        ...parsed,
+        logicMode: semanticMode,
+        city: city !== 'ALL' ? city : undefined,
+        openNowTime: openNowOnly ? hhmm : undefined,
+        originLat: activeOrigin?.lat,
+        originLng: activeOrigin?.lng,
+        radiusKm: activeOrigin ? radiusKm : undefined,
+      },
+    });
+  }, [v13, semanticQuery, semanticMode, city, openNowOnly, activeOrigin, radiusKm]);
+
   const matchingEntries = useMemo(() => {
     if (!v13) return [];
     const results: {
+      venue: Venue;
       venueId: string;
       venueSlug: string;
       unitSlug: string;
+      matchingUnits: ServiceUnit[];
       isMultiService: boolean;
       name: string;
       description: string;
@@ -194,54 +258,82 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
       itemCount: number;
       minPriceVnd: number;
       unitType: ServiceUnitType;
+      distanceKm?: number;
+      matchedCriteria?: string[];
     }[] = [];
+
+    const semanticByVenue = semanticResults
+      ? new Map(semanticResults.map((r) => [r.venue.id, r]))
+      : null;
 
     for (const venue of v13.venues) {
       if (!venue.published) continue;
+      const semMatch = semanticByVenue?.get(venue.id);
+      if (semanticByVenue && !semMatch) continue;
+
       const units = v13.serviceUnits.filter((u) => u.venueId === venue.id && u.active);
-      const matchingUnits = units.filter((u) => cfg.unitTypes.includes(u.unitType));
+      const industryUnits = units.filter((u) => cfg.unitTypes.includes(u.unitType));
       const groupMatch = venue.industryGroupId && cfg.groupIds.includes(venue.industryGroupId as IndustryGroupId);
-      if (matchingUnits.length === 0 && !groupMatch) continue;
 
-      const targetUnit = matchingUnits[0] ?? units[0];
-      if (!targetUnit) continue;
+      // If semantic query explicitly asks for multiple service types, let it surface matching venues across industries
+      if (!semanticQuery.trim() && industryUnits.length === 0 && !groupMatch) continue;
 
-      const prods = v13.products.filter((p) => p.venueId === venue.id && p.serviceUnitId === targetUnit.id && p.active);
-      const sessions = v13.workshopSessions.filter((w) => w.venueId === venue.id && w.serviceUnitId === targetUnit.id);
-      const courts = v13.sharedResources.filter((r) => r.venueId === venue.id && r.type === 'COURT');
-      const minPrice = prods.length > 0
-        ? Math.min(...prods.filter((p) => p.retailPriceVnd > 0).map((p) => p.retailPriceVnd))
-        : sessions.length > 0
-          ? Math.min(...sessions.map((s) => s.priceVnd))
-          : courts.length > 0
-            ? Math.min(...courts.map((c) => c.hourlyRateVnd ?? 150000))
-            : 0;
+      const candidateUnits = semanticQuery.trim() ? (semMatch?.matchingUnits ?? units) : industryUnits.length > 0 ? industryUnits : units;
+      if (candidateUnits.length === 0) continue;
 
-      results.push({
-        venueId: venue.id,
-        venueSlug: venue.slug,
-        unitSlug: targetUnit.slug,
-        isMultiService: Boolean(venue.isMultiService && units.length > 1),
-        name: units.length > 1 ? `${targetUnit.name} · ${venue.name}` : venue.name,
-        description: venue.localizedDescription[locale] ?? venue.description,
-        city: venue.city,
-        address: venue.address,
-        coverImage: targetUnit.imageUrl || venue.coverImage,
-        themeId: venue.themeId,
-        subtypeCode: venue.subtypeCode,
-        openTime: targetUnit.operatingSchedule.openTime,
-        closeTime: targetUnit.operatingSchedule.closeTime,
-        tags: [...venue.tags],
-        itemCount: prods.length || sessions.length || courts.length,
-        minPriceVnd: Number.isFinite(minPrice) ? minPrice : 0,
-        unitType: targetUnit.unitType,
-      });
+      const buildEntry = (targetUnit: ServiceUnit, allMatching: ServiceUnit[], isGrouped: boolean) => {
+        const prods = v13.products.filter((p) => p.venueId === venue.id && p.serviceUnitId === targetUnit.id && p.active);
+        const sessions = v13.workshopSessions.filter((w) => w.venueId === venue.id && w.serviceUnitId === targetUnit.id);
+        const courts = v13.sharedResources.filter((r) => r.venueId === venue.id && r.type === 'COURT');
+        const minPrice =
+          prods.length > 0
+            ? Math.min(...prods.filter((p) => p.retailPriceVnd > 0).map((p) => p.retailPriceVnd))
+            : sessions.length > 0
+              ? Math.min(...sessions.map((s) => s.priceVnd))
+              : courts.length > 0
+                ? Math.min(...courts.map((c) => c.hourlyRateVnd ?? 150000))
+                : 0;
+        results.push({
+          venue,
+          venueId: venue.id,
+          venueSlug: venue.slug,
+          unitSlug: targetUnit.slug,
+          matchingUnits: allMatching,
+          isMultiService: Boolean(venue.isMultiService && units.length > 1),
+          name: !isGrouped || units.length > 1 ? `${isGrouped && allMatching.length > 1 ? venue.name : `${targetUnit.name} · ${venue.name}`}` : venue.name,
+          description: venue.localizedDescription[locale] ?? venue.description,
+          city: venue.city,
+          address: venue.address,
+          coverImage: targetUnit.imageUrl || venue.coverImage,
+          themeId: venue.themeId,
+          subtypeCode: venue.subtypeCode,
+          openTime: targetUnit.operatingSchedule.openTime,
+          closeTime: targetUnit.operatingSchedule.closeTime,
+          tags: [...venue.tags],
+          itemCount: prods.length || sessions.length || courts.length,
+          minPriceVnd: Number.isFinite(minPrice) ? minPrice : 0,
+          unitType: targetUnit.unitType,
+          distanceKm: semMatch?.distanceKm,
+          matchedCriteria: semMatch?.matchedCriteria,
+        });
+      };
+
+      if (groupMode === 'INDIVIDUAL_UNIT') {
+        candidateUnits.forEach((cu) => buildEntry(cu, [cu], false));
+      } else {
+        buildEntry(candidateUnits[0], candidateUnits, true);
+      }
     }
 
     const filtered = results.filter((entry) => {
       if (city !== 'ALL' && entry.city !== city) return false;
       if (selectedSubtype !== 'ALL' && entry.subtypeCode !== selectedSubtype) return false;
-      if (selectedTag !== 'ALL' && !entry.tags.some((t) => t.toLowerCase().includes(selectedTag.toLowerCase())) && !entry.name.toLowerCase().includes(selectedTag.toLowerCase()) && !entry.description.toLowerCase().includes(selectedTag.toLowerCase())) {
+      if (
+        selectedTag !== 'ALL' &&
+        !entry.tags.some((t) => t.toLowerCase().includes(selectedTag.toLowerCase())) &&
+        !entry.name.toLowerCase().includes(selectedTag.toLowerCase()) &&
+        !entry.description.toLowerCase().includes(selectedTag.toLowerCase())
+      ) {
         return false;
       }
       if (q.trim() && !matchesSearch(`${entry.name} ${entry.city} ${entry.description} ${entry.tags.join(' ')}`, q)) {
@@ -250,10 +342,13 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
       return true;
     });
 
+    if (sortBy === 'DISTANCE' || (activeOrigin && sortBy === 'FEATURED')) {
+      return filtered.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
+    }
     if (sortBy === 'PRODUCTS') return filtered.sort((a, b) => b.itemCount - a.itemCount);
     if (sortBy === 'NAME') return filtered.sort((a, b) => a.name.localeCompare(b.name));
     return filtered;
-  }, [v13, cfg, locale, city, selectedSubtype, selectedTag, q, sortBy]);
+  }, [v13, cfg, locale, city, selectedSubtype, selectedTag, q, sortBy, semanticResults, semanticQuery, groupMode, activeOrigin]);
 
   const cities = useMemo(() => {
     const set = new Set<string>();
@@ -266,6 +361,24 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
     if (!value || value === 'ALL') next.delete(key);
     else next.set(key, value);
     setSearchParams(next, { replace: true });
+  };
+
+  const handleRequestBrowserLocation = () => {
+    if (!navigator.geolocation) {
+      pushToast('error', 'Trình duyệt không hỗ trợ định vị GPS.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCustomOrigin({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: 'Vị trí của bạn' });
+        setSelectedOriginId('GEO');
+        if (!radiusKm) setRadiusKm(10);
+        pushToast('success', 'Đã lấy tọa độ hiện tại để tính khoảng cách tham khảo.');
+      },
+      () => {
+        pushToast('info', 'Không lấy được quyền GPS. Bạn có thể chọn khu vực DEMO bên cạnh.');
+      },
+    );
   };
 
   const primaryGroup = getIndustryGroupById(cfg.groupIds[0]);
@@ -284,7 +397,7 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-slate-950/30" />
         <div className="relative max-w-7xl mx-auto px-4 py-12 lg:py-16">
           <div className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80 mb-2">
-            NTrip Pro · {matchingEntries.length} địa điểm khả dụng
+            NTrip Pro · {matchingEntries.length} kết quả khả dụng
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">
             {cfg.title[locale]}
@@ -293,7 +406,7 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
             {cfg.subtitle[locale]}
           </p>
 
-          {/* Compact Industry Search Row (NO hotel check-in/check-out fields!) */}
+          {/* Compact Industry Search Row */}
           <div className="mt-6 flex flex-col sm:flex-row gap-2.5 max-w-3xl bg-white dark:bg-slate-900 p-2 rounded-xl shadow-xl">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -325,7 +438,89 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
       </section>
 
       <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-        {/* Industry-Specific Quick Filters & View Controls */}
+        {/* Semantic Multi-Service Search & Nearby Bar */}
+        <section className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-3">
+          <div className="flex flex-col lg:flex-row gap-3">
+            <div className="relative flex-1">
+              <Sparkles className="w-4 h-4 text-[#0066FF] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={semanticQuery}
+                onChange={(e) => setSemanticQuery(e.target.value)}
+                placeholder="Tìm đa dịch vụ: vd. 'cà phê có workshop', 'nhà hàng có phòng riêng', 'spa cho 2 người dưới 1 triệu'..."
+                className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs sm:text-sm"
+              />
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 bg-white dark:bg-slate-950 text-xs">
+              {(['AND', 'OR'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setSemanticMode(m)}
+                  className={`px-3 h-10 font-semibold ${semanticMode === m ? 'bg-[#0066FF] text-white' : 'text-slate-600 dark:text-slate-300'}`}
+                >
+                  Khớp {m}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
+              <Compass className="w-3.5 h-3.5" /> Gần đây:
+            </span>
+            <select
+              value={selectedOriginId}
+              onChange={(e) => {
+                setSelectedOriginId(e.target.value);
+                if (e.target.value !== 'NONE' && !radiusKm) setRadiusKm(10);
+              }}
+              className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-medium"
+            >
+              <option value="NONE">Không giới hạn vị trí</option>
+              {DEMO_LOCATIONS.map((loc) => <option key={loc.id} value={loc.id}>{loc.label}</option>)}
+              {customOrigin && <option value="GEO">{customOrigin.label}</option>}
+            </select>
+            <button
+              type="button"
+              onClick={handleRequestBrowserLocation}
+              className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 inline-flex items-center gap-1 font-medium hover:border-[#0066FF]"
+            >
+              <Navigation className="w-3.5 h-3.5" /> Vị trí GPS
+            </button>
+            {activeOrigin && (
+              <div className="inline-flex items-center gap-1">
+                {[1, 3, 5, 10, 20].map((km) => (
+                  <button
+                    key={km}
+                    type="button"
+                    onClick={() => setRadiusKm(radiusKm === km ? undefined : km)}
+                    className={`h-8 px-2.5 rounded-lg border font-semibold tabular-nums ${
+                      radiusKm === km ? 'bg-[#0066FF] text-white border-[#0066FF]' : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {km}km
+                  </button>
+                ))}
+              </div>
+            )}
+            <label className="inline-flex items-center gap-1.5 ml-auto cursor-pointer font-medium">
+              <input
+                type="checkbox"
+                checked={openNowOnly}
+                onChange={(e) => setOpenNowOnly(e.target.checked)}
+                className="rounded"
+              />
+              Đang mở cửa
+            </label>
+          </div>
+          {activeOrigin && (
+            <div className="text-[11px] text-amber-700 dark:text-amber-400">
+              Lưu ý DEMO: Khoảng cách Haversine tính theo tọa độ minh họa của các địa điểm mẫu (chưa dùng bản đồ/đường đi thực tế).
+            </div>
+          )}
+        </section>
+
+        {/* Quick Filters, Grouping & View Controls */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             <button
@@ -352,13 +547,34 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
             ))}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-xs">
+              <button
+                type="button"
+                onClick={() => setGroupMode('GROUPED_VENUE')}
+                className={`px-2.5 h-9 font-semibold inline-flex items-center gap-1 ${
+                  groupMode === 'GROUPED_VENUE' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-white dark:bg-slate-900'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" /> Theo cơ sở
+              </button>
+              <button
+                type="button"
+                onClick={() => setGroupMode('INDIVIDUAL_UNIT')}
+                className={`px-2.5 h-9 font-semibold inline-flex items-center gap-1 ${
+                  groupMode === 'INDIVIDUAL_UNIT' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-white dark:bg-slate-900'
+                }`}
+              >
+                Từng bộ phận
+              </button>
+            </div>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
               className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
             >
               <option value="FEATURED">Nổi bật</option>
+              <option value="DISTANCE">Gần nhất</option>
               <option value="PRODUCTS">Nhiều dịch vụ nhất</option>
               <option value="NAME">Tên A–Z</option>
             </select>
@@ -381,17 +597,21 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
           </div>
         </div>
 
-        {(q || city !== 'ALL' || selectedTag !== 'ALL' || selectedSubtype !== 'ALL') && (
+        {(q || city !== 'ALL' || selectedTag !== 'ALL' || selectedSubtype !== 'ALL' || semanticQuery || activeOrigin || openNowOnly) && (
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span className="inline-flex items-center gap-1.5">
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              Đang hiển thị {matchingEntries.length} địa điểm phù hợp
+              Đang hiển thị {matchingEntries.length} kết quả phù hợp
             </span>
             <button
               type="button"
               onClick={() => {
                 setSelectedTag('ALL');
                 setSelectedSubtype('ALL');
+                setSemanticQuery('');
+                setSelectedOriginId('NONE');
+                setRadiusKm(undefined);
+                setOpenNowOnly(false);
                 setSearchParams({}, { replace: true });
               }}
               className="inline-flex items-center gap-1 text-[#0066FF] hover:underline font-medium"
@@ -411,26 +631,36 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
             {matchingEntries.map((item) => {
               const theme = resolveStorefrontTheme(item.themeId);
               const subtype = item.subtypeCode ? getSubtypeByCode(item.subtypeCode) : undefined;
+              const hasMultipleMatching = groupMode === 'GROUPED_VENUE' && item.matchingUnits.length > 1;
               const href = item.isMultiService
                 ? resolveServiceUnitRoute(locale, item.venueSlug, item.unitSlug)
                 : resolveVenueRoute(locale, item.venueSlug, item.unitType);
-              const ctaLabel = primaryGroup ? getBookingActionLabel(primaryGroup.primaryCta, locale) : 'Khám phá';
-              return (
-                <Link
-                  key={`${item.venueId}-${item.unitSlug}`}
-                  to={href}
-                  className={`group overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400 dark:hover:border-slate-600 transition-colors flex ${
-                    viewMode === 'LIST' ? 'flex-col sm:flex-row' : 'flex-col'
-                  }`}
-                >
+              const ctaLabel = hasMultipleMatching
+                ? `Chọn ${item.matchingUnits.length} bộ phận`
+                : primaryGroup
+                  ? getBookingActionLabel(primaryGroup.primaryCta, locale)
+                  : 'Khám phá';
+
+              const cardContent = (
+                <>
                   <div className={`relative overflow-hidden bg-slate-900 shrink-0 ${viewMode === 'LIST' ? 'sm:w-64 aspect-[16/10]' : 'aspect-[16/10]'}`}>
                     <SafeImage
                       src={item.coverImage}
                       alt={item.name}
                       category={mapUnitTypeToMediaCategory(item.unitType)}
-                      seedKey={item.venueId}
+                      seedKey={`${item.venueId}-${item.unitSlug}`}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
+                    {hasMultipleMatching && (
+                      <div className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-slate-950/80 text-white text-[11px] font-semibold">
+                        {item.matchingUnits.length} bộ phận phù hợp
+                      </div>
+                    )}
+                    {typeof item.distanceKm === 'number' && (
+                      <div className="absolute top-3 right-3 px-2 py-0.5 rounded bg-white/90 text-slate-900 text-[11px] font-bold tabular-nums">
+                        {item.distanceKm} km
+                      </div>
+                    )}
                   </div>
                   <div className="p-5 flex-1 flex flex-col">
                     <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -447,9 +677,20 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
                     <p className="mt-2 text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
                       {item.description}
                     </p>
+                    {item.matchedCriteria && item.matchedCriteria.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-2">
+                        {item.matchedCriteria.slice(0, 3).map((crit) => (
+                          <span key={crit} className="px-2 py-0.5 rounded bg-blue-50 text-[#0066FF] text-[10px] font-semibold">
+                            {crit}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <div className="mt-auto pt-4 flex items-end justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
                       <div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">{item.itemCount} mục khả dụng</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {hasMultipleMatching ? `${item.matchingUnits.length} không gian/chi nhánh nội khu` : `${item.itemCount} mục khả dụng`}
+                        </div>
                         {item.minPriceVnd > 0 && (
                           <div className="text-sm font-bold tabular-nums">
                             Từ {formatCurrency(item.minPriceVnd, currency)}
@@ -464,6 +705,33 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
                       </span>
                     </div>
                   </div>
+                </>
+              );
+
+              if (hasMultipleMatching) {
+                return (
+                  <button
+                    key={`${item.venueId}-grouped`}
+                    type="button"
+                    onClick={() => setDrawerVenue({ venue: item.venue, units: item.matchingUnits })}
+                    className={`group text-left overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400 dark:hover:border-slate-600 transition-colors flex ${
+                      viewMode === 'LIST' ? 'flex-col sm:flex-row' : 'flex-col'
+                    }`}
+                  >
+                    {cardContent}
+                  </button>
+                );
+              }
+
+              return (
+                <Link
+                  key={`${item.venueId}-${item.unitSlug}`}
+                  to={href}
+                  className={`group overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400 dark:hover:border-slate-600 transition-colors flex ${
+                    viewMode === 'LIST' ? 'flex-col sm:flex-row' : 'flex-col'
+                  }`}
+                >
+                  {cardContent}
                 </Link>
               );
             })}
@@ -488,6 +756,59 @@ export function IndustryDiscoveryPage({ industry }: { industry: DiscoveryIndustr
           </div>
         </section>
       </div>
+
+      {/* Multi-Unit Selection Drawer */}
+      {drawerVenue && (
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-end" onClick={() => setDrawerVenue(null)}>
+          <div
+            className="w-full max-w-md h-full bg-white dark:bg-slate-900 p-6 overflow-y-auto space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+              <div>
+                <div className="text-xs text-slate-500 uppercase tracking-wide font-semibold">Chọn bộ phận dịch vụ</div>
+                <h3 className="text-xl font-bold mt-0.5">{drawerVenue.venue.name}</h3>
+                <p className="text-xs text-slate-500 mt-1">{drawerVenue.venue.address}</p>
+              </div>
+              <button type="button" onClick={() => setDrawerVenue(null)} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {drawerVenue.units.map((u) => {
+                const count = v13?.products.filter((p) => p.serviceUnitId === u.id && p.active).length ?? 0;
+                return (
+                  <Link
+                    key={u.id}
+                    to={resolveServiceUnitRoute(locale, drawerVenue.venue.slug, u.slug)}
+                    onClick={() => setDrawerVenue(null)}
+                    className="block p-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[#0066FF] transition-colors"
+                  >
+                    <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+                      <span className="font-mono">{u.unitType}</span>
+                      <span>{u.operatingSchedule.openTime}–{u.operatingSchedule.closeTime}</span>
+                    </div>
+                    <div className="font-bold text-base">{u.name}</div>
+                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{u.description}</p>
+                    <div className="mt-2.5 flex items-center justify-between text-xs">
+                      <span className="tabular-nums text-slate-500">{count} sản phẩm / dịch vụ</span>
+                      <span className="text-[#0066FF] font-semibold">Mở menu & đặt chỗ →</span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+            <Link
+              to={`/${locale}/p/${drawerVenue.venue.slug}`}
+              onClick={() => setDrawerVenue(null)}
+              className="block w-full py-3 rounded-xl bg-slate-900 text-white text-center text-xs font-semibold"
+            >
+              Xem toàn bộ tổ hợp {drawerVenue.venue.name}
+            </Link>
+          </div>
+        </div>
+      )}
     </MarketplaceLayout>
   );
 }

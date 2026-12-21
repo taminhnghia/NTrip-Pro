@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -19,6 +19,16 @@ import { RestaurantStorefront } from '../../components/storefront/RestaurantStor
 import { SpaStorefront } from '../../components/storefront/SpaStorefront';
 import { SportsStorefront } from '../../components/storefront/SportsStorefront';
 import { WorkshopStorefront } from '../../components/storefront/WorkshopStorefront';
+import { BakeryStorefront } from '../../components/storefront/additional/BakeryStorefront';
+import { EntertainmentStorefront } from '../../components/storefront/additional/EntertainmentStorefront';
+import { EventSpaceStorefront } from '../../components/storefront/additional/EventSpaceStorefront';
+import { FarmStorefront } from '../../components/storefront/additional/FarmStorefront';
+import { FitnessStorefront } from '../../components/storefront/additional/FitnessStorefront';
+import { HairSalonStorefront } from '../../components/storefront/additional/HairSalonStorefront';
+import { KaraokeStorefront } from '../../components/storefront/additional/KaraokeStorefront';
+import { NailStorefront } from '../../components/storefront/additional/NailStorefront';
+import { PhotographyStorefront } from '../../components/storefront/additional/PhotographyStorefront';
+import { RetailStorefront } from '../../components/storefront/additional/RetailStorefront';
 import { mapProductTypeToMediaCategory, mapUnitTypeToMediaCategory } from '../../config/mediaRegistry';
 import { resolveStorefrontTheme } from '../../config/storefrontThemes';
 import { getIndustryGroupById, getSubtypeByCode } from '../../data/industryTaxonomy';
@@ -29,6 +39,7 @@ import {
   resolveServiceUnitRoute,
 } from '../../services/marketplaceRouteService';
 import { useAppStore } from '../../stores/useAppStore';
+import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
 import type { ProductMaster, ServiceUnitType } from '../../types/v13';
 import { formatCurrency } from '../../utils/currency';
 import { PartnerWebsitePage } from './PartnerWebsitePage';
@@ -57,6 +68,7 @@ export function DynamicStorefrontPage({
   const navigate = useNavigate();
   const { locale } = useI18n();
   const { db, currency } = useAppStore();
+  const { recordRecentlyVisitedVenue } = useMarketplaceStore();
 
   const [customizingProduct, setCustomizingProduct] = useState<ProductMaster | null>(null);
 
@@ -64,6 +76,12 @@ export function DynamicStorefrontPage({
   const v13 = mkt?.v13;
   const resolvedVenueSlug = venueSlug || partnerSlug || '';
   const venue = v13?.venues.find((v) => v.slug === resolvedVenueSlug);
+
+  useEffect(() => {
+    if (venue?.id) {
+      recordRecentlyVisitedVenue(venue.id);
+    }
+  }, [venue?.id, recordRecentlyVisitedVenue]);
 
   const rawSub = (defaultUnitSlug || splat || '').split('/').filter(Boolean);
   const subUnitCandidate = paramUnitSlug || (rawSub[0] === 's' ? rawSub[1] : rawSub[0]);
@@ -309,6 +327,21 @@ export function DynamicStorefrontPage({
 
     // Specialized Industry Templates
     if (activeUnit.unitType === 'COFFEE') {
+      const isBakery =
+        venue.industryGroupId === 'IG04_BAKERY' ||
+        activeUnit.name.toLowerCase().includes('bakery') ||
+        activeUnit.name.toLowerCase().includes('bánh');
+      if (isBakery) {
+        return (
+          <BakeryStorefront
+            venue={venue}
+            unit={activeUnit}
+            products={unitProducts}
+            optionGroups={v13.optionGroups}
+            theme={theme}
+          />
+        );
+      }
       return (
         <CoffeeStorefront
           venue={venue}
@@ -335,7 +368,7 @@ export function DynamicStorefrontPage({
       );
     }
 
-    if (activeUnit.unitType === 'SPA' || activeUnit.unitType === 'YOGA') {
+    if (activeUnit.unitType === 'SPA') {
       return (
         <SpaStorefront
           venue={venue}
@@ -343,6 +376,17 @@ export function DynamicStorefrontPage({
           products={unitProducts}
           resources={v13.sharedResources}
           allocations={v13.resourceAllocations}
+          theme={theme}
+        />
+      );
+    }
+
+    if (activeUnit.unitType === 'YOGA') {
+      return (
+        <FitnessStorefront
+          venue={venue}
+          unit={activeUnit}
+          products={unitProducts}
           theme={theme}
         />
       );
@@ -367,6 +411,109 @@ export function DynamicStorefrontPage({
           unit={activeUnit}
           courts={venueCourts}
           allocations={v13.resourceAllocations}
+          theme={theme}
+        />
+      );
+    }
+
+    if (activeUnit.unitType === 'SALON') {
+      const isNail =
+        activeUnit.name.toLowerCase().includes('nail') ||
+        venue.name.toLowerCase().includes('nail') ||
+        (venue.subtypeCode ?? '').includes('NAIL');
+      if (isNail) {
+        return (
+          <NailStorefront
+            venue={venue}
+            unit={activeUnit}
+            products={unitProducts}
+            resources={v13.sharedResources}
+            allocations={v13.resourceAllocations}
+            theme={theme}
+          />
+        );
+      }
+      return (
+        <HairSalonStorefront
+          venue={venue}
+          unit={activeUnit}
+          products={unitProducts}
+          resources={v13.sharedResources}
+          allocations={v13.resourceAllocations}
+          theme={theme}
+        />
+      );
+    }
+
+    if (activeUnit.unitType === 'ENTERTAINMENT') {
+      const hasKaraokeRooms = v13.sharedResources.some((r) => r.venueId === venue.id && r.type === 'ROOM');
+      const isKaraoke =
+        hasKaraokeRooms ||
+        activeUnit.name.toLowerCase().includes('karaoke') ||
+        venue.name.toLowerCase().includes('karaoke') ||
+        (venue.subtypeCode ?? '').includes('KARAOKE');
+      if (isKaraoke) {
+        return (
+          <KaraokeStorefront
+            venue={venue}
+            unit={activeUnit}
+            products={unitProducts}
+            resources={v13.sharedResources}
+            allocations={v13.resourceAllocations}
+            theme={theme}
+          />
+        );
+      }
+      return (
+        <EntertainmentStorefront
+          venue={venue}
+          unit={activeUnit}
+          products={unitProducts}
+          theme={theme}
+        />
+      );
+    }
+
+    if (activeUnit.unitType === 'FARM' || activeUnit.unitType === 'CAMPING') {
+      return (
+        <FarmStorefront
+          venue={venue}
+          unit={activeUnit}
+          products={unitProducts}
+          theme={theme}
+        />
+      );
+    }
+
+    if (activeUnit.unitType === 'RETAIL') {
+      return (
+        <RetailStorefront
+          venue={venue}
+          unit={activeUnit}
+          products={unitProducts}
+          optionGroups={v13.optionGroups}
+          theme={theme}
+        />
+      );
+    }
+
+    if (activeUnit.unitType === 'PHOTOGRAPHY') {
+      return (
+        <PhotographyStorefront
+          venue={venue}
+          unit={activeUnit}
+          products={unitProducts}
+          theme={theme}
+        />
+      );
+    }
+
+    if (activeUnit.unitType === 'EVENT_SPACE') {
+      return (
+        <EventSpaceStorefront
+          venue={venue}
+          unit={activeUnit}
+          products={unitProducts}
           theme={theme}
         />
       );

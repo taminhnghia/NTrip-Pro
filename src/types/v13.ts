@@ -251,6 +251,33 @@ export interface ProductMaster {
   slug?: string;
   originalPriceVnd?: number;
   attributes?: Record<string, string | number | boolean | string[]>;
+  gallery?: string[];
+  videoUrl?: string;
+  shortSummary?: string;
+  dietaryTags?: string[];
+  serviceSteps?: string[];
+  prepInstructions?: string;
+  cancellationPolicy?: string;
+  reviews?: ProductReviewRecord[];
+  coffeeProfile?: CoffeeProductProfile;
+}
+
+export interface ProductReviewRecord {
+  id: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  isDemoSample: true;
+}
+
+export interface CoffeeProductProfile {
+  beanType: string;
+  origin: string;
+  roastProfile: string;
+  processMethod: string;
+  brewMethod: string;
+  flavorNotes: string[];
 }
 
 export type SharedResourceType =
@@ -366,12 +393,121 @@ export interface WorkshopSessionRecord {
   endTime: string;
   capacity: number;
   bookedCount: number;
+  heldCount?: number;
+  cancelledCount?: number;
   priceVnd: number;
   sessionsCount: number;
   languages: string[];
   materialsIncluded: string[];
   skillLevel: 'BEGINNER' | 'INTERMEDIATE' | 'ALL';
   status: 'OPEN' | 'FULL' | 'CANCELLED' | 'COMPLETED';
+}
+
+export interface WorkshopParticipant {
+  fullName: string;
+  ageGroup?: 'ADULT' | 'CHILD';
+  note?: string;
+}
+
+export interface WorkshopSessionHold {
+  id: string;
+  sessionId: string;
+  venueId: string;
+  serviceUnitId: string;
+  cartItemId: string;
+  participantsCount: number;
+  customerName: string;
+  status: 'HELD' | 'CONFIRMED' | 'RELEASED' | 'EXPIRED';
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface WorkshopCapacityAllocation {
+  totalCapacity: number;
+  confirmedCount: number;
+  activeHeldCount: number;
+  cancelledCount: number;
+  availableCount: number;
+}
+
+export interface WorkshopEnrollment {
+  id: string;
+  sessionId: string;
+  venueId: string;
+  serviceUnitId: string;
+  orderId: string;
+  customerId: string;
+  customerName: string;
+  participants: WorkshopParticipant[];
+  participantsCount: number;
+  unitPriceVnd: number;
+  totalPriceVnd: number;
+  status: 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
+  sourceHoldId?: string;
+  createdAt: string;
+  cancelledAt?: string;
+}
+
+export type RestaurantBookingMode =
+  | 'TABLE_ONLY'
+  | 'TABLE_PREORDER'
+  | 'SET_MENU'
+  | 'PRIVATE_ROOM'
+  | 'GROUP_DINING'
+  | 'TAKEAWAY'
+  | 'CATERING_QUOTE';
+
+export interface TableReservationRecord {
+  id: string;
+  venueId: string;
+  serviceUnitId: string;
+  tableId?: string;
+  tableNumber?: string;
+  area?: RestaurantTable['area'];
+  bookingMode: RestaurantBookingMode;
+  date: string;
+  arrivalTime: string;
+  durationMinutes: number;
+  adults: number;
+  children: number;
+  customerName: string;
+  customerPhone: string;
+  notes?: string;
+  depositVnd: number;
+  preorderTotalVnd: number;
+  orderId?: string;
+  status: 'HELD' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
+  createdAt: string;
+}
+
+export interface SportsReservationRecord {
+  id: string;
+  venueId: string;
+  serviceUnitId: string;
+  orderId: string;
+  fulfillmentGroupId: string;
+  cartItemId?: string;
+  date: string;
+  slots: { courtId: string; courtName: string; startTime: string; endTime: string; rateVnd: number }[];
+  players: number;
+  equipmentIds: string[];
+  coachResourceId?: string;
+  addonProductIds: string[];
+  courtTotalVnd: number;
+  equipmentTotalVnd: number;
+  coachTotalVnd: number;
+  addonTotalVnd: number;
+  totalVnd: number;
+  status: 'HELD' | 'CONFIRMED' | 'CANCELLED';
+  createdAt: string;
+}
+
+export interface SavedLocation {
+  id: string;
+  label: string;
+  city: string;
+  lat: number;
+  lng: number;
 }
 
 export interface ServicePackageBalance {
@@ -522,6 +658,12 @@ export interface MarketplaceV13Database {
   restaurantTables: RestaurantTable[];
   kitchenTickets: KitchenTicket[];
   workshopSessions: WorkshopSessionRecord[];
+  workshopHolds?: WorkshopSessionHold[];
+  workshopEnrollments?: WorkshopEnrollment[];
+  tableReservations?: TableReservationRecord[];
+  sportsReservations?: SportsReservationRecord[];
+  savedLocations?: SavedLocation[];
+  recentlyVisitedVenueIds?: string[];
   packageBalances: ServicePackageBalance[];
   qrEntries: QrEntryPoint[];
   savedPreferences: SavedCustomerPreference[];

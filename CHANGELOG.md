@@ -1,34 +1,28 @@
-# CHANGELOG — NTrip Pro
+# Changelog — NTrip Pro
 
-## v1.3.1 — Industry Diversity Extension, Specialized Storefronts & Hold Integrity
-- **Configurable Industry Taxonomy**: Added 15 industry groups and 138 business subtypes across Accommodation, Coffee, Restaurant, Bakery, Spa, Beauty, Sports, Entertainment, Vehicles, Tours, Craft Villages, Workshops, Farms, Events, and Retail (`src/data/industryTaxonomy.ts`).
-- **24 Visual Theme Presets & Media Registry**: Added 24 storefront theme presets across 7 layout families (`src/config/storefrontThemes.ts`) with legacy v1.3 theme ID mapping, categorized local SVG editorial artwork registry (`src/config/mediaRegistry.ts`), and `SafeImage` fallback component.
-- **Expanded Deterministic Seed & Dataset Modes**: Added non-destructive `applyV131Migration()` (`src/data/seeds/v131Seed.ts`) expanding demo venues (8+ coffee shops w/ 15 items each, 8+ restaurants w/ 20 dishes each, 5+ spas w/ 8 services & venue-scoped therapists, 5+ workshop venues, 5+ sports venues, plus Salon/Nail/Karaoke/Farm/Retail showcase venues) with `LIGHT` / `STANDARD` / `FULL` dataset switching.
-- **Specialized Discovery, Storefronts & Level-5 Product Pages**: Added `IndustryDiscoveryPage`, `ShowcaseCenterPage` (`/[locale]/showcase`, `noindex, nofollow`), specialized storefront templates (`CoffeeStorefront`, `RestaurantStorefront`, `SpaStorefront`, `WorkshopStorefront`, `SportsStorefront`, `ProductCustomizerSheet`), and refresh-safe `ProductDetailPage`.
-- **Route Integrity & Temporary Resource Holds**: Added centralized `marketplaceRouteService.ts`, removed hardcoded ROAR Farm homepage links, fixed industry-aware back navigation, eliminated hardcoded therapist IDs/customer names, and wired temporary cart `HELD` allocations (create → release on removal/expiry → confirm on checkout).
-- **Partner CMS Sync**: Added inline price editing and `Xem trang khách hàng` preview links in `ServiceCatalogPage`, and upgraded `WebsiteBuilderPage` to all 24 theme presets.
+## v1.3.2 (2026-12-21)
+- **Workshop booking integrity fix**: Replaced premature `bookedCount` mutation with temporary `WorkshopSessionHold` records inside cart (`holdWorkshopInCart`), automatic expiry/release on cart removal, atomic confirmation (`confirmWorkshopHoldsOnCheckout`) producing `WorkshopEnrollment`, and seat restoration on cancellation (`cancelWorkshopEnrollment`).
+- **Sports atomic multi-slot booking**: Added `buildSportsAllocationPlan` validating all selected courts, slots, optional coach, equipment rentals, and F&B add-ons atomically before creating `HELD` allocations. Zero partial holds on any conflict.
+- **Restaurant 8-step reservation wizard**: Added `restaurantBookingService` and upgraded `RestaurantStorefront` supporting `TABLE_ONLY`, `TABLE_PREORDER`, `SET_MENU`, `PRIVATE_ROOM`, `GROUP_DINING`, `TAKEAWAY` (no table required), and `CATERING_QUOTE` with capacity and overlap checks.
+- **Spa booking modes**: Added `SINGLE`, `COUPLE` (simultaneous 2-specialist availability check), `SEQUENTIAL`, `PKG_5`, `PKG_10`, and `PKG_20` packages to `SpaStorefront`.
+- **10 additional specialized storefronts**: Added `HairSalonStorefront`, `NailStorefront`, `BakeryStorefront`, `KaraokeStorefront`, `FarmStorefront`, `RetailStorefront`, `PhotographyStorefront`, `FitnessStorefront`, `EntertainmentStorefront`, and `EventSpaceStorefront` dispatched from `DynamicStorefrontPage`.
+- **Rich ProductDetailPage & friendly URL aliases**: Added gallery thumbnails, `shortSummary`, `cancellationPolicy`, `coffeeProfile`, `dietaryTags`, `serviceSteps`, `prepInstructions`, transparently labeled demo reviews, copy-link Share, Add-to-Itinerary, canonical meta tags, cross-selling (`buildCrossSellRecommendations`), and alias routes (`/:locale/p/:partnerSlug/coffee/:productSlug`, `/restaurant/:productSlug`, `/spa/:serviceSlug`, `/workshop/:productSlug`).
+- **Multi-unit, semantic & nearby discovery**: Upgraded `IndustryDiscoveryPage` with Grouped Venue vs Individual Service Unit toggle, Service Unit Selection Drawer for multi-unit venues (including `azure-bay-retreat` with 4 coffee units), Vietnamese/EN/ZH/JA semantic AND/OR search (`semanticDiscoveryService`), and Haversine demo nearby controls (`1/3/5/10/20 km`, saved demo coordinates, opt-in browser GPS, Open Now).
+- **Demo data repair & scale modes**: Added `auditDemoDataQuality` / `getUnitReadinessIssues`, repaired empty catalogs in `STANDARD` (`0` empty catalogs across `45` venues / `67` units / `937` products / `49` workshop sessions), added Bakery/Photography/Fitness/Event Space showcase venues, and scaled `FULL` mode to exact `500` venues / `1,000` units / `5,000` products.
+- **Partner & Showcase health indicators**: Added Content Readiness bar in `ServiceCatalogPage` and live Dataset Health Panel in `ShowcaseCenterPage`.
+- **Tests**: Added `src/tests/v132.integrity.test.ts` (30 tests). Total suite: `6` test files, `145/145` passed.
 
-## v1.3.0 — Multi-Service Marketplace, Dynamic Storefront, Universal Booking Engine & One Tap Experience
-- **Phase A Critical Integrity Fixes**: Fixed duplicate physical vehicle cart conflicts, rejected `quantity > 1` on `SPECIFIC_VEHICLE`, allocated distinct vehicles on `VEHICLE_CATEGORY`/`FLEET_ALLOCATION`, refactored `createDistributionsForFulfillmentGroups` to create an independent `DistributionRequest` per `FulfillmentGroup`, added independent group lifecycle mutations (`accept/reject/assign/complete/cancel/refund`), and enforced suspended B2B reseller checkout blocking.
-- **Phase B Multi-Service Core & Migration**: Added `Venue`, `ServiceUnit`, 12 universal booking methods (`BOOKING_METHOD_REGISTRY`), `SharedResource` conflict engine (cleanup buffers, capacity pools, `STAFF_DOUBLE_BOOKED`), deterministic `v13Seed.ts` (5 venues incl. `ROAR Coffee & Experience Farm` Da Lat `UNIT01..UNIT12`, 23 service units, 80+ products, 20 option groups, 22 tables, 15 workshops, 14+ shared resources, KDS tickets, QR entries, sample Da Lat 3N2Đ itinerary, loyalty wallets, industry configs), and non-destructive IndexedDB migration in `demoDb.ts`.
-- **Phase C Discovery, One Tap & Dynamic Storefronts**: Upgraded `MarketplaceHomePage` ("Một chạm. Vạn trải nghiệm.", Nearby/Destination modes, opt-in geolocation, Multi-Service Venues showcase), added `DynamicStorefrontPage` (10 themes `T01_ROYAL..T10_LOCAL`, coffee customization with Hot↔Extra Ice incompatibility guard, interactive restaurant table map, spa slot + therapist picker, workshop signup, sports court matrix, QR indicator, sticky mobile bar), and upgraded `CustomerAccountPage` (Quick Reorder, recurring rules, loyalty wallets, package balances).
-- **Phase D–F Operations, Build Your Trip, Builder & Admin Config**: Added `BuildYourTripPage` (`detectScheduleConflicts` separating passive stays/rentals from active appointments), `KitchenDisplayPage` (KDS stations + `SCHEDULED` lead-time guard), `ServiceCatalogPage` (CRUD, sold-out toggle, bulk pricing, CSV export), `MultiServiceOpsPage` (venues, shared resources, tables, workshops, staff, QR, loyalty, department P&L & shared expense rounding), upgraded `WebsiteBuilderPage` (10 themes + 30 block toggles/reorder), and added `AdminConfigCenterPage`.
-- **Testing & i18n**: Bumped version to `1.3.0`, added 17 new v1.3.0 i18n keys across `vi`, `en`, `zh`, `ja`, and added `src/tests/v13.platform.test.ts` (52 new regression tests).
+## v1.3.1
+- Configurable 15 industry groups, 138 business subtypes, 24 storefront theme presets, `IndustryDiscoveryPage`, `ShowcaseCenterPage`, and `ProductDetailPage`.
 
-## v1.2.0 — Transaction Integrity, Isolation, B2B Network & Revenue Opportunities
-- **P0 Partner Data Isolation**: Fixed `PartnerInboxPage` waiting-order leak (`|| tab === 'WAITING'`) and silent fallback to first partner; centralized `getVisiblePartnerOrders`, `getVisiblePartnerRfqs`, `getVisiblePartnerQuotations`.
-- **P0 Atomic Acceptance & State Guards**: Added `atomicAcceptPartnerSubOrder` with actor, partner ownership, deadline, version conflict, status, and idempotency checks committed only after full validation.
-- **P0 Multi-Service `FulfillmentGroup` Refactor**: Added independent `FulfillmentGroup[]`, `reservationRefs[]`, `allocations[]`, `linkedReservationIds[]`, and deterministic `allocateVoucherDiscount` rounding so hotel confirmation never auto-confirms unrelated tour/vehicle items.
-- **P0 Inventory Integrity**: Replaced tour seat `Math.min` truncation with strict aggregated departure capacity checks and vehicle maintenance/time-overlap validation via `validateCartInventoryAtomic`.
-- **P0 Guest Session Validation**: Enforced `propertySlug` match, 14-day post-checkout expiration, and blocked room charges/operational requests after checkout on `GuestPortalPage`.
-- **P0 Route Authorization Guards**: Protected `/admin`, `/admin/distribution` (`PlatformAdminGuard`), and `/app/*` (`PartnerGuard`) with least-privilege checks and capability-scoped navigation (`canSeeModuleForCategories`).
-- **P1 B2B Local Partner Network**: Added `PartnerNetworkPage` (`/app/network/*`) with supplier discovery, collaboration status lifecycle, agreements, supplier catalog resale, and non-duplicated `ResellerProduct` references.
-- **P1 Guest Journey & Revenue Opportunities**: Added `RevenueOpportunitiesPage` (`/app/revenue-opportunities`), `guestJourneyService`, marketing consent opt-out enforcement, and transparent opportunity vs. recognized commission metrics.
-- **P1 Multi-Party Financial Allocation**: Added `financialAllocationService` with integer-VND reconciliation, refundable deposit exclusion, and proportional refund recalculation.
-- **Testing & i18n**: Bumped `package.json` and `APP_CONFIG.version` to `1.2.0`, added 20 new v1.2.0 i18n keys across `vi`, `en`, `zh`, `ja`, and added `src/tests/v12.integrity.test.ts` (35 regression tests).
+## v1.3.0
+- Multi-service venues/service units, shared resource allocations, Kitchen Display System (KDS), Department Finance, Trip Itinerary, and Loyalty basics.
 
-## v1.1.0 — Customer Marketplace, Partner Website, Guest Portal & Admin
-- Preserved full v1.0.0 PMS while adding public Marketplace (`FE01`), SaaS Marketing & Partner Register (`FE02`), Dynamic Partner Website (`FE03`), Guest Portal QR (`FE04`), Partner Upgrades (`BE01`), and Platform Admin & Distribution Center (`BE02`).
+## v1.2.0
+- Partner inbox data isolation, independent `FulfillmentGroup` lifecycle, B2B local partner network, supplier portal, and ancillary revenue.
 
-## v1.0.0 — NTrip Pro PMS Foundation
-- Core hotel/homestay PMS with multi-property, calendar, front desk, housekeeping, finance, owner settlements, Navi Pro AI demo assistant, and IndexedDB persistence.
+## v1.1.0
+- Public Travel Marketplace, Partner Website builder, Guest Portal QR, RFQ quotation workflow, and cart checkout.
+
+## v1.0.0
+- Independent PMS operating demo (properties, rooms, calendar, reservations, front desk, housekeeping, finance, reports, 4 locales `vi`/`en`/`zh`/`ja`).

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Download, ExternalLink, Pencil, Plus, Search, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Download, ExternalLink, Pencil, Plus, Search, X } from 'lucide-react';
 import { HERO_ASSETS } from '../../config/brand';
 import { useI18n } from '../../hooks/useI18n';
+import { auditDemoDataQuality } from '../../services/dataQualityService';
 import { resolveProductRoute, slugifyItem } from '../../services/marketplaceRouteService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
@@ -35,6 +36,8 @@ export function ServiceCatalogPage({ defaultSection }: { defaultSection?: string
       return true;
     });
   }, [v13, selectedUnitId, query, defaultSection]);
+
+  const quality = useMemo(() => (v13 ? auditDemoDataQuality(v13, db?.marketplace?.listings ?? []) : null), [v13, db?.marketplace?.listings]);
 
   if (!v13) return null;
 
@@ -123,6 +126,33 @@ export function ServiceCatalogPage({ defaultSection }: { defaultSection?: string
           </button>
         </div>
       </div>
+
+      {/* Content Readiness Bar */}
+      {quality && (
+        <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs ${
+          quality.emptyCatalogCount > 0 || quality.missingPriceCount > 0
+            ? 'bg-amber-50 border-amber-200 text-amber-900'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+        }`}>
+          <div className="inline-flex items-center gap-2 font-semibold">
+            {quality.emptyCatalogCount > 0 || quality.missingPriceCount > 0 ? (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              Sẵn sàng nội dung: {quality.activeServiceUnitCount} bộ phận hoạt động · {quality.activeProductCount} mục
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-3 tabular-nums">
+            <span>Menu trống: <b>{quality.emptyCatalogCount}</b></span>
+            <span>Thiếu ảnh: <b>{quality.missingPhotoCount}</b></span>
+            <span>Thiếu giá: <b>{quality.missingPriceCount}</b></span>
+            <span>Thiếu nhân sự: <b>{quality.unassignedStaffUnitCount}</b></span>
+            <span>Thiếu lịch workshop: <b>{quality.missingWorkshopAvailabilityCount}</b></span>
+          </div>
+        </div>
+      )}
 
       {/* Filters & Bulk Price */}
       <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">

@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Database, ExternalLink, Layers, Palette, Search, Settings2 } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  CheckCircle2,
+  Database,
+  ExternalLink,
+  Layers,
+  Palette,
+  Search,
+  Settings2,
+} from 'lucide-react';
 import { SafeImage } from '../../components/common/SafeImage';
 import { mapUnitTypeToMediaCategory } from '../../config/mediaRegistry';
 import { resolveStorefrontTheme, STOREFRONT_THEME_PRESETS } from '../../config/storefrontThemes';
@@ -12,6 +22,10 @@ import {
 } from '../../data/industryTaxonomy';
 import { useI18n } from '../../hooks/useI18n';
 import { MarketplaceLayout } from '../../layouts/MarketplaceLayout';
+import {
+  auditDemoDataQuality,
+  OPERATIONAL_TEMPLATE_UNIT_TYPES,
+} from '../../services/dataQualityService';
 import { resolveServiceUnitRoute, resolveVenueRoute } from '../../services/marketplaceRouteService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
@@ -38,6 +52,11 @@ export function ShowcaseCenterPage() {
     };
   }, []);
 
+  const healthReport = useMemo(
+    () => (v13 ? auditDemoDataQuality(v13, db?.marketplace?.listings ?? []) : null),
+    [v13, db?.marketplace?.listings],
+  );
+
   const filteredVenues = useMemo(() => {
     if (!v13) return [];
     const q = query.trim().toLowerCase();
@@ -60,6 +79,7 @@ export function ShowcaseCenterPage() {
   if (!v13) return null;
 
   const currentMode = v13.datasetMode ?? 'STANDARD';
+  const operationalSet = new Set(OPERATIONAL_TEMPLATE_UNIT_TYPES);
 
   return (
     <MarketplaceLayout>
@@ -71,33 +91,38 @@ export function ShowcaseCenterPage() {
               DEMO SHOWCASE CENTER · KHÔNG LẬP CHỈ MỤC SEO
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
-              Trung tâm Trưng bày Đa ngành & Theme
+              Trung tâm Trưng bày Đa ngành & Kiểm định Dữ liệu
             </h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
-              Kiểm tra nhanh toàn bộ ngành nghề, subtype, bố cục storefront và chế độ dữ liệu mô phỏng (chạy độc lập ngoại tuyến, không yêu cầu API ngoài).
+              Kiểm tra nhanh toàn bộ 15 nhóm ngành, subtype, template storefront chuyên biệt và chất lượng dữ liệu mô phỏng (chạy độc lập local DEMO).
             </p>
           </div>
 
           {/* Dataset Mode Switcher */}
-          <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 mr-1">
-              <Database className="w-4 h-4" /> Dataset:
-            </span>
-            {(['LIGHT', 'STANDARD', 'FULL'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => {
-                  const res = setDatasetMode(mode);
-                  pushToast(res.ok ? 'success' : 'error', res.message);
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  currentMode === mode ? 'bg-[#0066FF] text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
+          <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 mr-1">
+                <Database className="w-4 h-4" /> Dataset:
+              </span>
+              {(['LIGHT', 'STANDARD', 'FULL'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => {
+                    const res = setDatasetMode(mode);
+                    pushToast(res.ok ? 'success' : 'error', res.message);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    currentMode === mode ? 'bg-[#0066FF] text-white' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              LIGHT (nhẹ, nhanh) · STANDARD (đầy đủ demo chuẩn) · FULL (mở rộng 500 cơ sở / 1.000 bộ phận / 5.000 sản phẩm)
+            </div>
           </div>
         </div>
 
@@ -112,11 +137,45 @@ export function ShowcaseCenterPage() {
             { label: 'Sản phẩm / Menu', value: v13.products.length },
           ].map((stat) => (
             <div key={stat.label} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-              <div className="text-2xl font-bold tabular-nums text-[#10233F] dark:text-white">{stat.value}</div>
+              <div className="text-2xl font-bold tabular-nums text-[#10233F] dark:text-white">{stat.value.toLocaleString('vi-VN')}</div>
               <div className="text-xs text-slate-500 mt-0.5">{stat.label}</div>
             </div>
           ))}
         </section>
+
+        {/* Live Dataset Health Panel */}
+        {healthReport && (
+          <section className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold inline-flex items-center gap-2">
+                <Activity className="w-5 h-5 text-emerald-600" /> Bảng kiểm định chất lượng dữ liệu trực tiếp
+              </h2>
+              <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-lg ${
+                healthReport.emptyCatalogCount === 0 && healthReport.missingPriceCount === 0
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-amber-50 text-amber-800'
+              }`}>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {healthReport.emptyCatalogCount === 0 ? 'Không có menu trống' : `${healthReport.emptyCatalogCount} menu trống`}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+              {[
+                { label: 'Menu trống', value: healthReport.emptyCatalogCount },
+                { label: 'Dưới mục tiêu SL', value: healthReport.belowTargetUnitCount },
+                { label: 'Thiếu ảnh', value: healthReport.missingPhotoCount },
+                { label: 'Thiếu giá', value: healthReport.missingPriceCount },
+                { label: 'Thiếu KTV/Stylist', value: healthReport.unassignedStaffUnitCount },
+                { label: 'Thiếu lịch workshop', value: healthReport.missingWorkshopAvailabilityCount },
+              ].map((m) => (
+                <div key={m.label} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
+                  <div className="text-xl font-bold tabular-nums">{m.value}</div>
+                  <div className="text-slate-500 mt-0.5">{m.label}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* 15 Industry Groups Matrix */}
         <section>
@@ -190,23 +249,30 @@ export function ShowcaseCenterPage() {
           </div>
         </section>
 
-        {/* Venues Directory */}
+        {/* Venues Directory (show max 60 cards in FULL mode for snappy rendering) */}
         <section>
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-xl font-bold tabular-nums">
-              Danh sách cơ sở demo ({filteredVenues.length})
+              Danh sách cơ sở demo ({filteredVenues.length}
+              {filteredVenues.length > 60 ? ' — đang hiển thị 60 cơ sở đầu' : ''})
             </h2>
-            <Link to={`/${locale}/app/website`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0066FF] hover:underline">
-              <Settings2 className="w-3.5 h-3.5" /> Mở Website Builder
-            </Link>
+            <div className="flex items-center gap-3 text-xs">
+              <Link to={`/${locale}/app/catalog`} className="font-semibold text-[#0066FF] hover:underline">
+                Danh mục Đối tác
+              </Link>
+              <Link to={`/${locale}/app/website`} className="inline-flex items-center gap-1.5 font-semibold text-[#0066FF] hover:underline">
+                <Settings2 className="w-3.5 h-3.5" /> Mở Website Builder
+              </Link>
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredVenues.map((venue) => {
+            {filteredVenues.slice(0, 60).map((venue) => {
               const units = v13.serviceUnits.filter((u) => u.venueId === venue.id && u.active);
               const firstUnit = units[0];
               const theme = resolveStorefrontTheme(venue.themeId);
               const group = venue.industryGroupId ? getIndustryGroupById(venue.industryGroupId as Parameters<typeof getIndustryGroupById>[0]) : undefined;
               const subtype = venue.subtypeCode ? getSubtypeByCode(venue.subtypeCode) : undefined;
+              const isOperational = firstUnit ? operationalSet.has(firstUnit.unitType) : false;
               const storefrontHref = venue.isMultiService
                 ? `/${locale}/p/${venue.slug}`
                 : resolveVenueRoute(locale, venue.slug, firstUnit?.unitType);
@@ -220,6 +286,11 @@ export function ShowcaseCenterPage() {
                       seedKey={venue.id}
                       className="w-full h-full object-cover"
                     />
+                    <span className={`absolute top-2.5 right-2.5 px-2 py-0.5 rounded text-[10px] font-bold ${
+                      isOperational ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-white'
+                    }`}>
+                      {isOperational ? 'Specialized' : 'Standard'}
+                    </span>
                   </div>
                   <div className="p-4 flex-1 flex flex-col gap-2">
                     <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">

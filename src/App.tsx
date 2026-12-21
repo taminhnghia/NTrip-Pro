@@ -246,6 +246,10 @@ export default function App() {
           <Route path="/:locale/p/:partnerSlug/stay" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="stay" /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/shop" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="shop" /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/sports" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="sports" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/coffee/:productSlug" element={<LocaleSync><ProductDetailPage forcedUnitType="COFFEE" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/restaurant/:productSlug" element={<LocaleSync><ProductDetailPage forcedUnitType="RESTAURANT" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/spa/:serviceSlug" element={<LocaleSync><ProductDetailPage forcedUnitType="SPA" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/workshop/:productSlug" element={<LocaleSync><ProductDetailPage forcedUnitType="WORKSHOP" /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug/products/:productSlug" element={<LocaleSync><ProductDetailPage /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug/services/:serviceSlug" element={<LocaleSync><ProductDetailPage /></LocaleSync>} />
           <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug/menu" element={<LocaleSync><DynamicStorefrontPage /></LocaleSync>} />

@@ -4,7 +4,7 @@ export type SupportedCurrency = 'VND' | 'USD' | 'CNY' | 'JPY';
 
 export const APP_CONFIG = {
   appName: 'NTrip Pro',
-  version: '1.3.1',
+  version: '1.3.2',
   mode: (import.meta.env.VITE_APP_MODE === 'PRODUCTION' ? 'PRODUCTION' : 'DEMO') as AppMode,
   defaultLocale: 'vi' as SupportedLocale,
   defaultCurrency: 'VND' as SupportedCurrency,

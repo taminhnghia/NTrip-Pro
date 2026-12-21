@@ -44,8 +44,16 @@ import {
   getEligibleStaffForServiceUnit,
 } from '../services/sharedResourceService';
 import { allocateSharedExpense, issueLoyaltyPoints } from '../services/departmentFinanceService';
+import {
+  cancelWorkshopEnrollmentRecord,
+  confirmWorkshopHoldsOnCheckout,
+  createWorkshopSessionHold,
+  releaseWorkshopHoldsForCartItems,
+} from '../services/workshopBookingService';
+import { buildSportsAllocationPlan, type SportsSlotSelection } from '../services/sportsBookingService';
+import { validateTableReservation } from '../services/restaurantBookingService';
 import { generateB2BSeed } from '../data/seeds/b2bSeed';
-import { applyV131Migration } from '../data/seeds/v131Seed';
+import { applyV132Migration } from '../data/seeds/v132Seed';
 import { generateV13Seed } from '../data/seeds/v13Seed';
 import type { DemoDatabase, Reservation, ReservationServiceLine } from '../types/domain';
 import type {
@@ -75,11 +83,14 @@ import type {
   KitchenTicketStatus,
   OptionSelectionSnapshot,
   ProductMaster,
+  RestaurantBookingMode,
   RestaurantTable,
   SavedCustomerPreference,
   SharedExpenseAllocation,
+  SportsReservationRecord,
   StorefrontBlock,
   StorefrontThemeId,
+  TableReservationRecord,
   TripItinerary,
 } from '../types/v13';
 import { daysBetween, todayIso } from '../utils/date';
@@ -330,6 +341,42 @@ interface MarketplaceUiState {
   updateIndustryConfig: (configId: string, patch: Partial<IndustryCategoryConfig>) => MarketplaceActionResult;
   releaseCartItemHolds: (cartItemId: string) => void;
   setDatasetMode: (mode: 'LIGHT' | 'STANDARD' | 'FULL') => MarketplaceActionResult;
+  // v1.3.2 Workshop holds, Sports atomic cart booking, Table reservations, Nearby recents
+  holdWorkshopInCart: (input: {
+    sessionId: string;
+    participants: number;
+    customerName: string;
+    notes?: string;
+  }) => MarketplaceActionResult;
+  cancelWorkshopEnrollment: (enrollmentId: string) => MarketplaceActionResult;
+  addSportsBookingToCart: (input: {
+    venueId: string;
+    serviceUnitId: string;
+    date: string;
+    players: number;
+    slots: SportsSlotSelection[];
+    coachResourceId?: string;
+    selectedEquipmentQtyById?: Record<string, number>;
+    selectedAddonQtyById?: Record<string, number>;
+    notes?: string;
+  }) => MarketplaceActionResult;
+  createTableReservation: (input: {
+    venueId: string;
+    serviceUnitId: string;
+    tableId?: string;
+    bookingMode: RestaurantBookingMode;
+    date: string;
+    arrivalTime: string;
+    durationMinutes?: number;
+    adults: number;
+    children: number;
+    customerName: string;
+    customerPhone: string;
+    notes?: string;
+    preorderTotalVnd?: number;
+  }) => MarketplaceActionResult;
+  cancelTableReservation: (reservationId: string) => MarketplaceActionResult;
+  recordRecentlyVisitedVenue: (venueId: string) => void;
 }
 
 function buildPmsReservationForListing(
@@ -599,6 +646,7 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
               resourceAllocations: mkt.v13.resourceAllocations.map((ra) =>
                 ra.cartItemId === itemId && ra.status === 'HELD' ? { ...ra, status: 'RELEASED' } : ra,
               ),
+              workshopHolds: releaseWorkshopHoldsForCartItems(mkt.v13.workshopHolds ?? [], [itemId]),
             }
           : mkt.v13,
       },
@@ -640,6 +688,10 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
                   ra.cartItemId && cartItemIds.has(ra.cartItemId) && ra.status === 'HELD'
                     ? { ...ra, status: 'RELEASED' }
                     : ra,
+                ),
+                workshopHolds: releaseWorkshopHoldsForCartItems(
+                  mkt.v13.workshopHolds ?? [],
+                  Array.from(cartItemIds),
                 ),
               }
             : mkt.v13,
@@ -688,8 +740,25 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
       return { ok: false, errorCode: 'PARTNERSHIP_SUSPENDED', message: `Quan hệ hợp tác bán chéo cho "${blockedResellerItem.title}" đang bị tạm ngưng hoặc đã chấm dứt.` };
     }
 
+    // Validate workshop holds BEFORE committing any checkout mutation
+    const orderIdPreview = `ord-${Date.now()}`;
+    const wsCheck = mkt.v13
+      ? confirmWorkshopHoldsOnCheckout({
+          sessions: mkt.v13.workshopSessions,
+          holds: mkt.v13.workshopHolds ?? [],
+          enrollments: mkt.v13.workshopEnrollments ?? [],
+          cartItemIds: mkt.cart.items.map((ci) => ci.id),
+          orderId: orderIdPreview,
+          customerId: get().activeCustomerId,
+          customerName: customer.name,
+        })
+      : null;
+    if (wsCheck && !wsCheck.ok) {
+      return { ok: false, errorCode: wsCheck.code, message: wsCheck.message ?? 'Không thể xác nhận chỗ workshop.' };
+    }
+
     const nowIso = new Date().toISOString();
-    const orderId = `ord-${Date.now()}`;
+    const orderId = orderIdPreview;
     const orderNumber = `NP-${String(Date.now()).slice(-7)}`;
     const bookingSource = customer.bookingSource ?? 'NTRIP_PRO_MARKETPLACE';
 
@@ -950,6 +1019,9 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
         v13: currMkt.v13
           ? {
               ...currMkt.v13,
+              workshopSessions: wsCheck ? wsCheck.sessions : currMkt.v13.workshopSessions,
+              workshopHolds: wsCheck ? wsCheck.holds : currMkt.v13.workshopHolds,
+              workshopEnrollments: wsCheck ? wsCheck.enrollments : currMkt.v13.workshopEnrollments,
               resourceAllocations: currMkt.v13.resourceAllocations.map((ra) => {
                 if (
                   ra.status === 'HELD' &&
@@ -960,6 +1032,11 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
                 }
                 return ra;
               }),
+              sportsReservations: (currMkt.v13.sportsReservations ?? []).map((sr) =>
+                sr.status === 'HELD' && sr.cartItemId && currMkt.cart.items.some((ci) => ci.id === sr.cartItemId)
+                  ? { ...sr, status: 'CONFIRMED', orderId }
+                  : sr,
+              ),
             }
           : currMkt.v13,
       },
@@ -2624,6 +2701,7 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
             resourceAllocations: currMkt.v13.resourceAllocations.map((ra) =>
               ra.cartItemId === cartItemId && ra.status === 'HELD' ? { ...ra, status: 'RELEASED' } : ra,
             ),
+            workshopHolds: releaseWorkshopHoldsForCartItems(currMkt.v13.workshopHolds ?? [], [cartItemId]),
           },
         },
       };
@@ -2633,9 +2711,337 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
   setDatasetMode: (mode) => {
     const currDb = useAppStore.getState().db;
     if (!currDb) return { ok: false, message: 'Chưa tải dữ liệu.' };
-    const upgraded = applyV131Migration(currDb, mode);
+    const upgraded = applyV132Migration(currDb, mode);
     void saveDemoDatabase(upgraded);
     useAppStore.setState({ db: upgraded });
     return { ok: true, message: `Đã chuyển bộ dữ liệu demo sang chế độ ${mode}.` };
+  },
+
+  holdWorkshopInCart: ({ sessionId, participants, customerName, notes }) => {
+    const db = useAppStore.getState().db;
+    const mkt = db?.marketplace;
+    if (!db || !mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
+    const session = v13.workshopSessions.find((w) => w.id === sessionId);
+    if (!session) return { ok: false, errorCode: 'SESSION_NOT_FOUND', message: 'Không tìm thấy buổi workshop.' };
+
+    const cartItemId = `ci-ws-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const holdRes = createWorkshopSessionHold({
+      session,
+      holds: v13.workshopHolds ?? [],
+      participantsCount: participants,
+      cartItemId,
+      customerName,
+      holdMinutes: APP_CONFIG.defaultHoldDurationMinutes,
+    });
+    if (!holdRes.ok || !holdRes.hold) {
+      return { ok: false, errorCode: holdRes.code, message: holdRes.message ?? 'Không đủ chỗ trống.' };
+    }
+
+    const product = v13.products.find((p) => p.id === session.productId);
+    const unit = v13.serviceUnits.find((u) => u.id === session.serviceUnitId);
+    const unitPriceVnd = session.priceVnd;
+    const subtotalVnd = unitPriceVnd * participants;
+    const nowIso = new Date().toISOString();
+
+    const cartItem: CartItem = {
+      id: cartItemId,
+      listingId: product?.id ?? session.id,
+      partnerId: unit?.partnerId ?? mkt.partners[0].id,
+      venueId: session.venueId,
+      serviceUnitId: session.serviceUnitId,
+      productId: product?.id,
+      category: 'EXPERIENCE',
+      title: `Workshop: ${session.title} (${session.date} ${session.startTime})`,
+      imageUrl: product?.imageUrl ?? '',
+      startDate: `${session.date}T${session.startTime}:00`,
+      endDate: `${session.date}T${session.endTime}:00`,
+      quantity: participants,
+      adults: participants,
+      children: 0,
+      unitPriceVnd,
+      subtotalVnd,
+      depositVnd: 0,
+      deliveryFeeVnd: 0,
+      discountVnd: 0,
+      distributionMode: 'DIRECT_BOOKING',
+      bookingSource: 'PARTNER_DIRECT_WEBSITE',
+      metadata: {
+        workshopSessionId: session.id,
+        workshopHoldId: holdRes.hold.id,
+        ...(notes ? { notes } : {}),
+      },
+    };
+
+    mutateDb((curr, currMkt) => {
+      const currV13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          cart: {
+            ...currMkt.cart,
+            items: [...currMkt.cart.items, cartItem],
+            updatedAt: nowIso,
+          },
+          v13: {
+            ...currV13,
+            workshopHolds: [holdRes.hold!, ...(currV13.workshopHolds ?? [])],
+          },
+        },
+      };
+    });
+
+    return {
+      ok: true,
+      id: cartItemId,
+      message: `Đã giữ tạm ${participants} chỗ workshop (${APP_CONFIG.defaultHoldDurationMinutes} phút) và thêm vào giỏ hàng.`,
+    };
+  },
+
+  cancelWorkshopEnrollment: (enrollmentId) => {
+    const db = useAppStore.getState().db;
+    const v13 = db?.marketplace?.v13;
+    if (!v13) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const res = cancelWorkshopEnrollmentRecord({
+      sessions: v13.workshopSessions,
+      enrollments: v13.workshopEnrollments ?? [],
+      enrollmentId,
+    });
+    if (!res.ok) return { ok: false, message: res.message };
+    mutateDb((curr, currMkt) => {
+      if (!currMkt.v13) return curr;
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...currMkt.v13,
+            workshopSessions: res.sessions,
+            workshopEnrollments: res.enrollments,
+          },
+        },
+      };
+    });
+    return { ok: true, message: res.message };
+  },
+
+  addSportsBookingToCart: (input) => {
+    const db = useAppStore.getState().db;
+    const mkt = db?.marketplace;
+    if (!db || !mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
+    const unit = v13.serviceUnits.find((u) => u.id === input.serviceUnitId && u.venueId === input.venueId);
+    const venue = v13.venues.find((v) => v.id === input.venueId);
+    if (!unit || !venue) return { ok: false, message: 'Không tìm thấy sân thể thao.' };
+
+    const courts = v13.sharedResources.filter((r) => r.venueId === input.venueId && r.type === 'COURT');
+    const coach = input.coachResourceId
+      ? v13.sharedResources.find((r) => r.id === input.coachResourceId)
+      : undefined;
+    const equipmentProducts = v13.products.filter((p) => p.serviceUnitId === input.serviceUnitId && p.productType === 'SPORTS_PASS');
+    const addonProducts = v13.products.filter((p) => p.venueId === input.venueId && (p.productType === 'DRINK' || p.productType === 'FOOD'));
+
+    const cartItemId = `ci-sport-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const plan = buildSportsAllocationPlan({
+      venueId: input.venueId,
+      serviceUnitId: input.serviceUnitId,
+      courts,
+      equipmentProducts,
+      coach,
+      addonProducts,
+      slots: input.slots,
+      selectedEquipmentQtyById: input.selectedEquipmentQtyById,
+      selectedAddonQtyById: input.selectedAddonQtyById,
+      date: input.date,
+      players: input.players,
+      existingAllocations: v13.resourceAllocations,
+      cartItemId,
+      holdMinutes: APP_CONFIG.defaultHoldDurationMinutes,
+    });
+    if (!plan.ok) {
+      return { ok: false, errorCode: plan.code, message: plan.message ?? 'Không thể giữ sân.' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const firstSlot = plan.slotBreakdown[0];
+    const lastSlot = plan.slotBreakdown[plan.slotBreakdown.length - 1];
+    const sportsRes: SportsReservationRecord = {
+      id: `sp-res-${Date.now()}`,
+      venueId: input.venueId,
+      serviceUnitId: input.serviceUnitId,
+      orderId: `pending-${cartItemId}`,
+      fulfillmentGroupId: `fg-pending-${cartItemId}`,
+      cartItemId,
+      date: input.date,
+      slots: plan.slotBreakdown,
+      players: input.players,
+      equipmentIds: Object.keys(input.selectedEquipmentQtyById ?? {}).filter((k) => (input.selectedEquipmentQtyById?.[k] ?? 0) > 0),
+      coachResourceId: input.coachResourceId,
+      addonProductIds: Object.keys(input.selectedAddonQtyById ?? {}).filter((k) => (input.selectedAddonQtyById?.[k] ?? 0) > 0),
+      courtTotalVnd: plan.courtTotalVnd,
+      equipmentTotalVnd: plan.equipmentTotalVnd,
+      coachTotalVnd: plan.coachTotalVnd,
+      addonTotalVnd: plan.addonTotalVnd,
+      totalVnd: plan.totalVnd,
+      status: 'HELD',
+      createdAt: nowIso,
+    };
+
+    const cartItem: CartItem = {
+      id: cartItemId,
+      listingId: sportsRes.id,
+      partnerId: unit.partnerId,
+      venueId: input.venueId,
+      serviceUnitId: input.serviceUnitId,
+      category: 'TICKET',
+      title: `Đặt sân ${venue.name} (${plan.slotBreakdown.length} khung giờ, ${input.date})`,
+      imageUrl: venue.coverImage,
+      startDate: `${input.date}T${firstSlot.startTime}:00`,
+      endDate: `${input.date}T${lastSlot.endTime}:00`,
+      quantity: 1,
+      adults: input.players,
+      children: 0,
+      unitPriceVnd: plan.totalVnd,
+      subtotalVnd: plan.totalVnd,
+      depositVnd: 0,
+      deliveryFeeVnd: 0,
+      discountVnd: 0,
+      distributionMode: 'DIRECT_BOOKING',
+      bookingSource: 'PARTNER_DIRECT_WEBSITE',
+      metadata: {
+        sportsReservationId: sportsRes.id,
+        ...(input.notes ? { notes: input.notes } : {}),
+        perPlayerVnd: plan.perPlayerVnd,
+      },
+    };
+
+    mutateDb((curr, currMkt) => {
+      const currV13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          cart: {
+            ...currMkt.cart,
+            items: [...currMkt.cart.items, cartItem],
+            updatedAt: nowIso,
+          },
+          v13: {
+            ...currV13,
+            resourceAllocations: [...plan.holds, ...currV13.resourceAllocations],
+            sportsReservations: [sportsRes, ...(currV13.sportsReservations ?? [])],
+          },
+        },
+      };
+    });
+
+    return {
+      ok: true,
+      id: cartItemId,
+      message: `Đã giữ tạm toàn bộ ${plan.slotBreakdown.length} khung giờ sân (${APP_CONFIG.defaultHoldDurationMinutes} phút) và thêm vào giỏ hàng.`,
+    };
+  },
+
+  createTableReservation: (input) => {
+    const db = useAppStore.getState().db;
+    const v13 = db?.marketplace?.v13;
+    if (!v13) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const table = input.tableId ? v13.restaurantTables.find((t) => t.id === input.tableId) : undefined;
+    const check = validateTableReservation({
+      bookingMode: input.bookingMode,
+      table,
+      reservations: v13.tableReservations ?? [],
+      date: input.date,
+      arrivalTime: input.arrivalTime,
+      adults: input.adults,
+      children: input.children,
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      durationMinutes: input.durationMinutes,
+    });
+    if (!check.ok) {
+      return { ok: false, errorCode: check.code, message: check.message ?? 'Không thể đặt bàn.' };
+    }
+    const rec: TableReservationRecord = {
+      id: `tbl-res-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+      venueId: input.venueId,
+      serviceUnitId: input.serviceUnitId,
+      tableId: table?.id,
+      tableNumber: table?.tableNumber,
+      area: table?.area,
+      bookingMode: input.bookingMode,
+      date: input.date,
+      arrivalTime: input.arrivalTime,
+      durationMinutes: input.durationMinutes ?? 90,
+      adults: input.adults,
+      children: input.children,
+      customerName: input.customerName.trim(),
+      customerPhone: input.customerPhone.trim(),
+      notes: input.notes,
+      depositVnd: table?.bookingDepositVnd ?? 0,
+      preorderTotalVnd: input.preorderTotalVnd ?? 0,
+      status: input.bookingMode === 'CATERING_QUOTE' ? 'HELD' : 'CONFIRMED',
+      createdAt: new Date().toISOString(),
+    };
+    mutateDb((curr, currMkt) => {
+      if (!currMkt.v13) return curr;
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...currMkt.v13,
+            tableReservations: [rec, ...(currMkt.v13.tableReservations ?? [])],
+          },
+        },
+      };
+    });
+    return {
+      ok: true,
+      id: rec.id,
+      message:
+        input.bookingMode === 'TAKEAWAY'
+          ? 'Đã tạo đơn đặt món mang đi không cần bàn.'
+          : input.bookingMode === 'CATERING_QUOTE'
+            ? 'Đã gửi yêu cầu báo giá tiệc / catering.'
+            : `Đã xác nhận giữ bàn ${table?.tableNumber ?? ''} lúc ${input.arrivalTime} ngày ${input.date}.`,
+    };
+  },
+
+  cancelTableReservation: (reservationId) => {
+    mutateDb((curr, currMkt) => {
+      if (!currMkt.v13) return curr;
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...currMkt.v13,
+            tableReservations: (currMkt.v13.tableReservations ?? []).map((r) =>
+              r.id === reservationId ? { ...r, status: 'CANCELLED' } : r,
+            ),
+          },
+        },
+      };
+    });
+    return { ok: true, message: 'Đã hủy đặt bàn.' };
+  },
+
+  recordRecentlyVisitedVenue: (venueId) => {
+    mutateDb((curr, currMkt) => {
+      if (!currMkt.v13) return curr;
+      const existing = (currMkt.v13.recentlyVisitedVenueIds ?? []).filter((id) => id !== venueId);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...currMkt.v13,
+            recentlyVisitedVenueIds: [venueId, ...existing].slice(0, 12),
+          },
+        },
+      };
+    });
   },
 }));

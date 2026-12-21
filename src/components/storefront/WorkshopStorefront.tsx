@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Clock, Languages, Users } from 'lucide-react';
+import { Calendar, Clock, Languages, ShieldCheck, Users } from 'lucide-react';
 import { SafeImage } from '../common/SafeImage';
 import { mapProductTypeToMediaCategory } from '../../config/mediaRegistry';
 import type { StorefrontThemePreset } from '../../config/storefrontThemes';
 import { useI18n } from '../../hooks/useI18n';
 import { resolveProductRoute } from '../../services/marketplaceRouteService';
+import { getWorkshopCapacityBreakdown } from '../../services/workshopBookingService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
 import type { ProductMaster, ServiceUnit, Venue, WorkshopSessionRecord } from '../../types/v13';
@@ -25,40 +26,40 @@ export function WorkshopStorefront({
   theme: StorefrontThemePreset;
 }) {
   const { locale } = useI18n();
-  const { currency, pushToast } = useAppStore();
-  const { addProductToCart, bookWorkshopSession } = useMarketplaceStore();
+  const { db, currency, pushToast } = useAppStore();
+  const { holdWorkshopInCart } = useMarketplaceStore();
+  const holds = db?.marketplace?.v13?.workshopHolds ?? [];
 
   const [participants, setParticipants] = useState(2);
   const [guestName, setGuestName] = useState('');
 
-  const handleEnroll = (session: WorkshopSessionRecord) => {
-    const remaining = Math.max(0, session.capacity - session.bookedCount);
-    if (participants > remaining) {
-      pushToast('error', `Buổi học chỉ còn ${remaining} chỗ trống.`);
+  const handleHoldSession = (session: WorkshopSessionRecord) => {
+    const cap = getWorkshopCapacityBreakdown(session, holds);
+    if (participants > cap.availableCount) {
+      pushToast('error', `Buổi học chỉ còn ${cap.availableCount}/${cap.totalCapacity} chỗ trống.`);
       return;
     }
     const labelName = guestName.trim() || 'Khách đặt trực tuyến';
-    const wsRes = bookWorkshopSession(session.id, participants, labelName);
-    if (!wsRes.ok) {
-      pushToast('error', wsRes.message);
-      return;
+    const res = holdWorkshopInCart({
+      sessionId: session.id,
+      participants,
+      customerName: labelName,
+    });
+    // Strictly report real result — NEVER show success when hold/cart failed!
+    if (res.ok) {
+      pushToast('success', res.message);
+    } else {
+      pushToast('error', res.message);
     }
-    const matchedProd = products.find((p) => p.id === session.productId);
-    if (matchedProd) {
-      addProductToCart({
-        productId: matchedProd.id,
-        quantity: participants,
-        selectedValueIdsByGroup: {},
-        startDate: `${session.date}T${session.startTime}:00`,
-        endDate: `${session.date}T${session.endTime}:00`,
-        notes: `Buổi ${session.date} ${session.startTime} (${participants} học viên)`,
-      });
-    }
-    pushToast('success', `${wsRes.message} Đã đưa vào giỏ hàng.`);
   };
 
   return (
     <div className="space-y-10">
+      <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl">
+        <ShieldCheck className="w-4 h-4 shrink-0" />
+        Chỗ workshop chỉ bị giữ tạm 10 phút khi thêm vào giỏ hàng; chỉ trừ suất chính thức sau khi xác nhận thanh toán.
+      </div>
+
       {/* Offerings Overview */}
       <section>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
@@ -88,7 +89,7 @@ export function WorkshopStorefront({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {products.map((prod) => {
             const detailHref = resolveProductRoute({ locale, venueSlug: venue.slug, serviceUnitSlug: unit.slug, product: prod });
             return (
@@ -103,6 +104,7 @@ export function WorkshopStorefront({
                     alt={prod.name}
                     category={mapProductTypeToMediaCategory('WORKSHOP', prod.name)}
                     seedKey={prod.id}
+                    className="w-full h-full object-cover"
                   />
                 </div>
                 <div className="p-4 flex-1 flex flex-col">
@@ -118,12 +120,12 @@ export function WorkshopStorefront({
         </div>
       </section>
 
-      {/* Upcoming Sessions */}
+      {/* Upcoming Sessions with Live Capacity Breakdown */}
       <section>
         <h2 className={`text-2xl mb-4 ${theme.fontHeadingClass}`}>Lịch buổi học sắp tới ({sessions.length})</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {sessions.map((s) => {
-            const remaining = Math.max(0, s.capacity - s.bookedCount);
+            const cap = getWorkshopCapacityBreakdown(s, holds);
             return (
               <div key={s.id} className={`p-5 border flex flex-col gap-3 ${theme.surfaceClass} ${theme.borderClass} ${theme.cardRadiusClass}`}>
                 <div className="flex items-start justify-between gap-3">
@@ -133,9 +135,14 @@ export function WorkshopStorefront({
                       Nghệ nhân: {s.artisanName} · Trình độ: {s.skillLevel}
                     </div>
                   </div>
-                  <span className={`text-xs font-bold tabular-nums shrink-0 ${remaining > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                    {remaining > 0 ? `Còn ${remaining}/${s.capacity} chỗ` : 'Hết chỗ'}
-                  </span>
+                  <div className="text-right text-[11px] tabular-nums shrink-0">
+                    <div className={`font-bold ${cap.availableCount > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                      {cap.availableCount > 0 ? `Còn ${cap.availableCount}/${cap.totalCapacity} chỗ` : 'Hết chỗ'}
+                    </div>
+                    <div className={theme.mutedClass}>
+                      Xác nhận: {cap.confirmedCount} · Giữ tạm: {cap.activeHeldCount}
+                    </div>
+                  </div>
                 </div>
 
                 <div className={`flex flex-wrap gap-4 text-xs ${theme.mutedClass}`}>
@@ -164,12 +171,12 @@ export function WorkshopStorefront({
                     </Link>
                     <button
                       type="button"
-                      disabled={remaining < participants || remaining === 0}
-                      onClick={() => handleEnroll(s)}
+                      disabled={cap.availableCount < participants || cap.availableCount === 0}
+                      onClick={() => handleHoldSession(s)}
                       className={`px-4 py-2 text-white text-xs font-semibold disabled:opacity-40 ${theme.buttonRadiusClass}`}
                       style={{ backgroundColor: venue.primaryColor }}
                     >
-                      Đăng ký ngay
+                      Giữ chỗ & Thêm giỏ
                     </button>
                   </div>
                 </div>
