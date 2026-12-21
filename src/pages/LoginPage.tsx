@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import { BRAND_CONFIG, HERO_ASSETS } from '../config/brand';
-import { SUPPORTED_LOCALES, type SupportedLocale } from '../config/app';
+import { APP_CONFIG, SUPPORTED_LOCALES, type SupportedLocale } from '../config/app';
 import { useI18n } from '../hooks/useI18n';
 import { ROLES } from '../permissions/rbac';
 import { useAppStore } from '../stores/useAppStore';
@@ -58,7 +58,7 @@ export const LoginPage: React.FC = () => {
 
         <div className="relative z-10 flex items-center justify-between">
           <BrandLogo variant="login" theme="dark" />
-          <span className="text-xs font-medium text-slate-200 tracking-wide">v1.0.0 · Demo</span>
+          <span className="text-xs font-medium text-slate-200 tracking-wide">v{APP_CONFIG.version} · Demo</span>
         </div>
 
         <div className="relative z-10 max-w-xl space-y-5">

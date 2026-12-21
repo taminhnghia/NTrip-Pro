@@ -59,16 +59,16 @@ describe('NTrip Pro v1.3.1 — Industry Diversity & Storefront Integrity', () =>
     expect(fallback.id).toBe('T09_MOUNTAIN_PINE');
   });
 
-  it('serves distinct local SVG editorial media for non-stay categories', () => {
+  it('serves distinct bundled real photographs for core hospitality categories and SVG fallback for unphotographed sports', () => {
     const coffee = getCategoryMediaUrl('COFFEE', 'shop-a');
     const spa = getCategoryMediaUrl('SPA', 'spa-a');
     const sports = getCategoryMediaUrl('PICKLEBALL', 'court-a');
     const restaurant = getCategoryMediaUrl('RESTAURANT', 'rest-a');
 
-    expect(coffee.startsWith('data:image/svg+xml')).toBe(true);
-    expect(spa.startsWith('data:image/svg+xml')).toBe(true);
+    expect(coffee.startsWith('/src/assets/images/')).toBe(true);
+    expect(spa.startsWith('/src/assets/images/')).toBe(true);
+    expect(restaurant.startsWith('/src/assets/images/')).toBe(true);
     expect(sports.startsWith('data:image/svg+xml')).toBe(true);
-    expect(restaurant.startsWith('data:image/svg+xml')).toBe(true);
     expect(new Set([coffee, spa, sports, restaurant]).size).toBe(4);
   });
 

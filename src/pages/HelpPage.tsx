@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/common/PageHeader';
+import { APP_CONFIG } from '../config/app';
 import { useI18n } from '../hooks/useI18n';
 
 export const HelpPage: React.FC = () => {
@@ -9,7 +10,7 @@ export const HelpPage: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-4xl">
-      <PageHeader title={t('nav_help')} subtitle="Hướng dẫn sử dụng NTrip Pro v1.0.0 & Công thức tính KPI" />
+      <PageHeader title={t('nav_help')} subtitle={`Hướng dẫn sử dụng NTrip Pro v${APP_CONFIG.version} & Công thức tính KPI`} />
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 text-sm">
         <h2 className="font-semibold">Quy trình demo chuẩn end-to-end</h2>

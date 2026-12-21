@@ -128,10 +128,10 @@ export function RestaurantStorefront({
       preorderTotalVnd: preorderTotal,
     });
     if (res.ok) {
-      // Optionally add pre-ordered items to cart as well
+      const failedItems: string[] = [];
       Object.entries(preorderIds).forEach(([prodId, q]) => {
         if (q > 0) {
-          addProductToCart({
+          const itemRes = addProductToCart({
             productId: prodId,
             quantity: q,
             selectedValueIdsByGroup: {},
@@ -141,9 +141,17 @@ export function RestaurantStorefront({
             orderMode: bookingMode === 'TAKEAWAY' ? 'TAKEAWAY' : 'TABLE_PREORDER',
             createKdsTicket: true,
           });
+          if (!itemRes.ok) {
+            const p = products.find((x) => x.id === prodId);
+            failedItems.push(p?.name ?? prodId);
+          }
         }
       });
-      pushToast('success', res.message);
+      if (failedItems.length > 0) {
+        pushToast('warning', `${res.message} · Không thêm được món: ${failedItems.join(', ')}.`);
+      } else {
+        pushToast('success', res.message);
+      }
       setPreorderIds({});
       setNotes('');
     } else {

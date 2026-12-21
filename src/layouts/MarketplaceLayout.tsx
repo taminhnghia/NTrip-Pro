@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/common/BrandLogo';
-import { SUPPORTED_LOCALES, type SupportedCurrency, type SupportedLocale } from '../config/app';
+import { APP_CONFIG, SUPPORTED_LOCALES, type SupportedCurrency, type SupportedLocale } from '../config/app';
 import { useI18n } from '../hooks/useI18n';
 import { useAppStore } from '../stores/useAppStore';
 import { DEMO_PERSONAS, useMarketplaceStore } from '../stores/useMarketplaceStore';
@@ -341,7 +341,7 @@ export function MarketplaceLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
-          <span>© 2026 NTrip Pro v1.1.0 · Sản phẩm độc lập.</span>
+          <span>© 2026 NTrip Pro v{APP_CONFIG.version} · Sản phẩm độc lập.</span>
           <span>{t('demo_banner')} · {t('demo_rate_notice')}</span>
         </div>
       </footer>

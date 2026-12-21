@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Check, MapPin, Phone, Mail, ShieldCheck } from 'lucide-react';
+import { APP_CONFIG } from '../../config/app';
 import { useI18n } from '../../hooks/useI18n';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
@@ -191,7 +192,7 @@ export function PartnerWebsitePage() {
       </main>
 
       <footer className="py-8 text-center text-xs text-slate-500 border-t border-slate-200">
-        Powered by <Link to={`/${locale}/business`} className="font-semibold text-slate-700 hover:underline">NTrip Pro</Link> · {website?.theme}
+        Powered by <Link to={`/${locale}/business`} className="font-semibold text-slate-700 hover:underline">NTrip Pro</Link> v{APP_CONFIG.version} · {website?.theme}
       </footer>
     </div>
   );

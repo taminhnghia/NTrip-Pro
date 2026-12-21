@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { getCategoryMediaUrl, type MediaCategory } from '../../config/mediaRegistry';
+import {
+  getCategoryFallbackSvg,
+  getCategoryMediaUrl,
+  hasRealPhotoForCategory,
+  type MediaCategory,
+} from '../../config/mediaRegistry';
 
 interface SafeImageProps {
   src?: string;
@@ -19,8 +24,16 @@ export function SafeImage({
   loading = 'lazy',
 }: SafeImageProps) {
   const [errored, setErrored] = useState(false);
-  const fallback = getCategoryMediaUrl(category, seedKey, alt);
-  const activeSrc = !src || errored ? fallback : src;
+  const isLegacySvg = Boolean(src && src.startsWith('data:image/svg+xml'));
+  const preferredReal = hasRealPhotoForCategory(category)
+    ? getCategoryMediaUrl(category, seedKey, alt)
+    : undefined;
+  const fallbackSvg = getCategoryFallbackSvg(category, seedKey, alt);
+  const activeSrc = errored
+    ? fallbackSvg
+    : !src || (isLegacySvg && preferredReal)
+      ? (preferredReal ?? fallbackSvg)
+      : src;
 
   return (
     <img

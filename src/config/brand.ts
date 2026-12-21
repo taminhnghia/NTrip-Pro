@@ -55,4 +55,10 @@ export const HERO_ASSETS = {
   marketplaceHero: '/src/assets/images/ntrip_marketplace_hero_1797821113579.jpg',
   tourHoiAn: '/src/assets/images/ntrip_tour_hoian_1797821114175.jpg',
   rideDaLat: '/src/assets/images/ntrip_ride_dalat_1797821114777.jpg',
+  coffeeInterior: '/src/assets/images/ntrip_coffee_interior_1797842167842.jpg',
+  coffeeDrinks: '/src/assets/images/ntrip_coffee_drinks_1797842167681.jpg',
+  restaurantDining: '/src/assets/images/ntrip_restaurant_dining_1797842168789.jpg',
+  vietnameseFeast: '/src/assets/images/ntrip_vietnamese_feast_1797842167418.jpg',
+  spaWellness: '/src/assets/images/ntrip_spa_wellness_1797842169336.jpg',
+  workshopStudio: '/src/assets/images/ntrip_workshop_studio_1797842169696.jpg',
 } as const;

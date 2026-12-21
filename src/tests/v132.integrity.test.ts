@@ -524,13 +524,22 @@ describe('NTrip Pro v1.3.2 Integrity & Multi-Industry Regression Suite', () => {
   });
 
   // 28. LIGHT / STANDARD / FULL dataset modes differ cleanly and FULL meets scale targets
-  it('28. LIGHT < STANDARD < FULL scale meaningfully (FULL has 500 venues, 1000 units, 5000 products)', () => {
+  it('28. LIGHT < STANDARD < FULL scale meaningfully with zero empty catalogs in all modes', () => {
     const light = createMigratedV132('LIGHT');
     const full = createMigratedV132('FULL');
-    expect(light.venues.length).toBeLessThanOrEqual(std.venues.length);
+    expect(light.venues.length).toBeLessThan(std.venues.length);
+    expect(light.serviceUnits.length).toBeLessThan(std.serviceUnits.length);
+    expect(light.products.length).toBeLessThan(std.products.length);
     expect(full.venues.length).toBeGreaterThanOrEqual(500);
     expect(full.serviceUnits.length).toBeGreaterThanOrEqual(1000);
     expect(full.products.length).toBeGreaterThanOrEqual(5000);
+    for (const ds of [light, std, full]) {
+      const rep = auditDemoDataQuality(ds);
+      expect(rep.emptyCatalogCount).toBe(0);
+      expect(rep.missingPriceCount).toBe(0);
+      expect(rep.unassignedStaffUnitCount).toBe(0);
+      expect(rep.missingWorkshopAvailabilityCount).toBe(0);
+    }
   });
 
   // 29. Cross-sell recommendations preserve original supplier partnerId

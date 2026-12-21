@@ -863,6 +863,43 @@ export function applyV132Migration(
       { unitType: 'EVENT_SPACE', groupId: 'IG14_EVENTS', subtype: 'EVT_03', cat: 'EXPERIENCE', theme: 'T01_LUXURY_GOLD', media: 'RESTAURANT', label: 'Event Venue', basePrice: 5500000 },
     ];
 
+    const ensureFullUnitResources = (venueId: string, uId: string, unitType: ServiceUnitType, label: string, seqKey: string) => {
+      if (unitType === 'SPORTS') {
+        for (let k = 1; k <= 3; k++) {
+          const rId = `res-full-court-${seqKey}-${k}`;
+          if (!existingResourceIds.has(rId)) {
+            allResources.push({
+              id: rId, venueId, name: `Sân #${k} — ${label}`, type: 'COURT',
+              exclusive: true, capacity: 4, serviceUnitIds: [uId], cleanupMinutes: 10, prepMinutes: 5,
+              hourlyRateVnd: 180000, peakHourlyRateVnd: 240000, status: 'AVAILABLE', operatingSchedule: sched('06:00', '22:00'), active: true,
+            });
+            existingResourceIds.add(rId);
+          }
+        }
+      } else if (unitType === 'SPA' || unitType === 'SALON') {
+        const sId = `res-full-staff-${seqKey}`;
+        if (!existingResourceIds.has(sId)) {
+          allResources.push({
+            id: sId, venueId, name: `Chuyên viên ${label}`, type: 'STAFF',
+            exclusive: true, capacity: 1, serviceUnitIds: [uId], skills: [unitType], cleanupMinutes: 10, prepMinutes: 5,
+            status: 'AVAILABLE', operatingSchedule: sched('09:00', '21:00'), active: true,
+          });
+          existingResourceIds.add(sId);
+        }
+      } else if (unitType === 'WORKSHOP') {
+        const wsId = `ws-full-${seqKey}`;
+        if (!allSessions.some((s) => s.id === wsId)) {
+          allSessions.push({
+            id: wsId, venueId, serviceUnitId: uId, productId: `prod-ws-full-${seqKey}`, title: `Buổi trải nghiệm — ${label}`,
+            artisanName: 'Nghệ nhân hướng dẫn', instructorResourceId: 'res-cls-auto', classroomResourceId: 'res-cls-auto',
+            date: addDaysIso(today, 2), startTime: '09:30', endTime: '11:30',
+            capacity: 12, bookedCount: 0, priceVnd: 350000, sessionsCount: 1, languages: ['VI', 'EN'],
+            materialsIncluded: ['Nguyên liệu thực hành'], skillLevel: 'BEGINNER', status: 'OPEN',
+          });
+        }
+      }
+    };
+
     let vSeq = 1;
     while (v13.venues.length + newVenues.length < TARGET_VENUES) {
       const idx = vSeq++;
@@ -902,13 +939,7 @@ export function applyV132Migration(
           staffIds: [], sharedResourceIds: [], targetMonthlyRevenueVnd: 100000000, allocatedExpenseBudgetVnd: 50000000,
         });
         existingUnitIds.add(uId);
-        if (spec.unitType === 'SPORTS') {
-          allResources.push({
-            id: `res-full-court-${idx}`, venueId: vId, name: `Sân chính ${name}`, type: 'COURT',
-            exclusive: true, capacity: 4, serviceUnitIds: [uId], cleanupMinutes: 10, prepMinutes: 5,
-            hourlyRateVnd: 180000, status: 'AVAILABLE', operatingSchedule: sched('06:00', '22:00'), active: true,
-          });
-        }
+        ensureFullUnitResources(vId, uId, spec.unitType, name, `v-${idx}`);
       }
     }
 
@@ -919,29 +950,37 @@ export function applyV132Migration(
     while (totalUnitsNow() < TARGET_UNITS && scaleVenues.length > 0) {
       const host = scaleVenues[uSeq % scaleVenues.length];
       const spec = poolTypes[uSeq % poolTypes.length];
-      const uId = `su-full-extra-${uSeq++}`;
+      const seqNum = uSeq++;
+      const uId = `su-full-extra-${seqNum}`;
       if (existingUnitIds.has(uId)) continue;
+      const unitLabel = `${spec.label} @ ${host.name.split('#')[0].trim()}`;
       newUnits.push({
-        id: uId, venueId: host.id, partnerId: host.partnerId, code: `U${String(uSeq).slice(-3)}`,
-        slug: `${spec.unitType.toLowerCase()}-${uSeq}`, unitType: spec.unitType, category: spec.cat,
-        name: `${spec.label} @ ${host.name.split('#')[0].trim()}`,
-        localizedName: loc(`${spec.label} #${uSeq}`, `${spec.label} #${uSeq}`),
-        description: `Bộ phận mở rộng FULL mode #${uSeq}.`,
+        id: uId, venueId: host.id, partnerId: host.partnerId, code: `U${String(seqNum).slice(-3)}`,
+        slug: `${spec.unitType.toLowerCase()}-${seqNum}`, unitType: spec.unitType, category: spec.cat,
+        name: unitLabel,
+        localizedName: loc(`${spec.label} #${seqNum}`, `${spec.label} #${seqNum}`),
+        description: `Bộ phận mở rộng FULL mode #${seqNum}.`,
         imageUrl: getCategoryMediaUrl(spec.media, uId, spec.label),
         operatorType: 'VENUE_OWNER', bookingMethods: ['BM07_QUANTITY_BASED'],
         operatingSchedule: sched('07:00', '22:00'), revenueCenterId: `rc-${uId}`, costCenterId: `cc-${uId}`,
-        qrCodeToken: `QR-FE-${uSeq}`, active: true, acceptingBookings: true, cancellationPolicy: 'Theo chính sách cơ sở.',
+        qrCodeToken: `QR-FE-${seqNum}`, active: true, acceptingBookings: true, cancellationPolicy: 'Theo chính sách cơ sở.',
         staffIds: [], sharedResourceIds: [], targetMonthlyRevenueVnd: 80000000, allocatedExpenseBudgetVnd: 40000000,
       });
       existingUnitIds.add(uId);
+      ensureFullUnitResources(host.id, uId, spec.unitType, unitLabel, `ex-${seqNum}`);
     }
 
-    // Top up products cleanly to TARGET_PRODUCTS (5,000)
-    const combinedUnits = [...allUnits, ...newUnits];
+    // Top up products cleanly to TARGET_PRODUCTS (5,000), prioritizing empty active units first (no duplicates)
+    const combinedUnits = [...v13.serviceUnits, ...newUnits];
+    const hasProdSet = new Set([...patchedProducts, ...newProducts].filter((p) => p.active).map((p) => p.serviceUnitId));
+    const orderedUnits = [
+      ...combinedUnits.filter((u) => u.active && !hasProdSet.has(u.id)),
+      ...combinedUnits.filter((u) => u.active && hasProdSet.has(u.id)),
+    ];
     const totalProdsNow = () => patchedProducts.length + newProducts.length;
     let pSeq = 1;
-    while (totalProdsNow() < TARGET_PRODUCTS && combinedUnits.length > 0) {
-      const unit = combinedUnits[pSeq % combinedUnits.length];
+    while (totalProdsNow() < TARGET_PRODUCTS && orderedUnits.length > 0) {
+      const unit = orderedUnits[(pSeq - 1) % orderedUnits.length];
       const pId = `prod-full-scale-${pSeq++}`;
       if (existingProductIds.has(pId)) continue;
       const spec = poolTypes.find((t) => t.unitType === unit.unitType) ?? poolTypes[1];
@@ -961,15 +1000,75 @@ export function applyV132Migration(
       });
       existingProductIds.add(pId);
     }
+
+    // Bind generated FULL workshop sessions to real product IDs in the same service unit
+    const firstProdByUnit = new Map<string, string>();
+    [...patchedProducts, ...newProducts].forEach((p) => {
+      if (p.active && !firstProdByUnit.has(p.serviceUnitId)) {
+        firstProdByUnit.set(p.serviceUnitId, p.id);
+      }
+    });
+    for (let i = 0; i < allSessions.length; i++) {
+      const ses = allSessions[i];
+      if (ses.id.startsWith('ws-full-') && ses.serviceUnitId) {
+        const matchedProdId = firstProdByUnit.get(ses.serviceUnitId);
+        if (matchedProdId) allSessions[i] = { ...ses, productId: matchedProdId };
+      }
+    }
+  }
+
+  let finalVenues = [...v13.venues, ...newVenues];
+  let finalUnits = [...v13.serviceUnits, ...newUnits];
+  let finalProducts = [...patchedProducts, ...newProducts];
+  let finalResources = allResources;
+  let finalSessions = allSessions;
+
+  // LIGHT mode: compact complete demo subset (strictly smaller than STANDARD, zero empty catalogs)
+  if (targetMode === 'LIGHT') {
+    const mustKeepVenueIds = new Set([
+      'venue-roar-farm',
+      'venue-azure-nha-trang',
+      'venue-metro-danang',
+      'venue-bakery-levain',
+      'venue-photo-lumiere',
+      'venue-fitness-vital',
+      'venue-event-aurora',
+    ]);
+    // Also retain any venue referenced by active marketplace listings to keep zero broken refs
+    mkt.listings.forEach((l) => {
+      if (l.venueId) mustKeepVenueIds.add(l.venueId);
+    });
+    const coveredUnitTypes = new Set<ServiceUnitType>();
+    finalUnits.forEach((u) => {
+      if (mustKeepVenueIds.has(u.venueId)) coveredUnitTypes.add(u.unitType);
+    });
+    const keptVenueIds = new Set<string>();
+    for (const v of finalVenues) {
+      if (!v.isDemoConcept || mustKeepVenueIds.has(v.id)) {
+        keptVenueIds.add(v.id);
+        continue;
+      }
+      const vUnits = finalUnits.filter((u) => u.venueId === v.id && u.active);
+      if (vUnits.some((u) => !coveredUnitTypes.has(u.unitType))) {
+        keptVenueIds.add(v.id);
+        vUnits.forEach((u) => coveredUnitTypes.add(u.unitType));
+      }
+    }
+    finalVenues = finalVenues.filter((v) => keptVenueIds.has(v.id));
+    finalUnits = finalUnits.filter((u) => keptVenueIds.has(u.venueId));
+    const keptUnitIds = new Set(finalUnits.map((u) => u.id));
+    finalProducts = finalProducts.filter((p) => keptVenueIds.has(p.venueId) && keptUnitIds.has(p.serviceUnitId));
+    finalResources = finalResources.filter((r) => keptVenueIds.has(r.venueId));
+    finalSessions = finalSessions.filter((s) => keptVenueIds.has(s.venueId));
   }
 
   const nextV13: MarketplaceV13Database = {
     ...v13,
-    venues: [...v13.venues, ...newVenues],
-    serviceUnits: [...v13.serviceUnits, ...newUnits],
-    products: [...patchedProducts, ...newProducts],
-    sharedResources: allResources,
-    workshopSessions: allSessions,
+    venues: finalVenues,
+    serviceUnits: finalUnits,
+    products: finalProducts,
+    sharedResources: finalResources,
+    workshopSessions: finalSessions,
     workshopHolds: v13.workshopHolds ?? [],
     workshopEnrollments: v13.workshopEnrollments ?? [],
     tableReservations: v13.tableReservations ?? [],

@@ -172,26 +172,44 @@ function motifSvg(motif: PaletteSpec['motif'], accent: string, light: string, sh
 
 const SVG_CACHE = new Map<string, string>();
 
-/**
- * Generates a crisp, category-specific, item-unique local SVG data URI.
- * Ensures zero broken external links and zero unrelated hotel photos on Coffee/Spa/Sports.
- */
-export function getCategoryMediaUrl(category: MediaCategory, seedKey: string, title?: string): string {
-  if (category === 'STAY') {
-    return hashSeed(seedKey) % 2 === 0 ? HERO_ASSETS.centralHotel : HERO_ASSETS.oceanResort;
-  }
-  if (category === 'TOUR') {
-    return HERO_ASSETS.tourHoiAn;
-  }
-  if (category === 'VEHICLE') {
-    return HERO_ASSETS.rideDaLat;
-  }
+const REAL_PHOTO_POOLS: Partial<Record<MediaCategory, readonly string[]>> = {
+  COFFEE: [HERO_ASSETS.coffeeInterior, HERO_ASSETS.coffeeDrinks],
+  COFFEE_DRINK: [HERO_ASSETS.coffeeDrinks, HERO_ASSETS.coffeeInterior],
+  COFFEE_ROAST: [HERO_ASSETS.coffeeInterior, HERO_ASSETS.workshopStudio],
+  BAKERY: [HERO_ASSETS.coffeeDrinks, HERO_ASSETS.vietnameseFeast],
+  RESTAURANT: [HERO_ASSETS.restaurantDining, HERO_ASSETS.vietnameseFeast],
+  FOOD_DISH: [HERO_ASSETS.vietnameseFeast, HERO_ASSETS.restaurantDining],
+  SEAFOOD: [HERO_ASSETS.vietnameseFeast, HERO_ASSETS.restaurantDining],
+  BBQ_HOTPOT: [HERO_ASSETS.restaurantDining, HERO_ASSETS.vietnameseFeast],
+  SPA: [HERO_ASSETS.spaWellness],
+  YOGA: [HERO_ASSETS.spaWellness, HERO_ASSETS.rideDaLat],
+  SALON: [HERO_ASSETS.spaWellness],
+  NAIL: [HERO_ASSETS.spaWellness],
+  WORKSHOP: [HERO_ASSETS.workshopStudio, HERO_ASSETS.tourHoiAn],
+  POTTERY: [HERO_ASSETS.workshopStudio],
+  LANTERN: [HERO_ASSETS.tourHoiAn, HERO_ASSETS.restaurantDining],
+  COOKING: [HERO_ASSETS.vietnameseFeast, HERO_ASSETS.workshopStudio],
+  FARM: [HERO_ASSETS.rideDaLat, HERO_ASSETS.workshopStudio],
+  CAMPING: [HERO_ASSETS.rideDaLat, HERO_ASSETS.oceanResort],
+  RETAIL: [HERO_ASSETS.workshopStudio, HERO_ASSETS.tourHoiAn],
+  STAY: [HERO_ASSETS.centralHotel, HERO_ASSETS.oceanResort, HERO_ASSETS.loginHero],
+  TOUR: [HERO_ASSETS.tourHoiAn, HERO_ASSETS.marketplaceHero],
+  VEHICLE: [HERO_ASSETS.rideDaLat, HERO_ASSETS.marketplaceHero],
+};
 
-  const cacheKey = `${category}:${seedKey}:${title ?? ''}`;
+export function hasRealPhotoForCategory(category: MediaCategory): boolean {
+  const pool = REAL_PHOTO_POOLS[category];
+  return Boolean(pool && pool.length > 0);
+}
+
+export function getCategoryFallbackSvg(category: MediaCategory, seedKey: string, title?: string): string {
+  const svgCategory: Exclude<MediaCategory, 'STAY' | 'TOUR' | 'VEHICLE'> =
+    category === 'STAY' || category === 'TOUR' || category === 'VEHICLE' ? 'WORKSHOP' : category;
+  const cacheKey = `svg:${svgCategory}:${seedKey}:${title ?? ''}`;
   const cached = SVG_CACHE.get(cacheKey);
   if (cached) return cached;
 
-  const p = PALETTES[category];
+  const p = PALETTES[svgCategory];
   const h = hashSeed(seedKey);
   const angle = 115 + (h % 65);
   const shortTitle = escapeXml((title ?? p.label).slice(0, 34));
@@ -218,6 +236,20 @@ export function getCategoryMediaUrl(category: MediaCategory, seedKey: string, ti
   const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   SVG_CACHE.set(cacheKey, uri);
   return uri;
+}
+
+/**
+ * Returns a bundled local real photograph for supported hospitality categories
+ * (Coffee, Restaurant, Food, Spa, Workshop, Farm, Retail, Stay, Tour, Vehicle),
+ * rotating deterministically across the pool per seedKey.
+ * Falls back to category-specific local SVG artwork when no photo exists (e.g. Sports/Karaoke).
+ */
+export function getCategoryMediaUrl(category: MediaCategory, seedKey: string, title?: string): string {
+  const pool = REAL_PHOTO_POOLS[category];
+  if (pool && pool.length > 0) {
+    return pool[hashSeed(seedKey) % pool.length];
+  }
+  return getCategoryFallbackSvg(category, seedKey, title);
 }
 
 export function mapUnitTypeToMediaCategory(unitType: string): MediaCategory {

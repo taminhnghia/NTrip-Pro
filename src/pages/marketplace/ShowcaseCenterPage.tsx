@@ -159,7 +159,7 @@ export function ShowcaseCenterPage() {
                 {healthReport.emptyCatalogCount === 0 ? 'Không có menu trống' : `${healthReport.emptyCatalogCount} menu trống`}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               {[
                 { label: 'Menu trống', value: healthReport.emptyCatalogCount },
                 { label: 'Dưới mục tiêu SL', value: healthReport.belowTargetUnitCount },
@@ -167,6 +167,8 @@ export function ShowcaseCenterPage() {
                 { label: 'Thiếu giá', value: healthReport.missingPriceCount },
                 { label: 'Thiếu KTV/Stylist', value: healthReport.unassignedStaffUnitCount },
                 { label: 'Thiếu lịch workshop', value: healthReport.missingWorkshopAvailabilityCount },
+                { label: 'Tham chiếu listing lỗi', value: healthReport.brokenListingRefCount },
+                { label: 'Thiếu bản dịch EN/ZH/JA', value: healthReport.incompleteTranslationCount },
               ].map((m) => (
                 <div key={m.label} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">
                   <div className="text-xl font-bold tabular-nums">{m.value}</div>
