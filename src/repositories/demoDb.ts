@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config/app';
 import { generateDemoDatabase, SCHEMA_VERSION } from '../data/seeds/demoSeed';
+import { generateMarketplaceSeed } from '../data/seeds/marketplaceSeed';
 import type { DemoDatabase, OnboardingDraft } from '../types/domain';
 
 const STORE_NAME = 'app_state';
@@ -7,6 +8,16 @@ const DB_KEY = 'ntrip_pro_demo_db';
 const ONBOARDING_KEY = 'ntrip_pro_onboarding_draft';
 
 let memoryFallback: DemoDatabase | null = null;
+
+function ensureMarketplaceSlice(db: DemoDatabase): DemoDatabase {
+  if (!db.marketplace || !Array.isArray(db.marketplace.listings) || db.marketplace.listings.length === 0) {
+    return {
+      ...db,
+      marketplace: generateMarketplaceSeed(db),
+    };
+  }
+  return db;
+}
 
 function hasIndexedDb(): boolean {
   return typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined';
@@ -28,7 +39,7 @@ function openDb(): Promise<IDBDatabase> {
 
 export async function loadDemoDatabase(): Promise<DemoDatabase> {
   if (!hasIndexedDb()) {
-    if (!memoryFallback) memoryFallback = generateDemoDatabase();
+    if (!memoryFallback) memoryFallback = ensureMarketplaceSlice(generateDemoDatabase());
     return memoryFallback;
   }
 
@@ -44,14 +55,18 @@ export async function loadDemoDatabase(): Promise<DemoDatabase> {
     db.close();
 
     if (record && record.schemaVersion === SCHEMA_VERSION && Array.isArray(record.properties) && record.properties.length > 0) {
-      return record;
+      const migrated = ensureMarketplaceSlice(record);
+      if (migrated !== record) {
+        await saveDemoDatabase(migrated);
+      }
+      return migrated;
     }
 
-    const seeded = generateDemoDatabase();
+    const seeded = ensureMarketplaceSlice(generateDemoDatabase());
     await saveDemoDatabase(seeded);
     return seeded;
   } catch {
-    if (!memoryFallback) memoryFallback = generateDemoDatabase();
+    if (!memoryFallback) memoryFallback = ensureMarketplaceSlice(generateDemoDatabase());
     return memoryFallback;
   }
 }
@@ -76,7 +91,7 @@ export async function saveDemoDatabase(data: DemoDatabase): Promise<void> {
 }
 
 export async function resetDemoDatabase(): Promise<DemoDatabase> {
-  const fresh = generateDemoDatabase();
+  const fresh = ensureMarketplaceSlice(generateDemoDatabase());
   await saveDemoDatabase(fresh);
   return fresh;
 }

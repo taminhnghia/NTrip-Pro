@@ -69,6 +69,10 @@ const NAV_GROUPS: NavGroup[] = [
     labelKey: 'nav_group_overview',
     items: [
       { key: 'nav_dashboard', path: 'dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+      { key: 'nav_inbox', path: 'inbox', icon: <ClipboardList className="w-4 h-4" /> },
+      { key: 'nav_fleet', path: 'fleet', icon: <Package className="w-4 h-4" /> },
+      { key: 'nav_website', path: 'website', icon: <Globe className="w-4 h-4" /> },
+      { key: 'nav_commissions', path: 'commissions', icon: <DollarSign className="w-4 h-4" /> },
       { key: 'nav_operations', path: 'operations', icon: <Activity className="w-4 h-4" /> },
       { key: 'nav_notifications', path: 'notifications', icon: <Bell className="w-4 h-4" /> },
     ],
@@ -200,7 +204,7 @@ export const AppLayout: React.FC = () => {
   };
 
   const isRouteActive = (itemPath: string) => {
-    const full = `/${locale}/${itemPath}`;
+    const full = `/${locale}/app/${itemPath}`;
     return location.pathname === full || (itemPath !== 'dashboard' && location.pathname.startsWith(full + '/'));
   };
 
@@ -232,7 +236,7 @@ export const AppLayout: React.FC = () => {
                   return (
                     <Link
                       key={item.path}
-                      to={`/${locale}/${item.path}`}
+                      to={`/${locale}/app/${item.path}`}
                       onClick={() => setMobileMenuOpen(false)}
                       title={compact ? t(item.key) : undefined}
                       className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors whitespace-nowrap ${
@@ -263,7 +267,7 @@ export const AppLayout: React.FC = () => {
         }`}
       >
         <div className="h-14 flex items-center justify-between px-3.5 border-b border-white/10 shrink-0">
-          <Link to={`/${locale}/dashboard`} className="min-w-0">
+          <Link to={`/${locale}/app/dashboard`} className="min-w-0">
             <BrandLogo variant={sidebarCollapsed ? 'compact' : 'sidebar'} theme="dark" />
           </Link>
           {!sidebarCollapsed && (

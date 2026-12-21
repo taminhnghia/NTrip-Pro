@@ -4,7 +4,7 @@ export type SupportedCurrency = 'VND' | 'USD' | 'CNY' | 'JPY';
 
 export const APP_CONFIG = {
   appName: 'NTrip Pro',
-  version: '1.0.0',
+  version: '1.1.0',
   mode: (import.meta.env.VITE_APP_MODE === 'PRODUCTION' ? 'PRODUCTION' : 'DEMO') as AppMode,
   defaultLocale: 'vi' as SupportedLocale,
   defaultCurrency: 'VND' as SupportedCurrency,
@@ -21,6 +21,8 @@ export const APP_CONFIG = {
     automation: false,
     marketingCampaigns: false,
     creatorAffiliate: false,
+    marketplaceEnabled: true,
+    ntripExternalAdapterEnabled: false,
   },
   productionStatus: {
     supabaseConfigured: Boolean(import.meta.env.VITE_SUPABASE_URL),

@@ -12,6 +12,8 @@ export function diffNights(arrivalDate: string, departureDate: string): number {
   return differenceInCalendarDays(parseISO(departureDate), parseISO(arrivalDate));
 }
 
+export const daysBetween = diffNights;
+
 export function isWeekendDate(dateIso: string): boolean {
   const day = parseISO(dateIso).getDay();
   return day === 5 || day === 6; // Friday / Saturday nights

@@ -2,6 +2,9 @@ import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import type { SupportedLocale } from './config/app';
 import { AppLayout } from './layouts/AppLayout';
+import { ToastContainer } from './components/common/ToastContainer';
+
+// v1.0.0 PMS Pages (Preserved)
 import { CalendarPage } from './pages/CalendarPage';
 import { ChannelsPage } from './pages/ChannelsPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -30,6 +33,29 @@ import { ServicesPage } from './pages/ServicesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StaffPage } from './pages/StaffPage';
 import { SubscriptionPage } from './pages/SubscriptionPage';
+
+// v1.1.0 FE01 Public Travel Marketplace
+import { MarketplaceHomePage } from './pages/marketplace/MarketplaceHomePage';
+import { SearchCatalogPage } from './pages/marketplace/SearchCatalogPage';
+import { ListingDetailPage } from './pages/marketplace/ListingDetailPage';
+import { RequestQuotePage } from './pages/marketplace/RequestQuotePage';
+import { CartCheckoutPage } from './pages/marketplace/CartCheckoutPage';
+import { CustomerAccountPage } from './pages/marketplace/CustomerAccountPage';
+
+// v1.1.0 FE02 SaaS Marketing, Partner Register, FE03 Partner Website, FE04 Guest Portal
+import { BusinessMarketingPage } from './pages/business/BusinessMarketingPage';
+import { PartnerRegisterPage } from './pages/partner-auth/PartnerRegisterPage';
+import { PartnerWebsitePage } from './pages/partner-site/PartnerWebsitePage';
+import { GuestPortalPage } from './pages/guest/GuestPortalPage';
+
+// v1.1.0 BE01 Partner Upgrades & BE02 Platform Admin
+import { PartnerInboxPage } from './pages/partner/PartnerInboxPage';
+import { PartnerFleetPage } from './pages/partner/PartnerFleetPage';
+import { WebsiteBuilderPage } from './pages/partner/WebsiteBuilderPage';
+import { PartnerCommissionsPage } from './pages/partner/PartnerCommissionsPage';
+import { AdminPortalPage } from './pages/admin/AdminPortalPage';
+import { DistributionCenterPage } from './pages/admin/DistributionCenterPage';
+
 import { useAppStore } from './stores/useAppStore';
 
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
@@ -46,7 +72,7 @@ const LocaleSync: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   }, [paramLocale, currentLocale, setLocale]);
 
   if (paramLocale && !VALID_LOCALES.has(paramLocale as SupportedLocale)) {
-    return <Navigate to={`/${currentLocale}/dashboard`} replace />;
+    return <Navigate to={`/${currentLocale}`} replace />;
   }
 
   return <>{children}</>;
@@ -113,19 +139,52 @@ export default function App() {
     <AppErrorBoundary>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Navigate to={`/${locale}/login`} replace />} />
+          {/* v1.1.0 Root defaults to public Customer Travel Marketplace (FE01) */}
+          <Route path="/" element={<Navigate to={`/${locale}`} replace />} />
 
-          <Route
-            path="/:locale/login"
-            element={
-              <LocaleSync>
-                <LoginPage />
-              </LocaleSync>
-            }
-          />
+          {/* FE01: Public Customer Travel Marketplace */}
+          <Route path="/:locale" element={<LocaleSync><MarketplaceHomePage /></LocaleSync>} />
+          <Route path="/:locale/stays" element={<LocaleSync><SearchCatalogPage mode="STAYS" /></LocaleSync>} />
+          <Route path="/:locale/destinations" element={<LocaleSync><SearchCatalogPage mode="DESTINATIONS" /></LocaleSync>} />
+          <Route path="/:locale/tours" element={<LocaleSync><SearchCatalogPage mode="TOURS" /></LocaleSync>} />
+          <Route path="/:locale/vehicles" element={<LocaleSync><SearchCatalogPage mode="VEHICLES" /></LocaleSync>} />
+          <Route path="/:locale/transfers" element={<LocaleSync><SearchCatalogPage mode="TRANSFERS" /></LocaleSync>} />
+          <Route path="/:locale/tickets" element={<LocaleSync><SearchCatalogPage mode="TICKETS" /></LocaleSync>} />
+          <Route path="/:locale/experiences" element={<LocaleSync><SearchCatalogPage mode="EXPERIENCES" /></LocaleSync>} />
+          <Route path="/:locale/restaurants" element={<LocaleSync><SearchCatalogPage mode="RESTAURANTS" /></LocaleSync>} />
+          <Route path="/:locale/coffee" element={<LocaleSync><SearchCatalogPage mode="COFFEE" /></LocaleSync>} />
+          <Route path="/:locale/spa" element={<LocaleSync><SearchCatalogPage mode="SPA" /></LocaleSync>} />
+          <Route path="/:locale/packages" element={<LocaleSync><SearchCatalogPage mode="PACKAGES" /></LocaleSync>} />
+          <Route path="/:locale/deals" element={<LocaleSync><SearchCatalogPage mode="DEALS" /></LocaleSync>} />
+          <Route path="/:locale/guides" element={<LocaleSync><SearchCatalogPage mode="GUIDES" /></LocaleSync>} />
+          <Route path="/:locale/videos" element={<LocaleSync><SearchCatalogPage mode="VIDEOS" /></LocaleSync>} />
+          <Route path="/:locale/map" element={<LocaleSync><SearchCatalogPage mode="MAP" /></LocaleSync>} />
+          <Route path="/:locale/listing/:id" element={<LocaleSync><ListingDetailPage /></LocaleSync>} />
+          <Route path="/:locale/request-quote" element={<LocaleSync><RequestQuotePage /></LocaleSync>} />
+          <Route path="/:locale/cart" element={<LocaleSync><CartCheckoutPage /></LocaleSync>} />
+          <Route path="/:locale/account" element={<LocaleSync><CustomerAccountPage /></LocaleSync>} />
 
+          {/* FE02: Independent SaaS Marketing Site & Partner Registration */}
+          <Route path="/:locale/business" element={<LocaleSync><BusinessMarketingPage /></LocaleSync>} />
+          <Route path="/:locale/business/*" element={<LocaleSync><BusinessMarketingPage /></LocaleSync>} />
+          <Route path="/:locale/partner/register" element={<LocaleSync><PartnerRegisterPage /></LocaleSync>} />
+          <Route path="/:locale/login" element={<LocaleSync><LoginPage /></LocaleSync>} />
+
+          {/* FE03: Partner Dynamic Property/Service Website */}
+          <Route path="/:locale/p/:partnerSlug" element={<LocaleSync><PartnerWebsitePage /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/*" element={<LocaleSync><PartnerWebsitePage /></LocaleSync>} />
+
+          {/* FE04: Guest Portal QR */}
+          <Route path="/:locale/guest/:propertySlug" element={<LocaleSync><GuestPortalPage /></LocaleSync>} />
+          <Route path="/:locale/guest/:propertySlug/*" element={<LocaleSync><GuestPortalPage /></LocaleSync>} />
+
+          {/* BE02: Platform Administration (Demo direct entry with executive layout) */}
+          <Route path="/:locale/admin" element={<LocaleSync><AdminPortalPage /></LocaleSync>} />
+          <Route path="/:locale/admin/distribution" element={<LocaleSync><DistributionCenterPage /></LocaleSync>} />
+
+          {/* BE01: Partner Management Platform (All v1.0.0 PMS + v1.1.0 Partner Modules) */}
           <Route
-            path="/:locale"
+            path="/:locale/app"
             element={
               <LocaleSync>
                 <AuthGuard>
@@ -136,6 +195,10 @@ export default function App() {
           >
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
+            <Route path="inbox" element={<PartnerInboxPage />} />
+            <Route path="fleet" element={<PartnerFleetPage />} />
+            <Route path="website" element={<WebsiteBuilderPage />} />
+            <Route path="commissions" element={<PartnerCommissionsPage />} />
             <Route path="operations" element={<OperationsPage />} />
             <Route path="onboarding" element={<OnboardingPage />} />
             <Route path="calendar" element={<CalendarPage />} />
@@ -183,8 +246,18 @@ export default function App() {
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to={`/${locale}/login`} replace />} />
+          {/* Backward-compatible redirects from v1.0.0 routes */}
+          <Route path="/:locale/dashboard" element={<Navigate to={`/${locale}/app/dashboard`} replace />} />
+          <Route path="/:locale/calendar" element={<Navigate to={`/${locale}/app/calendar`} replace />} />
+          <Route path="/:locale/reservations" element={<Navigate to={`/${locale}/app/reservations`} replace />} />
+          <Route path="/:locale/front-desk" element={<Navigate to={`/${locale}/app/front-desk`} replace />} />
+          <Route path="/:locale/housekeeping" element={<Navigate to={`/${locale}/app/housekeeping`} replace />} />
+          <Route path="/:locale/finance" element={<Navigate to={`/${locale}/app/finance`} replace />} />
+          <Route path="/:locale/reports" element={<Navigate to={`/${locale}/app/reports`} replace />} />
+
+          <Route path="*" element={<Navigate to={`/${locale}`} replace />} />
         </Routes>
+        <ToastContainer />
       </BrowserRouter>
     </AppErrorBoundary>
   );

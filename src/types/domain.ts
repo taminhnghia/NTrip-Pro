@@ -40,6 +40,9 @@ export type HousekeepingStatus = 'CLEAN' | 'DIRTY' | 'CLEANING' | 'INSPECTION' |
 export type OperationalStatus = 'ACTIVE' | 'OUT_OF_ORDER' | 'OUT_OF_SERVICE';
 
 export type BookingSource =
+  | 'NTRIP_PRO_MARKETPLACE'
+  | 'PARTNER_DIRECT_WEBSITE'
+  | 'GUEST_PORTAL'
   | 'NTRIP'
   | 'DIRECT_WEBSITE'
   | 'WALK_IN'
@@ -733,7 +736,10 @@ export interface DemoDatabase {
   notifications: AppNotification[];
   auditLogs: AuditLog[];
   currentPlanCode: 'FREE' | 'STARTER' | 'GROWTH' | 'BUSINESS' | 'PROFESSIONAL' | 'PREMIUM' | 'ENTERPRISE';
+  marketplace?: import('./marketplace').MarketplaceDatabase;
 }
+
+export * from './marketplace';
 
 export interface OnboardingDraft {
   currentStep: number;

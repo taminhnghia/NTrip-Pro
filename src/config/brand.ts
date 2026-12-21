@@ -30,10 +30,10 @@ export const BRAND_CONFIG: BrandConfig = {
   assistantName: 'Navi Pro',
   customLogoUrl: null, // Replace with approved NTrip logo asset URL when available
   taglines: {
-    vi: 'Quản lý thông minh. Tối ưu vận hành.',
-    en: 'Manage Smarter. Grow Better.',
-    zh: '智慧管理，高效运营。',
-    ja: 'スマートな管理で、運営を最適化。',
+    vi: 'Khám phá Việt Nam. Vận hành thông minh.',
+    en: 'Discover Smarter. Operate Better.',
+    zh: '智慧探索，高效运营。',
+    ja: 'スマートな旅と、効率的な運営。',
   },
   colors: {
     primaryBlue: '#0066FF',
@@ -52,4 +52,7 @@ export const HERO_ASSETS = {
   loginHero: '/src/assets/images/ntrip_login_hero_1797819154629.jpg',
   centralHotel: '/src/assets/images/ntrip_hotel_central_1797819155171.jpg',
   oceanResort: '/src/assets/images/ntrip_resort_ocean_1797819154542.jpg',
+  marketplaceHero: '/src/assets/images/ntrip_marketplace_hero_1797821113579.jpg',
+  tourHoiAn: '/src/assets/images/ntrip_tour_hoian_1797821114175.jpg',
+  rideDaLat: '/src/assets/images/ntrip_ride_dalat_1797821114777.jpg',
 } as const;

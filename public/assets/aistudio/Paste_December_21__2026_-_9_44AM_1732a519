@@ -1,0 +1,2481 @@
+PROJECT: NTrip Pro
+TARGET VERSION: 1.1.0
+
+TASK:
+INDEPENDENT TRAVEL MARKETPLACE,
+CUSTOMER-FACING FRONTEND,
+MULTI-PARTNER SERVICE DISTRIBUTION,
+PARTNER WEBSITE AND BUSINESS MANAGEMENT PLATFORM.
+
+==================================================
+00. MASTER EXECUTION INSTRUCTION
+==================================================
+
+You are upgrading an EXISTING application named
+NTrip Pro.
+
+Act as:
+
+- Chief Technology Officer
+- Senior SaaS Product Architect
+- Travel Marketplace Specialist
+- Hospitality Management Specialist
+- OTA Business Architect
+- Marketplace Distribution Specialist
+- Senior Full-Stack Engineer
+- Senior UX/UI Designer
+- Data Architect
+- Quality Assurance Engineer
+
+Implement actual working source code.
+
+Do not return only recommendations or documentation.
+
+Inspect the existing repository before modifying code.
+
+Preserve all existing working functionality,
+demo data, business logic and operational workflows.
+
+Do not rebuild the entire project from scratch.
+
+Create an incremental upgrade.
+
+If a required existing module is missing,
+implement the necessary foundation.
+
+Prioritize working end-to-end business workflows.
+
+==================================================
+01. CRITICAL PRODUCT STRATEGY CHANGE
+==================================================
+
+IMPORTANT ARCHITECTURE DECISION:
+
+NTrip Pro and NTrip are two completely independent
+commercial products.
+
+NTrip Pro must operate independently.
+
+NTrip Pro must have its own:
+
+- Customer-facing travel marketplace
+- Customer accounts
+- Partner accounts
+- Administration platform
+- Business database
+- Booking engine
+- Inventory engine
+- Pricing engine
+- Partner distribution engine
+- Payment integration architecture
+- Commission management
+- Marketing CMS
+- Website builder
+- Reporting system
+- AI assistant
+- Deployment configuration
+- Domain configuration
+- Authentication architecture
+
+Remove mandatory dependencies on NTrip Marketplace.
+
+Do not require access to NTrip systems.
+
+Do not require a shared database with NTrip.
+
+Do not require shared authentication with NTrip.
+
+Do not require NTrip API credentials.
+
+NTrip may become an optional external distribution
+channel in the future.
+
+Treat NTrip like an optional third-party commercial
+integration.
+
+NTrip Pro must remain fully operational when NTrip
+is unavailable, disconnected or permanently disabled.
+
+Preserve optional integration interfaces where useful.
+
+Update architecture documentation to reflect
+this independent business model.
+
+==================================================
+02. PRODUCT POSITIONING
+==================================================
+
+Brand:
+
+NTrip Pro
+
+Full product name:
+
+NTrip Pro – Travel Marketplace &
+Hospitality Management Platform
+
+Primary customer positioning:
+
+Khám phá điểm đến.
+Đặt dịch vụ.
+Trọn vẹn hành trình.
+
+Primary partner positioning:
+
+Quản lý thông minh.
+Tiếp cận thêm khách hàng.
+Tăng trưởng doanh thu.
+
+English customer positioning:
+
+Discover. Book. Experience.
+
+English partner positioning:
+
+Manage Smarter. Reach More Guests. Grow Together.
+
+NTrip Pro is a two-sided travel marketplace
+combined with a professional hospitality
+and local service management SaaS platform.
+
+The platform must support:
+
+B2C
+B2B
+B2B2C
+Multi-vendor Marketplace
+Hospitality SaaS
+Local Service Distribution
+Direct Booking
+White-label Partner Websites
+Travel Service Aggregation
+
+==================================================
+03. SIX INDEPENDENT USER EXPERIENCES
+==================================================
+
+Create six clearly separated application experiences.
+
+FE01:
+CUSTOMER TRAVEL MARKETPLACE
+
+Public website for tourists to discover and book
+accommodation, tours, vehicles and local services.
+
+FE02:
+SAAS MARKETING WEBSITE
+
+Public website for business owners to discover,
+evaluate and subscribe to NTrip Pro software.
+
+FE03:
+PARTNER PROPERTY WEBSITE
+
+Public configurable website for each individual
+hotel, homestay, villa or service provider.
+
+FE04:
+GUEST PORTAL
+
+Mobile-first service portal for guests with
+confirmed reservations or active stays.
+
+BE01:
+PARTNER MANAGEMENT PLATFORM
+
+Professional operating platform for accommodation
+providers and local service businesses.
+
+BE02:
+PLATFORM ADMINISTRATION
+
+NTrip Pro internal administration platform for
+marketplace management, customer service,
+partner management, distribution and settlements.
+
+Each experience must have:
+
+- Appropriate navigation
+- Appropriate layout
+- Appropriate user permissions
+- Appropriate authentication boundaries
+- Appropriate homepage
+- Appropriate mobile experience
+
+Do not display management dashboard navigation
+to ordinary travellers.
+
+Do not display platform administration controls
+to business partners.
+
+==================================================
+04. ROUTING ARCHITECTURE
+==================================================
+
+Change the default public homepage.
+
+The root URL must open the CUSTOMER TRAVEL
+MARKETPLACE.
+
+Do not redirect ordinary visitors to partner login.
+
+Do not redirect ordinary visitors to the
+management dashboard.
+
+Support four locale prefixes:
+
+/vi/
+/en/
+/zh/
+/ja/
+
+CUSTOMER MARKETPLACE ROUTES:
+
+/
+/[locale]
+/[locale]/stays
+/[locale]/stays/[slug]
+/[locale]/destinations
+/[locale]/destinations/[slug]
+/[locale]/tours
+/[locale]/tours/[slug]
+/[locale]/vehicles
+/[locale]/motorbikes
+/[locale]/cars
+/[locale]/transfers
+/[locale]/tickets
+/[locale]/experiences
+/[locale]/restaurants
+/[locale]/coffee
+/[locale]/spa
+/[locale]/shopping
+/[locale]/packages
+/[locale]/packages/[slug]
+/[locale]/deals
+/[locale]/videos
+/[locale]/guides
+/[locale]/map
+/[locale]/request-quote
+/[locale]/cart
+/[locale]/checkout
+/[locale]/my-orders
+/[locale]/my-trips
+/[locale]/wishlist
+/[locale]/messages
+/[locale]/account
+/[locale]/support
+/[locale]/about
+/[locale]/contact
+
+SAAS MARKETING ROUTES:
+
+/[locale]/business
+/[locale]/business/features
+/[locale]/business/pricing
+/[locale]/business/solutions
+/[locale]/business/hotels
+/[locale]/business/homestays
+/[locale]/business/villas
+/[locale]/business/tours
+/[locale]/business/vehicles
+/[locale]/business/demo
+/[locale]/business/contact
+
+PARTNER AUTHENTICATION:
+
+/[locale]/partner/register
+/[locale]/partner/login
+/[locale]/partner/onboarding
+
+PARTNER WEBSITE:
+
+/[locale]/p/[partnerSlug]
+/[locale]/p/[partnerSlug]/rooms
+/[locale]/p/[partnerSlug]/tours
+/[locale]/p/[partnerSlug]/vehicles
+/[locale]/p/[partnerSlug]/experiences
+/[locale]/p/[partnerSlug]/services
+/[locale]/p/[partnerSlug]/packages
+/[locale]/p/[partnerSlug]/booking
+/[locale]/p/[partnerSlug]/contact
+
+GUEST PORTAL:
+
+/[locale]/guest/[propertySlug]
+/[locale]/guest/[propertySlug]/my-stay
+/[locale]/guest/[propertySlug]/services
+/[locale]/guest/[propertySlug]/folio
+/[locale]/guest/[propertySlug]/requests
+
+PARTNER MANAGEMENT:
+
+/[locale]/app/dashboard
+/[locale]/app/inbox
+/[locale]/app/orders
+/[locale]/app/calendar
+/[locale]/app/reservations
+/[locale]/app/properties
+/[locale]/app/vehicles
+/[locale]/app/tours
+/[locale]/app/services
+/[locale]/app/partners
+/[locale]/app/commissions
+/[locale]/app/settlements
+/[locale]/app/website
+/[locale]/app/website/themes
+/[locale]/app/website/content
+/[locale]/app/settings
+
+PLATFORM ADMIN:
+
+/[locale]/admin
+/[locale]/admin/partners
+/[locale]/admin/customers
+/[locale]/admin/orders
+/[locale]/admin/distribution
+/[locale]/admin/quotes
+/[locale]/admin/commissions
+/[locale]/admin/settlements
+/[locale]/admin/disputes
+/[locale]/admin/content
+/[locale]/admin/marketing
+/[locale]/admin/reports
+/[locale]/admin/settings
+
+Preserve existing management routes through
+appropriate backward-compatible redirects.
+
+Ensure deep linking and browser refresh work.
+
+==================================================
+05. PUBLIC MARKETPLACE DESIGN
+==================================================
+
+Create an outstanding premium customer-facing
+travel marketplace.
+
+The public website must visually differ from
+the operational SaaS dashboard.
+
+Design direction:
+
+- Premium travel photography
+- Inspiring destinations
+- Clear booking actions
+- Spacious editorial layouts
+- Strong search experience
+- Mobile-first commerce
+- Professional and trustworthy
+- Contemporary international travel identity
+
+Retain NTrip Pro brand colors:
+
+Primary Blue: #0066FF
+Midnight Navy: #10233F
+Ocean Teal: #00B8A9
+Adventure Orange: #FF681F
+Cloud White: #F6F8FC
+
+Use Be Vietnam Pro, Noto Sans SC and Noto Sans JP.
+
+Use a clean white public header.
+
+Create original travel marketplace components.
+
+Avoid management dashboard-style homepage designs.
+
+Avoid excessive gradients.
+
+Avoid oversized empty sections.
+
+Avoid excessive promotional badges.
+
+Use meaningful photography and consistent
+image aspect ratios.
+
+Use accessible contrast and readable typography.
+
+==================================================
+06. MARKETPLACE HEADER AND NAVIGATION
+==================================================
+
+Desktop navigation:
+
+- NTrip Pro logo
+- Lưu trú
+- Tour du lịch
+- Thuê xe
+- Đưa đón
+- Vé tham quan
+- Trải nghiệm
+- Combo
+- Ưu đãi
+- Additional services menu
+- Language selector
+- Currency selector
+- Shopping cart
+- Wishlist
+- Sign in
+- Trở thành đối tác
+
+Create a responsive mega menu for travel services.
+
+Additional categories:
+
+- Restaurants
+- Coffee shops
+- Spa
+- Local shopping
+- Travel guides
+- Travel videos
+- Group travel
+- Corporate travel
+- Request quotation
+
+Provide a visible entry point to:
+
+"Phần mềm quản lý NTrip Pro"
+
+Mobile bottom navigation:
+
+1. Khám phá
+2. Tìm kiếm
+3. Đơn hàng
+4. Yêu thích
+5. Tài khoản
+
+Provide an accessible mobile menu.
+
+==================================================
+07. PREMIUM MARKETPLACE HOMEPAGE
+==================================================
+
+Create a visually impressive marketplace homepage.
+
+SECTION 01: HERO
+
+Headline:
+
+Khám phá Việt Nam theo cách của bạn.
+
+Supporting text:
+
+Đặt phòng, thuê xe, đặt tour và trải nghiệm
+địa phương trong cùng một hành trình.
+
+Use authorized high-quality destination photography.
+
+Create a multi-service search panel.
+
+SECTION 02: SERVICE SEARCH TABS
+
+- Lưu trú
+- Tour du lịch
+- Xe máy
+- Ô tô
+- Đưa đón
+- Vé tham quan
+- Trải nghiệm
+- Combo
+
+SECTION 03: QUICK SERVICE CATEGORIES
+
+SECTION 04: POPULAR DESTINATIONS
+
+SECTION 05: FEATURED ACCOMMODATION
+
+SECTION 06: TODAY'S DEALS
+
+SECTION 07: WEEKEND GETAWAYS
+
+SECTION 08: LOCAL TOURS
+
+SECTION 09: MOTORBIKE RENTALS
+
+SECTION 10: CAR RENTALS
+
+SECTION 11: AIRPORT TRANSFERS
+
+SECTION 12: ATTRACTION TICKETS
+
+SECTION 13: TRAVEL PACKAGES
+
+SECTION 14: LOCAL EXPERIENCES
+
+SECTION 15: FOOD AND RESTAURANTS
+
+SECTION 16: COFFEE DISCOVERY
+
+SECTION 17: SPA AND WELLNESS
+
+SECTION 18: TRAVEL VIDEOS
+
+SECTION 19: FEATURED PARTNERS
+
+SECTION 20: CUSTOMER REVIEWS
+
+SECTION 21: TRAVEL GUIDES
+
+SECTION 22: REQUEST A CUSTOM TRIP
+
+SECTION 23: BECOME A PARTNER
+
+SECTION 24: NTRIP PRO BUSINESS SOFTWARE
+
+SECTION 25: FOOTER
+
+Create a centralized CMS-ready homepage
+section configuration.
+
+Support:
+
+- Section ordering
+- Section visibility
+- Content selection
+- Localized titles
+- Display limits
+- Featured listings
+- Scheduled publication
+- CTA destinations
+
+Show only sections with appropriate content.
+
+Use progressive loading to maintain performance.
+
+==================================================
+08. MULTI-SERVICE SEARCH ENGINE
+==================================================
+
+Each service category must have its own relevant
+search parameters.
+
+ACCOMMODATION:
+
+- Destination
+- Check-in
+- Checkout
+- Adults
+- Children
+- Child ages
+- Rooms
+- Budget
+- Property type
+- Amenities
+
+TOURS:
+
+- Destination
+- Departure date
+- Adults
+- Children
+- Duration
+- Tour category
+- Language
+- Pickup service
+- Budget
+
+MOTORBIKES:
+
+- Destination
+- Pickup location
+- Return location
+- Pickup timestamp
+- Return timestamp
+- Motorcycle category
+- Quantity
+- Delivery requested
+- Budget
+
+CAR RENTAL:
+
+- Location
+- Pickup timestamp
+- Return timestamp
+- Passenger capacity
+- Self-drive
+- With driver
+- Transmission
+- Vehicle category
+- Budget
+
+AIRPORT TRANSFER:
+
+- Airport
+- Pickup location
+- Drop-off location
+- Pickup timestamp
+- Passenger quantity
+- Luggage quantity
+- Vehicle type
+- One-way or round-trip
+
+ATTRACTION TICKETS:
+
+- Destination
+- Attraction
+- Visit date
+- Adult tickets
+- Child tickets
+- Ticket type
+
+EXPERIENCES:
+
+- Destination
+- Date
+- Group size
+- Interest category
+- Language
+- Budget
+
+PACKAGES:
+
+- Destination
+- Travel dates
+- Guest quantity
+- Included services
+- Budget per person
+- Total budget
+
+Implement actual filtering against demo data.
+
+Support:
+
+- List view
+- Grid view
+- Map view when available
+- Sorting
+- Filter chips
+- Clear filters
+- Search URL synchronization
+- Search history
+- Recently viewed listings
+- Alternative suggestions
+
+Never mix accommodation capacity with
+vehicle or tour capacity calculations.
+
+==================================================
+09. MARKETPLACE LISTING ARCHITECTURE
+==================================================
+
+Create standardized marketplace entities:
+
+MarketplacePartner
+MarketplaceListing
+ListingCategory
+ListingMedia
+ListingAvailability
+ListingPrice
+ListingPolicy
+ListingLocation
+ListingReview
+ListingPromotion
+ListingPublication
+ListingVerification
+
+Each listing must identify:
+
+- Listing ID
+- Partner ID
+- Company ID
+- Property ID when applicable
+- Service category
+- Original source entity
+- Localized title
+- Localized description
+- Destination
+- Images
+- Videos when available
+- Capacity
+- Base price
+- Pricing rules
+- Availability provider
+- Cancellation policy
+- Booking confirmation method
+- Publication status
+- Verification status
+
+Publication lifecycle:
+
+DRAFT
+SUBMITTED
+UNDER_REVIEW
+APPROVED
+PUBLISHED
+PAUSED
+REJECTED
+ARCHIVED
+
+Only eligible published listings may appear in
+public marketplace searches.
+
+Synchronize public listing availability with the
+underlying operational inventory.
+
+Do not create a second unrelated copy of
+accommodation inventory.
+
+Do not create a second unrelated copy of
+vehicle or tour capacity.
+
+==================================================
+10. CUSTOMER ACCOMMODATION BOOKING
+==================================================
+
+Build complete customer-facing accommodation pages.
+
+Support:
+
+- Accommodation search
+- Property gallery
+- Video previews
+- Amenities
+- Room types
+- Availability calendar
+- Room selection
+- Multiple room types
+- Pricing breakdown
+- Policies
+- Host information
+- Reviews
+- Nearby attractions
+- Related tours
+- Vehicle rental recommendations
+- Transfer recommendations
+- Package recommendations
+- Wishlist
+- Comparison
+- Checkout
+
+Reuse or extend the existing NTrip Pro reservation,
+inventory and pricing services.
+
+When a customer makes a valid marketplace reservation:
+
+- Create the operational reservation.
+- Assign the correct partner.
+- Update availability.
+- Create partner notification.
+- Create customer order.
+- Record payment status.
+- Record applicable commission.
+- Update booking calendar.
+- Update dashboard metrics.
+
+Ensure every operation remains consistent.
+
+Use booking source:
+
+NTRIP_PRO_MARKETPLACE
+
+Do not label these bookings as NTrip bookings.
+
+==================================================
+11. CUSTOMER TOUR BOOKING
+==================================================
+
+Build a customer-facing local tour marketplace.
+
+Tour detail page:
+
+- Tour name
+- Cover image and gallery
+- Destination
+- Departure dates
+- Tour duration
+- Detailed itinerary
+- Pickup locations
+- Meeting point
+- Included services
+- Excluded services
+- Supported languages
+- Minimum participants
+- Remaining seats
+- Adult price
+- Child price
+- Cancellation policy
+- Supplier information
+- Reviews
+- Booking action
+
+Allow:
+
+- Select departure
+- Select participants
+- Select pickup
+- Review prices
+- Book tour
+- Request confirmation
+- View booking details
+- Cancel when eligible
+
+Connect supplier tour capacity to actual order logic.
+
+Prevent overselling tour departures.
+
+==================================================
+12. CUSTOMER VEHICLE RENTAL
+==================================================
+
+Create public motorbike and car rental pages.
+
+Each vehicle listing includes:
+
+- Vehicle images
+- Brand
+- Model
+- Category
+- Passenger capacity
+- Transmission
+- Fuel or electric type
+- Rental pricing
+- Deposit
+- Included distance when applicable
+- Additional distance fees
+- Delivery fee
+- Pickup and return conditions
+- Supplier information
+- Rental conditions
+- Available dates
+- Customer reviews
+
+Allow customers to choose:
+
+- Pickup location
+- Return location
+- Pickup timestamp
+- Return timestamp
+- Vehicle quantity
+- Delivery to accommodation
+- Additional accessories
+- Optional services
+
+Calculate the actual rental duration.
+
+Support:
+
+- Hourly billing
+- Calendar-day billing
+- 24-hour billing
+- Multi-day discounts
+- Delivery fees
+- Refundable deposit
+
+Separate refundable deposits from rental charges.
+
+Validate fleet availability.
+
+Do not double-book individual vehicles.
+
+Connect customer reservations to partner
+vehicle calendars and handover workflows.
+
+==================================================
+13. SMART PARTNER DISTRIBUTION ENGINE
+==================================================
+
+Create distributionService.ts.
+
+This is a core NTrip Pro business service.
+
+Support five distribution modes:
+
+DIRECT_BOOKING
+SMART_MATCHING
+AUTO_ASSIGNMENT
+REQUEST_FOR_QUOTATION
+MANUAL_ASSIGNMENT
+
+DIRECT_BOOKING:
+
+Customer chooses a specific provider.
+
+Route the order to that provider.
+
+Do not silently change the selected supplier.
+
+SMART_MATCHING:
+
+Recommend suitable partners based on actual
+availability, customer preferences and service terms.
+
+Allow the customer to select a partner.
+
+AUTO_ASSIGNMENT:
+
+Allow automatic partner selection only when
+the customer explicitly accepts automatic matching.
+
+REQUEST_FOR_QUOTATION:
+
+Submit a structured customer requirement to
+eligible providers.
+
+Collect separate supplier quotations.
+
+Allow the customer to compare and accept one.
+
+MANUAL_ASSIGNMENT:
+
+Authorized platform operators may coordinate
+unassigned customer requests.
+
+Require customer approval for material supplier,
+price or service changes.
+
+==================================================
+14. PARTNER ELIGIBILITY AND MATCHING
+==================================================
+
+Create partnerEligibilityService.ts.
+
+Before calculating a match score check:
+
+- Partner is active
+- Partner is approved for the relevant category
+- Service is published
+- Service area matches
+- Inventory is available
+- Capacity is sufficient
+- Requested dates and times are supported
+- Required conditions are satisfied
+- Partner is accepting orders
+- Partner is not blocked
+- Relevant credentials are valid when required
+
+Exclude ineligible partners.
+
+Create a configurable scoring system.
+
+Initial weights:
+
+Customer requirement match: 25%
+Total price competitiveness: 20%
+Service quality: 15%
+Distance: 10%
+Response speed: 10%
+Fulfillment rate: 10%
+Cancellation flexibility: 5%
+Fair distribution: 5%
+
+Weights must total 100%.
+
+Return:
+
+- Eligible partner ID
+- Total score
+- Score breakdown
+- Availability result
+- Calculated quote
+- Estimated response time
+- Matching explanation
+
+Do not generate random scores.
+
+Define a fair approach to insufficient historical data.
+
+Do not fabricate ratings for new partners.
+
+When distance data is unavailable,
+use documented weight redistribution.
+
+Clearly label sponsored placements.
+
+Keep sponsored positions separate from
+organic suitability scores.
+
+==================================================
+15. ASSIGNMENT AND DISPATCH WORKFLOW
+==================================================
+
+Create distribution entities:
+
+DistributionRequest
+DistributionCandidate
+AssignmentAttempt
+AssignmentOffer
+AssignmentDecision
+AssignmentHistory
+DistributionRule
+ResponseDeadline
+
+Assignment statuses:
+
+CREATED
+MATCHING
+OFFERED
+ACCEPTED
+REJECTED
+EXPIRED
+REASSIGNING
+ASSIGNED
+CANCELLED
+FAILED
+CUSTOMER_REVIEW_REQUIRED
+
+Implement configurable response deadlines.
+
+Example demo rules:
+
+Motorbike rental:
+10 minutes
+
+Airport transfer:
+5 minutes
+
+Tour request:
+30 minutes
+
+Custom group trip:
+24 hours
+
+Use persisted timestamps.
+
+Handle deadline expiration after browser refresh.
+
+When a partner rejects or fails to respond:
+
+- Record the reason.
+- Release applicable temporary resources.
+- Select the next eligible partner when permitted.
+- Notify the customer appropriately.
+- Escalate to manual intervention if necessary.
+
+Prevent simultaneous final assignment to
+multiple partners for a single exclusive service.
+
+Do not reassign a previously confirmed booking
+without an appropriate change workflow.
+
+Provide a distribution history timeline.
+
+==================================================
+16. REQUEST FOR QUOTATION
+==================================================
+
+Create a dedicated customer requirement form.
+
+Route:
+
+/[locale]/request-quote
+
+Support:
+
+- Individual travel
+- Family travel
+- Group travel
+- Corporate travel
+- Team building
+- Gala dinner
+- School and organization travel
+- Wedding accommodation
+- Multi-destination travel
+- Custom transportation
+
+Customer request fields:
+
+- Destination
+- Start date
+- End date
+- Adult participants
+- Child participants
+- Total participants
+- Accommodation requirements
+- Room requirements
+- Transportation requirements
+- Dining requirements
+- Tour requirements
+- Event requirements
+- Total budget
+- Budget per person
+- Preferred language
+- Additional requirements
+
+Create supplier quotation workflows.
+
+Each quote includes:
+
+- Partner
+- Service details
+- Offered quantity
+- Unit price
+- Total amount
+- Taxes and fees
+- Included services
+- Excluded services
+- Cancellation conditions
+- Validity deadline
+- Supplier notes
+
+Support:
+
+- Submit quote
+- Revise quote
+- Withdraw quote
+- Compare offers
+- Accept offer
+- Reject offer
+- Convert accepted quote into an order
+
+Provide customer privacy controls.
+
+Only disclose the minimum necessary customer
+information to candidate suppliers.
+
+Revalidate availability before final conversion.
+
+==================================================
+17. PARTNER ORDER INBOX
+==================================================
+
+Create a professional Partner Order Inbox.
+
+Route:
+
+/[locale]/app/inbox
+
+Tabs:
+
+- New requests
+- Waiting for response
+- Accepted
+- Quotations
+- Confirmed
+- In progress
+- Completed
+- Rejected
+- Cancelled
+- Disputed
+
+Each inbox item includes:
+
+- Order reference
+- Service category
+- Requested service
+- Service date
+- Quantity
+- Customer request
+- Delivery location when authorized
+- Estimated selling price
+- Expected partner revenue
+- Applicable commission
+- Response deadline
+- Current status
+
+Partner actions:
+
+- Accept
+- Reject with reason
+- Submit quotation
+- Suggest alternative
+- Request clarification
+- Contact customer
+- Assign staff
+- Update fulfillment
+- Mark service completed
+- Open settlement details
+
+When a partner accepts a valid order:
+
+Accommodation orders must enter PMS.
+
+Tour orders must enter tour management.
+
+Vehicle orders must enter vehicle management.
+
+Transfer orders must enter transportation management.
+
+Restaurant orders must enter reservation management.
+
+Do not require unrelated operational modules
+for a service-specific partner.
+
+==================================================
+18. MULTI-SERVICE SHOPPING CART
+==================================================
+
+Create an independent customer shopping cart.
+
+Support multiple service types and suppliers.
+
+Example:
+
+- Hotel accommodation
+- Motorbike rental
+- Airport transfer
+- Local tour
+- Attraction tickets
+- Restaurant reservation
+- Spa appointment
+
+Cart structure:
+
+CustomerCart
+CartItem
+CustomerOrder
+PartnerSubOrder
+OrderItem
+OrderAllocation
+OrderPayment
+OrderRefund
+OrderCommission
+
+One customer order may contain multiple
+partner suborders.
+
+Each suborder must identify the correct partner.
+
+Partners may only see their own authorized suborders.
+
+Show:
+
+- Individual service prices
+- Service fees
+- Discounts
+- Taxes
+- Deposits
+- Total amount
+- Amount due now
+- Amount due later
+- Supplier confirmation requirements
+
+Before checkout:
+
+- Revalidate each item.
+- Recalculate each quote.
+- Validate current inventory.
+- Validate conflicting travel dates.
+- Display unavailable services.
+- Explain independent cancellation conditions.
+
+Support:
+
+- Remove item
+- Update quantity
+- Change service date
+- Save for later
+- Apply eligible voucher
+
+Do not silently substitute unavailable services.
+
+==================================================
+19. COMBO AND PACKAGE BOOKING
+==================================================
+
+Create a package marketplace.
+
+Package examples:
+
+- Stay + Motorbike
+- Stay + Tour
+- Stay + Airport Transfer
+- Stay + Breakfast
+- Stay + Coffee Experience
+- Stay + Spa
+- Stay + Local Attractions
+- Stay + Corporate Event
+- Family Holiday
+- Weekend Escape
+
+Create package components with:
+
+- Mandatory or optional status
+- Supplier
+- Quantity
+- Unit selling price
+- Supplier cost
+- Availability rule
+- Confirmation requirement
+- Refund policy
+
+Calculate:
+
+- Individual retail total
+- Package selling price
+- Customer savings
+- Supplier payable
+- Platform commission
+- Estimated gross margin
+
+Validate all mandatory components.
+
+Implement reservation holds for eligible inventory.
+
+If a mandatory component is rejected:
+
+- Release unused holds.
+- Preserve an auditable event history.
+- Request customer approval for replacements.
+- Calculate appropriate refunds when necessary.
+
+Do not mark a package as fully confirmed until
+all mandatory components are confirmed.
+
+==================================================
+20. CUSTOMER ORDER MANAGEMENT
+==================================================
+
+Create a customer account center.
+
+Sections:
+
+- Hồ sơ cá nhân
+- Đơn hàng của tôi
+- Chuyến đi của tôi
+- Đặt phòng
+- Tour đã đặt
+- Xe đã thuê
+- Vé điện tử
+- Báo giá
+- Yêu thích
+- Tin nhắn
+- Voucher
+- Đánh giá
+- Thanh toán
+- Hoàn tiền
+- Hỗ trợ
+
+Customer order details must show:
+
+- Order reference
+- Overall order status
+- Individual supplier statuses
+- Reservation details
+- Service dates
+- Meeting points
+- Pickup instructions
+- Pricing breakdown
+- Payment summary
+- Cancellation conditions
+- Contact options
+- Activity timeline
+
+Support printable demo confirmations.
+
+Clearly mark simulated payment receipts
+and demonstration tickets.
+
+==================================================
+21. COMMISSION AND SETTLEMENT ENGINE
+==================================================
+
+Create centralized commissionService.ts.
+
+Support separate commission rules for:
+
+- NTrip Pro Marketplace
+- Direct partner website
+- Guest Portal
+- Partner referral
+- Travel agent
+- Affiliate
+- Creator
+- Receptionist
+- External sales channels
+
+Initial configurable demonstration commission rates:
+
+Accommodation: 12%
+Local tours: 15%
+Motorbike rental: 10%
+Car rental: 10%
+Airport transfer: 10%
+Attraction tickets: 8%
+Restaurants: 5%
+Spa: 15%
+Travel packages: 12%
+
+Direct partner website:
+0% default marketplace commission.
+
+These are configurable demo values.
+
+Support:
+
+- Percentage commission
+- Fixed commission
+- Per participant commission
+- Tiered commission
+- Revenue sharing
+- Gross margin sharing
+- Contract-specific override
+
+Calculate separately:
+
+- Customer transaction value
+- Refundable deposits
+- Eligible commission base
+- Supplier payable
+- Marketplace revenue
+- Channel commission
+- Employee commission
+- Creator commission
+- Adjustments
+- Refunds
+- Net settlement amount
+
+Document whether commission is calculated
+before or after eligible discounts.
+
+Prevent double commission charges.
+
+Prevent allocations exceeding the eligible amount.
+
+Commission statuses:
+
+PENDING
+ELIGIBLE
+APPROVED
+PAYABLE
+PAID
+REVERSED
+DISPUTED
+
+Create a traceable settlement history.
+
+==================================================
+22. PARTNER BUSINESS TYPES
+==================================================
+
+Create configurable partner types.
+
+P01 Hotel
+P02 Homestay
+P03 Villa
+P04 Resort
+P05 Tour Operator
+P06 Local Guide
+P07 Motorbike Rental
+P08 Car Rental
+P09 Driver
+P10 Transportation Company
+P11 Attraction Operator
+P12 Restaurant
+P13 Coffee Shop
+P14 Spa
+P15 Local Product Supplier
+P16 Travel Agency
+P17 Creator
+P18 Affiliate
+
+Each partner may support multiple business types.
+
+Create a capability-based permission system.
+
+Examples:
+
+Hotel partners see:
+
+- Reservations
+- Room calendar
+- Front desk
+- Housekeeping
+- Room rates
+- Guest CRM
+- Marketplace orders
+
+Motorbike suppliers see:
+
+- Vehicle fleet
+- Rental calendar
+- Rental orders
+- Handover
+- Vehicle return
+- Maintenance
+- Commission
+- Settlement
+
+Tour operators see:
+
+- Tour catalog
+- Departure schedule
+- Seating capacity
+- Tour orders
+- Participants
+- Guides
+- Supplier settlements
+
+Do not display unnecessary hotel management
+modules to independent vehicle suppliers.
+
+==================================================
+23. PARTNER REGISTRATION AND APPROVAL
+==================================================
+
+Create a public registration experience.
+
+Route:
+
+/[locale]/partner/register
+
+Registration steps:
+
+1. Select business type.
+2. Enter business information.
+3. Enter contact information.
+4. Select operating destinations.
+5. Configure provided services.
+6. Create initial listings.
+7. Submit verification information.
+8. Review marketplace agreement.
+9. Submit registration.
+10. Track approval status.
+
+Use fictional verification data in demo mode.
+
+Approval statuses:
+
+DRAFT
+SUBMITTED
+UNDER_REVIEW
+INFORMATION_REQUIRED
+APPROVED
+REJECTED
+SUSPENDED
+
+Create an administration approval workflow.
+
+Only approved eligible partners may publish
+their marketplace listings.
+
+Do not request genuine identity documents
+during demonstration.
+
+==================================================
+24. SAAS MARKETING WEBSITE
+==================================================
+
+Create a dedicated public software marketing site.
+
+Route:
+
+/[locale]/business
+
+Headline:
+
+Quản lý kinh doanh du lịch.
+Tiếp cận thêm khách hàng.
+
+Supporting text:
+
+Phần mềm quản lý lưu trú, tour, phương tiện
+và dịch vụ du lịch kết hợp nền tảng phân phối
+đơn hàng trực tuyến.
+
+Main CTAs:
+
+- Dùng thử miễn phí
+- Xem Demo
+- Đăng ký đối tác
+- Nhận tư vấn
+
+Create sections:
+
+- Product introduction
+- PMS management
+- Booking calendar
+- Channel Manager
+- Website Builder
+- Direct Booking
+- Travel Marketplace
+- Order distribution
+- Local services
+- Revenue management
+- Guest Portal
+- AI assistant
+- Owner management
+- Partner types
+- Subscription plans
+- Frequently asked questions
+- Contact form
+
+Retain existing configurable SaaS subscription plans.
+
+Explain the distinction between:
+
+- Software subscription charges
+- Marketplace commission
+- Optional integration charges
+- Payment processing charges
+
+Do not publish fabricated customer testimonials
+or unsupported business performance claims.
+
+==================================================
+25. PARTNER WEBSITE BUILDER
+==================================================
+
+Create a configurable website for each partner.
+
+Route:
+
+/[locale]/app/website
+
+Support:
+
+- Brand logo
+- Business name
+- Brand colors
+- Typography selection
+- Hero images
+- Homepage sections
+- Navigation
+- Property introduction
+- Room listings
+- Tour listings
+- Vehicle listings
+- Local services
+- Promotions
+- Packages
+- Gallery
+- Contact
+- Social media links
+- SEO settings
+
+Provide at least three working starter themes:
+
+THEME01:
+Luxury Hotel
+
+THEME02:
+Nature Homestay
+
+THEME03:
+Urban Travel Services
+
+Prepare additional theme registry for:
+
+- Ocean Resort
+- Mountain Villa
+- Boutique Hotel
+- Adventure Travel
+- Vehicle Rental
+- Tour Operator
+- Premium Wellness
+
+Implement:
+
+- Edit content
+- Reorder homepage sections
+- Enable and disable sections
+- Preview desktop
+- Preview mobile
+- Save draft
+- Publish demo website
+- Restore previous configuration
+
+Public partner website:
+
+/[locale]/p/[partnerSlug]
+
+Only show the relevant partner's listings.
+
+Use underlying operational inventory.
+
+Record direct website orders with source:
+
+PARTNER_DIRECT_WEBSITE
+
+Do not apply default marketplace commission
+to eligible direct website reservations.
+
+Prepare future custom-domain support.
+
+Do not configure real DNS records.
+
+==================================================
+26. GUEST PORTAL QR
+==================================================
+
+Create a mobile-first guest service portal.
+
+Support:
+
+- My stay
+- Room information
+- Check-in information
+- Wi-Fi information when authorized
+- Local tours
+- Motorbike rental
+- Car rental
+- Airport transfers
+- Attraction tickets
+- Restaurants
+- Coffee
+- Spa
+- Laundry
+- Housekeeping requests
+- Maintenance requests
+- Minibar
+- Additional services
+- Local products
+- Guest folio
+- Checkout request
+- Contact reception
+- Reviews
+
+Provide a demonstration QR access workflow.
+
+Use an authenticated demo stay session for:
+
+- Personal booking data
+- Guest information
+- Room folio
+- Charge-to-room actions
+- Payment history
+
+A publicly visible static QR must not grant
+unrestricted access to private guest data.
+
+Service orders from the Guest Portal must enter
+the appropriate partner management workflow.
+
+Use booking source:
+
+GUEST_PORTAL
+
+==================================================
+27. PLATFORM ADMINISTRATION
+==================================================
+
+Create an independent NTrip Pro administration portal.
+
+Route:
+
+/[locale]/admin
+
+Include:
+
+AD01 Executive Dashboard
+AD02 Partner Management
+AD03 Customer Management
+AD04 Listing Approval
+AD05 Booking Management
+AD06 Distribution Center
+AD07 Service Orders
+AD08 Request for Quotation
+AD09 Commission Management
+AD10 Partner Settlement
+AD11 Refund Management
+AD12 Dispute Management
+AD13 Content Management
+AD14 Promotion Management
+AD15 Banner Management
+AD16 Destination Management
+AD17 Reviews Moderation
+AD18 Creator Management
+AD19 Affiliate Management
+AD20 Subscription Management
+AD21 Business Intelligence
+AD22 System Configuration
+AD23 Audit History
+AD24 Distribution Rules
+AD25 Customer Support
+
+Platform dashboard metrics:
+
+- Active partners
+- Published listings
+- Active customers
+- Gross merchandise value
+- Accommodation booking value
+- Local service booking value
+- Marketplace commission
+- SaaS recurring revenue
+- Outstanding supplier settlements
+- Pending partner approvals
+- Unassigned customer requests
+- Average partner response time
+- Order acceptance rate
+- Order fulfillment rate
+- Cancellation rate
+- Distribution success rate
+
+Use real demonstration dataset calculations.
+
+Keep marketplace GMV separate from
+NTrip Pro recognized revenue.
+
+==================================================
+28. DISTRIBUTION CONTROL CENTER
+==================================================
+
+Build an operational control center.
+
+Route:
+
+/[locale]/admin/distribution
+
+Provide:
+
+- New unassigned orders
+- Pending partner responses
+- Accepted assignments
+- Expired assignments
+- Rejected assignments
+- Orders requiring intervention
+- Orders awaiting customer approval
+- Failed assignments
+- Completed assignments
+
+For each request show:
+
+- Customer requirement
+- Service category
+- Destination
+- Requested time
+- Requested quantity
+- Customer budget
+- Matching partners
+- Eligibility outcomes
+- Matching score
+- Response deadline
+- Current attempt
+- Assignment history
+
+Allow authorized operators to:
+
+- Review matching results
+- Contact eligible suppliers
+- Recalculate matching
+- Request revised quotation
+- Propose another supplier
+- Reassign eligible unconfirmed orders
+- Escalate unresolved requests
+- Record resolution notes
+
+Create a complete assignment audit trail.
+
+==================================================
+29. CUSTOMER AND PARTNER MESSAGING
+==================================================
+
+Create a demo messaging center.
+
+Support:
+
+Customer to partner.
+Customer to platform support.
+Partner to platform support.
+Partner staff internal messages.
+
+Link conversations to:
+
+- Reservation
+- Service order
+- Quotation
+- Customer request
+- Dispute
+
+Provide:
+
+- Read and unread status
+- Message search
+- Conversation filters
+- Quick replies
+- Relevant order summary
+- Localized system messages
+
+Prepare future translation provider integration.
+
+Do not simulate successful delivery to external
+email, SMS, Facebook or Zalo accounts.
+
+==================================================
+30. NAVI PRO AI EXTENSION
+==================================================
+
+Extend Navi Pro into three permission-aware
+assistant contexts.
+
+CUSTOMER ASSISTANT:
+
+- Find accommodation
+- Recommend tours
+- Find vehicle rentals
+- Suggest local experiences
+- Compare offers
+- Estimate travel budget
+- Recommend suitable packages
+
+PARTNER ASSISTANT:
+
+- Analyze incoming orders
+- Review pending requests
+- Recommend service pricing
+- Analyze occupancy
+- Analyze supplier revenue
+- Review upcoming vehicle returns
+- Identify unpaid balances
+
+PLATFORM ADMIN ASSISTANT:
+
+- Analyze marketplace performance
+- Identify unassigned requests
+- Review partner performance
+- Identify high cancellation categories
+- Analyze commission revenue
+- Review pending settlements
+
+Use a local deterministic demo engine.
+
+Only use existing application data.
+
+Do not fabricate operational answers.
+
+Respect the active user's permissions.
+
+Never allow customers to access partner
+confidential prices, margins or internal reports.
+
+==================================================
+31. EXPANDED DEMONSTRATION MASTER DATA
+==================================================
+
+Preserve existing demo organizations,
+properties, owners, employees and reservations.
+
+Extend the dataset with fictional marketplace partners.
+
+Target dataset:
+
+- 30 tourism destinations
+- 50 accommodation partners
+- 15 tour operators
+- 10 motorbike suppliers
+- 10 car rental suppliers
+- 10 transportation providers
+- 10 attraction providers
+- 15 restaurant and coffee partners
+- 10 local experience providers
+- 5 wellness providers
+- 100 accommodation listings
+- 60 tour products
+- 100 motorbikes
+- 50 cars
+- 30 transfer products
+- 50 attraction ticket products
+- 30 experience products
+- 25 travel packages
+- 300 customer accounts
+- 500 marketplace orders
+- 100 distribution requests
+- 50 supplier quotations
+- 100 commission records
+- 30 supplier settlements
+
+Use deterministic seed generation.
+
+Generate logically consistent demo records.
+
+Use rolling dates relative to the current date.
+
+Use fictional business identities.
+
+Ensure different partners provide relevant
+products for their assigned destinations.
+
+All publicly bookable sample products must
+have matching operational inventory.
+
+Prevent accidental double bookings in normal seeds.
+
+Include dedicated demonstration scenarios for:
+
+- Successful direct booking
+- Automatic partner matching
+- Partner rejection
+- Supplier timeout
+- Reassignment
+- Customer quotation comparison
+- Multi-supplier order
+- Vehicle availability conflict
+- Fully booked tour
+- Package component rejection
+- Customer cancellation
+- Commission reversal
+- Supplier settlement
+
+==================================================
+32. FOUR-LANGUAGE AND FOUR-CURRENCY SUPPORT
+==================================================
+
+Maintain:
+
+Vietnamese: vi-VN
+English: en-US
+Simplified Chinese: zh-CN
+Japanese: ja-JP
+
+Maintain:
+
+VND
+USD
+CNY
+JPY
+
+Translate every new public and administrative
+user interface.
+
+Translate demonstration product descriptions.
+
+Translate partner registration forms.
+
+Translate booking statuses.
+
+Translate quotation statuses.
+
+Translate distribution notifications.
+
+Translate cancellation and refund messages.
+
+Translate AI demo responses.
+
+Translate marketplace SEO metadata.
+
+Keep selected language and currency independent.
+
+Preserve active filters, dates and cart
+during language switching.
+
+Use centralized localization dictionaries.
+
+Run translation completeness checks.
+
+==================================================
+33. SEO AND CONTENT MANAGEMENT
+==================================================
+
+Prepare independent SEO for NTrip Pro.
+
+Support:
+
+- Localized URLs
+- Destination landing pages
+- Accommodation listing pages
+- Tour landing pages
+- Vehicle category pages
+- Attraction pages
+- Partner public profiles
+- Travel guides
+- Localized metadata
+- Canonical URL support
+- Hreflang support
+- Open Graph
+- Breadcrumbs
+- Sitemap configuration
+
+Create CMS-ready landing page models.
+
+Prepare examples:
+
+- Khách sạn Đà Lạt
+- Homestay Đà Lạt
+- Thuê xe máy Đà Lạt
+- Tour săn mây Đà Lạt
+- Villa hồ bơi Vũng Tàu
+- Thuê ô tô tự lái Phú Quốc
+- Xe đưa đón sân bay Đà Nẵng
+- Tour địa phương Hội An
+
+Keep demonstration deployments noindex.
+
+Do not expose fabricated reviews, sample pricing
+or fictional partner data as genuine search listings.
+
+==================================================
+34. DATA MODEL AND INTEGRITY
+==================================================
+
+Create or extend typed entities for:
+
+Customer
+Partner
+PartnerCapability
+MarketplaceListing
+CustomerCart
+CartItem
+CustomerOrder
+PartnerSubOrder
+OrderItem
+OrderAllocation
+DistributionRequest
+DistributionCandidate
+AssignmentAttempt
+PartnerQuotation
+QuotationLine
+ServiceBooking
+PackageBooking
+PackageComponent
+CommissionRule
+CommissionEntry
+SettlementBatch
+SettlementItem
+PartnerWebsite
+WebsiteTheme
+WebsiteSection
+GuestSession
+GuestServiceRequest
+
+Use unique immutable IDs.
+
+Maintain referential integrity.
+
+Use explicit status transition validation.
+
+Use idempotent booking and settlement actions.
+
+Prevent duplicate booking creation.
+
+Prevent duplicate inventory deductions.
+
+Prevent duplicate payment recording.
+
+Prevent duplicate commission creation.
+
+Prevent duplicate supplier settlements.
+
+Preserve historical pricing and commission snapshots.
+
+Use versioned migrations.
+
+Do not delete existing working demonstration data
+during application upgrades.
+
+==================================================
+35. DEMO MODE AND EXTERNAL SERVICES
+==================================================
+
+Keep the application fully usable without:
+
+- Supabase credentials
+- External NTrip credentials
+- Google Maps API
+- Google Gemini API
+- Payment gateway credentials
+- SMS services
+- Email services
+- OTA credentials
+- Real domain configuration
+- Paid hosting services
+
+Use properly labelled demo adapters.
+
+Use IndexedDB for operational data where appropriate.
+
+Keep demo marketplace, partner management
+and administration experiences synchronized
+within the same local demonstration environment.
+
+Document that independent browsers and devices
+require a shared production backend.
+
+Provide a dedicated demo account selector:
+
+- Traveller
+- Hotel owner
+- Hotel receptionist
+- Tour operator
+- Motorbike supplier
+- Car rental supplier
+- Driver
+- Local service partner
+- Platform operator
+- Platform administrator
+
+Do not display demo role switching in production.
+
+==================================================
+36. IMPLEMENTATION PRIORITIES
+==================================================
+
+P0 - MUST IMPLEMENT
+
+1. Independent NTrip Pro architecture
+2. Public customer-facing marketplace homepage
+3. Separate SaaS marketing website
+4. Public search for accommodation
+5. Public tour search and booking
+6. Public motorbike and car rental search
+7. Customer account and order history
+8. Partner-specific service listings
+9. Direct booking distribution
+10. Smart partner matching
+11. Partner Order Inbox
+12. Partner acceptance and rejection
+13. Platform distribution control center
+14. Request for quotation
+15. Partner public websites
+16. Guest Portal foundation
+17. Complete four-language support
+18. Preservation of working PMS operations
+
+P1 - SECONDARY
+
+19. Multi-supplier shopping cart
+20. Combo and travel packages
+21. Commission management
+22. Supplier settlements
+23. Website Builder
+24. Customer and partner messaging
+25. Additional marketplace categories
+26. Marketplace reporting
+27. Navi Pro assistant extension
+
+P2 - FUTURE INTEGRATIONS
+
+28. Real online payments
+29. Real email and SMS
+30. External OTA synchronization
+31. Independent production backend
+32. Real mapping and routing
+33. External AI services
+34. Custom domains
+35. Optional external NTrip integration
+
+If implementation limits are reached,
+complete all functional P0 workflows first.
+
+Do not replace functional features with
+visual placeholders.
+
+Do not create empty routes presented
+as completed modules.
+
+==================================================
+37. REQUIRED END-TO-END DEMONSTRATION
+==================================================
+
+SCENARIO A: CUSTOMER DIRECT BOOKING
+
+1. Open the root homepage.
+2. Select Da Lat.
+3. Select dates and guests.
+4. Search accommodation.
+5. Open a published property.
+6. Choose an available room.
+7. Review the calculated price.
+8. Complete simulated checkout.
+9. Create customer order.
+10. Open partner management.
+11. Verify the reservation appears.
+12. Verify inventory changes.
+13. Verify marketplace commission.
+14. Verify calendar updates.
+
+SCENARIO B: MOTORBIKE DISTRIBUTION
+
+1. Customer requests two automatic motorbikes.
+2. Select rental dates.
+3. Select delivery location.
+4. Find eligible suppliers.
+5. Exclude insufficient inventory.
+6. Display matching results.
+7. Customer authorizes automatic assignment.
+8. Send offer to the eligible supplier.
+9. Supplier accepts.
+10. Reserve the selected vehicles.
+11. Notify the customer.
+12. Display booking in supplier calendar.
+
+SCENARIO C: PARTNER REJECTION
+
+1. Create a distribution request.
+2. First supplier rejects.
+3. Record rejection reason.
+4. Release relevant temporary resources.
+5. Find the next eligible supplier.
+6. Respect customer authorization.
+7. Confirm the second supplier.
+8. Preserve complete assignment history.
+
+SCENARIO D: GROUP TRAVEL QUOTATION
+
+1. Customer requests travel for 80 people.
+2. Submit accommodation requirements.
+3. Submit transportation requirements.
+4. Submit dining requirements.
+5. Send requests to eligible providers.
+6. Receive supplier quotations.
+7. Compare prices and conditions.
+8. Accept selected quotations.
+9. Create customer order and partner suborders.
+
+SCENARIO E: DIRECT PARTNER WEBSITE
+
+1. Open partner management.
+2. Configure a partner website.
+3. Publish the demonstration website.
+4. Open its public URL.
+5. Select accommodation.
+6. Create direct booking.
+7. Verify the booking appears in PMS.
+8. Verify the direct channel source.
+9. Verify default marketplace commission is zero.
+
+SCENARIO F: GUEST PORTAL
+
+1. Open a demo guest stay session.
+2. View available services.
+3. Select a local tour.
+4. Select a motorbike rental.
+5. Place a service request.
+6. Receive supplier confirmation.
+7. Post an authorized charge to the room folio.
+8. Verify service and accommodation balances.
+
+==================================================
+38. AUTOMATED REGRESSION TESTS
+==================================================
+
+Preserve existing valid tests.
+
+Add meaningful tests covering:
+
+1. Root homepage accessibility.
+2. Customer and administrator route separation.
+3. Partner data isolation.
+4. Unpublished listing exclusion.
+5. Ineligible supplier exclusion.
+6. Correct direct partner routing.
+7. Customer consent for automatic assignment.
+8. Deterministic partner scoring.
+9. Insufficient vehicle inventory.
+10. Insufficient tour capacity.
+11. Assignment acceptance.
+12. Assignment rejection.
+13. Assignment expiration.
+14. Assignment retry.
+15. Duplicate assignment prevention.
+16. Unapproved supplier substitution prevention.
+17. Quotation conversion.
+18. Expired quotation rejection.
+19. Duplicate customer order prevention.
+20. Correct partner suborder visibility.
+21. Accommodation availability synchronization.
+22. Direct booking commission rules.
+23. Commission reconciliation.
+24. Cancellation commission reversal.
+25. Duplicate settlement prevention.
+26. Package availability validation.
+27. Guest session verification.
+28. Guest folio duplicate charge prevention.
+29. Partner website data isolation.
+30. Four-language translation parity.
+31. Currency switching preserves order amounts.
+32. Search parameters survive language switching.
+33. NTrip external integration disabled.
+34. Demo persistence across refresh.
+35. Existing PMS regression workflows.
+
+Run available build, lint and test commands.
+
+Fix discovered errors.
+
+Do not weaken existing business validations
+to make tests pass.
+
+==================================================
+39. DOCUMENTATION
+==================================================
+
+Create or update:
+
+README.md
+ARCHITECTURE.md
+PRODUCT_STRATEGY.md
+INDEPENDENT_DEPLOYMENT.md
+MARKETPLACE.md
+PARTNER_DISTRIBUTION.md
+SMART_MATCHING.md
+PARTNER_INBOX.md
+QUOTATION_ENGINE.md
+MULTI_VENDOR_ORDER.md
+COMMISSION_ENGINE.md
+PARTNER_SETTLEMENT.md
+PARTNER_WEBSITE.md
+WEBSITE_BUILDER.md
+GUEST_PORTAL.md
+ROLE_PERMISSIONS.md
+DATA_MODEL.md
+MASTER_DATA.md
+DEMO_ACCOUNTS.md
+FEATURE_MATRIX.md
+ROUTE_MAP.md
+INTEGRATION_GUIDE.md
+TESTING.md
+PRODUCTION_CHECKLIST.md
+KNOWN_LIMITATIONS.md
+CHANGELOG.md
+
+Clearly document:
+
+- Independent NTrip Pro operation
+- Optional future NTrip integration
+- Customer marketplace architecture
+- Distribution rules
+- Partner responsibilities
+- Data ownership
+- Inventory ownership
+- Demo limitations
+- Future production services
+
+==================================================
+40. FINAL EXECUTION AND ACCEPTANCE
+==================================================
+
+Implement all source code changes directly
+in the existing NTrip Pro project.
+
+The most important acceptance requirement:
+
+When an ordinary customer opens NTrip Pro,
+they must immediately see a beautiful,
+functional travel marketplace.
+
+They must be able to find accommodation,
+book a tour, request a vehicle or submit
+a travel quotation request.
+
+The corresponding business partner must receive
+the correct order through the partner management
+platform.
+
+The NTrip Pro platform administrator must be able
+to monitor marketplace operations and distribution.
+
+The entire demonstration must work independently
+without connecting to NTrip.
+
+Execute when available:
+
+npm install
+npm run lint
+npm run check:i18n
+npm run test:run
+npm run build
+
+Return an accurate release report containing:
+
+- Files created
+- Files modified
+- Existing features preserved
+- Marketplace features implemented
+- Partner workflows implemented
+- Distribution workflows implemented
+- Actual demo data counts
+- Actual translation coverage
+- Actual tests executed
+- Actual build results
+- Remaining limitations
+- Production dependencies
+
+Do not claim unexecuted tests as passed.
+
+Do not claim real external integrations.
+
+Do not require paid services.
+
+Start implementation immediately.
+
+DELIVER NTRIP PRO VERSION 1.1.0.

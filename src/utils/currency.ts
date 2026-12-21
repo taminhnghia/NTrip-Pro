@@ -37,3 +37,5 @@ export function formatMoney(
     maximumFractionDigits: cfg.decimals,
   }).format(Math.round(value * Math.pow(10, cfg.decimals)) / Math.pow(10, cfg.decimals));
 }
+
+export const formatCurrency = formatMoney;
