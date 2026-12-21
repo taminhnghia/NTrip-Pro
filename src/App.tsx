@@ -51,12 +51,17 @@ import { GuestPortalPage } from './pages/guest/GuestPortalPage';
 // v1.1.0 BE01 Partner Upgrades & BE02 Platform Admin
 import { PartnerInboxPage } from './pages/partner/PartnerInboxPage';
 import { PartnerFleetPage } from './pages/partner/PartnerFleetPage';
+import { PartnerNetworkPage } from './pages/partner/PartnerNetworkPage';
+import { RevenueOpportunitiesPage } from './pages/partner/RevenueOpportunitiesPage';
 import { WebsiteBuilderPage } from './pages/partner/WebsiteBuilderPage';
 import { PartnerCommissionsPage } from './pages/partner/PartnerCommissionsPage';
 import { AdminPortalPage } from './pages/admin/AdminPortalPage';
 import { DistributionCenterPage } from './pages/admin/DistributionCenterPage';
+import { AccessDeniedCard } from './components/common/AccessDeniedCard';
+import { isPartnerPortalActor, isPlatformAdminActor } from './services/authorizationService';
 
 import { useAppStore } from './stores/useAppStore';
+import { useMarketplaceStore } from './stores/useMarketplaceStore';
 
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
 
@@ -83,6 +88,43 @@ const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const locale = useAppStore((s) => s.locale);
   if (!isAuthenticated) {
     return <Navigate to={`/${locale}/login`} replace />;
+  }
+  return <>{children}</>;
+};
+
+const PartnerGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const locale = useAppStore((s) => s.locale);
+  const getActorContext = useMarketplaceStore((s) => s.getActorContext);
+  if (!isAuthenticated) {
+    return <Navigate to={`/${locale}/login`} replace />;
+  }
+  const actor = getActorContext();
+  if (!isPartnerPortalActor(actor)) {
+    return (
+      <AccessDeniedCard
+        title="Yêu cầu quyền đối tác"
+        description="Khu vực này dành cho đối tác lưu trú, nhà cung cấp hoặc nhân viên được cấp quyền."
+        suggestedRole="HOTEL_OWNER"
+        suggestedRoleLabel="Chủ khách sạn"
+      />
+    );
+  }
+  return <>{children}</>;
+};
+
+const PlatformAdminGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const getActorContext = useMarketplaceStore((s) => s.getActorContext);
+  const actor = getActorContext();
+  if (!isPlatformAdminActor(actor)) {
+    return (
+      <AccessDeniedCard
+        title="Chỉ dành cho Quản trị viên nền tảng"
+        description="Tài khoản hiện tại không có quyền truy cập trang Quản trị Marketplace hoặc Trung tâm Điều phối."
+        suggestedRole="PLATFORM_ADMIN"
+        suggestedRoleLabel="Quản trị viên nền tảng"
+      />
+    );
   }
   return <>{children}</>;
 };
@@ -178,17 +220,37 @@ export default function App() {
           <Route path="/:locale/guest/:propertySlug" element={<LocaleSync><GuestPortalPage /></LocaleSync>} />
           <Route path="/:locale/guest/:propertySlug/*" element={<LocaleSync><GuestPortalPage /></LocaleSync>} />
 
-          {/* BE02: Platform Administration (Demo direct entry with executive layout) */}
-          <Route path="/:locale/admin" element={<LocaleSync><AdminPortalPage /></LocaleSync>} />
-          <Route path="/:locale/admin/distribution" element={<LocaleSync><DistributionCenterPage /></LocaleSync>} />
+          {/* BE02: Platform Administration (Protected by PlatformAdminGuard) */}
+          <Route
+            path="/:locale/admin"
+            element={
+              <LocaleSync>
+                <PlatformAdminGuard>
+                  <AdminPortalPage />
+                </PlatformAdminGuard>
+              </LocaleSync>
+            }
+          />
+          <Route
+            path="/:locale/admin/distribution"
+            element={
+              <LocaleSync>
+                <PlatformAdminGuard>
+                  <DistributionCenterPage />
+                </PlatformAdminGuard>
+              </LocaleSync>
+            }
+          />
 
-          {/* BE01: Partner Management Platform (All v1.0.0 PMS + v1.1.0 Partner Modules) */}
+          {/* BE01: Partner Management Platform (Protected by PartnerGuard) */}
           <Route
             path="/:locale/app"
             element={
               <LocaleSync>
                 <AuthGuard>
-                  <AppLayout />
+                  <PartnerGuard>
+                    <AppLayout />
+                  </PartnerGuard>
                 </AuthGuard>
               </LocaleSync>
             }
@@ -197,6 +259,14 @@ export default function App() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="inbox" element={<PartnerInboxPage />} />
             <Route path="fleet" element={<PartnerFleetPage />} />
+            <Route path="network" element={<PartnerNetworkPage initialTab="DISCOVER" />} />
+            <Route path="network/discover" element={<PartnerNetworkPage initialTab="DISCOVER" />} />
+            <Route path="network/suppliers" element={<PartnerNetworkPage initialTab="SUPPLIERS" />} />
+            <Route path="network/agreements" element={<PartnerNetworkPage initialTab="AGREEMENTS" />} />
+            <Route path="network/catalog" element={<PartnerNetworkPage initialTab="CATALOG" />} />
+            <Route path="network/reseller-products" element={<PartnerNetworkPage initialTab="RESELLER" />} />
+            <Route path="network/performance" element={<PartnerNetworkPage initialTab="PERFORMANCE" />} />
+            <Route path="revenue-opportunities" element={<RevenueOpportunitiesPage />} />
             <Route path="website" element={<WebsiteBuilderPage />} />
             <Route path="commissions" element={<PartnerCommissionsPage />} />
             <Route path="operations" element={<OperationsPage />} />

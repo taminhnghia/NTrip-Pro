@@ -248,6 +248,26 @@ export const vi = {
   nav_website: 'Website đối tác',
   nav_commissions: 'Hoa hồng & Đối soát',
   nav_distribution: 'Điều phối & Matching',
+
+  // v1.2.0 Integrity, B2B Network & Revenue Opportunities
+  nav_network: 'Mạng lưới đối tác B2B',
+  nav_revenue_opportunities: 'Cơ hội doanh thu',
+  isolation_notice: 'Dữ liệu được cách ly nghiêm ngặt theo quyền đối tác hiện tại.',
+  access_denied_title: 'Không có quyền truy cập',
+  access_denied_desc: 'Tài khoản hiện tại không đủ quyền để mở khu vực này.',
+  fulfillment_groups_title: 'Nhóm thực hiện độc lập',
+  b2b_status_active: 'Đang hợp tác',
+  b2b_status_pending: 'Chờ phê duyệt',
+  b2b_status_suspended: 'Tạm ngưng',
+  guest_stage_pre_arrival: 'Trước nhận phòng',
+  guest_stage_active_stay: 'Đang lưu trú',
+  guest_stage_post_checkout: 'Đã trả phòng',
+  err_wrong_partner: 'Đơn hàng thuộc về đối tác khác.',
+  err_assignment_expired: 'Yêu cầu đã hết hạn phản hồi.',
+  err_version_conflict: 'Dữ liệu đơn hàng đã thay đổi, vui lòng tải lại.',
+  err_capacity_exceeded: 'Số lượng vượt quá tồn kho khả dụng.',
+  err_vehicle_conflict: 'Xe không khả dụng trong khung giờ đã chọn.',
+  err_partnership_suspended: 'Quan hệ hợp tác đang bị tạm ngưng.',
 } as const;
 
 export type TranslationKey = keyof typeof vi;

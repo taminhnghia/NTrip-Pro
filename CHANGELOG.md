@@ -1,13 +1,19 @@
-# Changelog
+# CHANGELOG — NTrip Pro
 
-## v1.1.0 — Independent Two-Sided Travel Marketplace & Partner SaaS Platform
-- Shifted product architecture so **NTrip Pro** operates completely independently (external NTrip adapter disabled by default).
-- Set root `/` default route to the public **Customer Travel Marketplace (FE01)**.
-- Added 6 separated experiences: FE01 Marketplace, FE02 SaaS Marketing (`/business`), FE03 Partner Website (`/p/:slug`, 0% default commission), FE04 Guest Portal QR (`/guest/:slug`, authenticated stay session + duplicate-safe folio charges), BE01 Partner Portal (`/app/*` preserving all v1.0.0 PMS workflows + Partner Inbox, Fleet & Tours, Website Builder, Commissions), and BE02 Platform Admin (`/admin`, `/admin/distribution`).
-- Implemented deterministic **Smart Matching** (100% weights: match 25%, price 20%, quality 15%, distance 10% with GPS redistribution, response 10%, fulfillment 10%, cancellation 5%, fairness 5%), **Multi-Mode Distribution Engine** (Direct, Smart Matching, Auto-Assign requiring consent, RFQ, Manual), **Commission Engine** (excluding refundable deposits, 0% direct bookings, reversal & duplicate-safe settlement batches), and **Marketplace Inventory Service**.
-- Added deterministic v1.1.0 demo seed linked directly to existing v1.0.0 PMS properties: 30 destinations, 100 stays, 60 tours, 100 motorbikes, 50 cars, 30 transfers, 50 attraction tickets, 30 experiences, 25 packages, 300 customers, 500 orders, 100 distribution requests, 50 quotations, 120 commission entries, 30 settlements.
-- Expanded 4-language parity (`vi`, `en`, `zh`, `ja`) across all marketplace, partner, and admin keys.
-- Added `src/tests/v11.marketplace.test.ts` regression suite.
+## v1.2.0 — Transaction Integrity, Isolation, B2B Network & Revenue Opportunities
+- **P0 Partner Data Isolation**: Fixed `PartnerInboxPage` waiting-order leak (`|| tab === 'WAITING'`) and silent fallback to first partner; centralized `getVisiblePartnerOrders`, `getVisiblePartnerRfqs`, `getVisiblePartnerQuotations`.
+- **P0 Atomic Acceptance & State Guards**: Added `atomicAcceptPartnerSubOrder` with actor, partner ownership, deadline, version conflict, status, and idempotency checks committed only after full validation.
+- **P0 Multi-Service `FulfillmentGroup` Refactor**: Added independent `FulfillmentGroup[]`, `reservationRefs[]`, `allocations[]`, `linkedReservationIds[]`, and deterministic `allocateVoucherDiscount` rounding so hotel confirmation never auto-confirms unrelated tour/vehicle items.
+- **P0 Inventory Integrity**: Replaced tour seat `Math.min` truncation with strict aggregated departure capacity checks and vehicle maintenance/time-overlap validation via `validateCartInventoryAtomic`.
+- **P0 Guest Session Validation**: Enforced `propertySlug` match, 14-day post-checkout expiration, and blocked room charges/operational requests after checkout on `GuestPortalPage`.
+- **P0 Route Authorization Guards**: Protected `/admin`, `/admin/distribution` (`PlatformAdminGuard`), and `/app/*` (`PartnerGuard`) with least-privilege checks and capability-scoped navigation (`canSeeModuleForCategories`).
+- **P1 B2B Local Partner Network**: Added `PartnerNetworkPage` (`/app/network/*`) with supplier discovery, collaboration status lifecycle, agreements, supplier catalog resale, and non-duplicated `ResellerProduct` references.
+- **P1 Guest Journey & Revenue Opportunities**: Added `RevenueOpportunitiesPage` (`/app/revenue-opportunities`), `guestJourneyService`, marketing consent opt-out enforcement, and transparent opportunity vs. recognized commission metrics.
+- **P1 Multi-Party Financial Allocation**: Added `financialAllocationService` with integer-VND reconciliation, refundable deposit exclusion, and proportional refund recalculation.
+- **Testing & i18n**: Bumped `package.json` and `APP_CONFIG.version` to `1.2.0`, added 20 new v1.2.0 i18n keys across `vi`, `en`, `zh`, `ja`, and added `src/tests/v12.integrity.test.ts` (35 regression tests).
 
-## v1.0.0 — Hospitality Operations SaaS Baseline
-- Complete PMS, Calendar, Reservations, Front Desk, Room Board, Housekeeping, Maintenance, Pricing, CRM, Services/POS, Finance, Owners/Contracts, 20 Operational Reports, Navi Pro AI, RBAC, and IndexedDB demo persistence.
+## v1.1.0 — Customer Marketplace, Partner Website, Guest Portal & Admin
+- Preserved full v1.0.0 PMS while adding public Marketplace (`FE01`), SaaS Marketing & Partner Register (`FE02`), Dynamic Partner Website (`FE03`), Guest Portal QR (`FE04`), Partner Upgrades (`BE01`), and Platform Admin & Distribution Center (`BE02`).
+
+## v1.0.0 — NTrip Pro PMS Foundation
+- Core hotel/homestay PMS with multi-property, calendar, front desk, housekeeping, finance, owner settlements, Navi Pro AI demo assistant, and IndexedDB persistence.

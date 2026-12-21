@@ -740,6 +740,7 @@ export interface DemoDatabase {
 }
 
 export * from './marketplace';
+export * from './v12';
 
 export interface OnboardingDraft {
   currentStep: number;

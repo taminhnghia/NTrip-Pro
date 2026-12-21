@@ -1,4 +1,5 @@
 import { APP_CONFIG } from '../config/app';
+import { generateB2BSeed } from '../data/seeds/b2bSeed';
 import { generateDemoDatabase, SCHEMA_VERSION } from '../data/seeds/demoSeed';
 import { generateMarketplaceSeed } from '../data/seeds/marketplaceSeed';
 import type { DemoDatabase, OnboardingDraft } from '../types/domain';
@@ -10,13 +11,23 @@ const ONBOARDING_KEY = 'ntrip_pro_onboarding_draft';
 let memoryFallback: DemoDatabase | null = null;
 
 function ensureMarketplaceSlice(db: DemoDatabase): DemoDatabase {
-  if (!db.marketplace || !Array.isArray(db.marketplace.listings) || db.marketplace.listings.length === 0) {
-    return {
-      ...db,
-      marketplace: generateMarketplaceSeed(db),
+  let nextDb = db;
+  if (!nextDb.marketplace || !Array.isArray(nextDb.marketplace.listings) || nextDb.marketplace.listings.length === 0) {
+    nextDb = {
+      ...nextDb,
+      marketplace: generateMarketplaceSeed(nextDb),
     };
   }
-  return db;
+  if (nextDb.marketplace && !nextDb.marketplace.b2b) {
+    nextDb = {
+      ...nextDb,
+      marketplace: {
+        ...nextDb.marketplace,
+        b2b: generateB2BSeed(nextDb, nextDb.marketplace),
+      },
+    };
+  }
+  return nextDb;
 }
 
 function hasIndexedDb(): boolean {

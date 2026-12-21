@@ -409,6 +409,9 @@ export interface PartnerSubOrder {
   rejectionReason?: string;
   distributionRequestId?: string;
   linkedReservationId?: string;
+  linkedReservationIds?: string[];
+  fulfillmentGroups?: import('./v12').FulfillmentGroup[];
+  version?: number;
   bookingSource: 'NTRIP_PRO_MARKETPLACE' | 'PARTNER_DIRECT_WEBSITE' | 'GUEST_PORTAL';
   createdAt: string;
   updatedAt: string;
@@ -769,4 +772,5 @@ export interface MarketplaceDatabase {
   videos: TravelVideo[];
   homepageSections: HomepageSectionConfig[];
   ntripExternalEnabled: boolean;
+  b2b?: import('./v12').B2BNetworkDatabase;
 }

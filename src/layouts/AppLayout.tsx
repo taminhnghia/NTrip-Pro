@@ -14,6 +14,7 @@ import {
   DollarSign,
   FileText,
   Globe,
+  Handshake,
   HelpCircle,
   KeyRound,
   LayoutDashboard,
@@ -44,7 +45,9 @@ import { useI18n } from '../hooks/useI18n';
 import { useScopedData } from '../hooks/useScopedData';
 import type { TranslationKey } from '../locales';
 import { ROLES, hasPermission, type PermissionAction } from '../permissions/rbac';
+import { canSeeModuleForCategories } from '../services/authorizationService';
 import { useAppStore } from '../stores/useAppStore';
+import { useMarketplaceStore } from '../stores/useMarketplaceStore';
 import { BrandLogo } from '../components/common/BrandLogo';
 import { CommandPalette } from '../components/common/CommandPalette';
 import { NaviProFloating } from '../components/ai/NaviProFloating';
@@ -60,6 +63,7 @@ interface NavItem {
 interface NavGroup {
   id: string;
   labelKey: TranslationKey;
+  requiresModule?: 'PMS' | 'HOUSEKEEPING';
   items: NavItem[];
 }
 
@@ -71,6 +75,8 @@ const NAV_GROUPS: NavGroup[] = [
       { key: 'nav_dashboard', path: 'dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
       { key: 'nav_inbox', path: 'inbox', icon: <ClipboardList className="w-4 h-4" /> },
       { key: 'nav_fleet', path: 'fleet', icon: <Package className="w-4 h-4" /> },
+      { key: 'nav_network', path: 'network', icon: <Handshake className="w-4 h-4" /> },
+      { key: 'nav_revenue_opportunities', path: 'revenue-opportunities', icon: <Sparkles className="w-4 h-4" /> },
       { key: 'nav_website', path: 'website', icon: <Globe className="w-4 h-4" /> },
       { key: 'nav_commissions', path: 'commissions', icon: <DollarSign className="w-4 h-4" /> },
       { key: 'nav_operations', path: 'operations', icon: <Activity className="w-4 h-4" /> },
@@ -80,6 +86,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'reservations',
     labelKey: 'nav_group_reservations',
+    requiresModule: 'PMS',
     items: [
       { key: 'nav_calendar', path: 'calendar', icon: <CalendarDays className="w-4 h-4" />, permission: 'view_calendar' },
       { key: 'nav_reservations', path: 'reservations', icon: <ClipboardList className="w-4 h-4" />, permission: 'view_reservations' },
@@ -89,6 +96,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'front_desk',
     labelKey: 'nav_group_front_desk',
+    requiresModule: 'PMS',
     items: [
       { key: 'nav_front_desk', path: 'front-desk', icon: <KeyRound className="w-4 h-4" />, permission: 'view_front_desk' },
       { key: 'nav_room_board', path: 'room-board', icon: <LayoutGrid className="w-4 h-4" />, permission: 'view_front_desk' },
@@ -97,6 +105,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'property',
     labelKey: 'nav_group_property',
+    requiresModule: 'PMS',
     items: [
       { key: 'nav_properties', path: 'properties', icon: <Building2 className="w-4 h-4" />, permission: 'view_properties' },
       { key: 'nav_room_types', path: 'room-types', icon: <BedDouble className="w-4 h-4" />, permission: 'view_properties' },
@@ -107,6 +116,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'operations',
     labelKey: 'nav_group_operations',
+    requiresModule: 'HOUSEKEEPING',
     items: [
       { key: 'nav_housekeeping', path: 'housekeeping', icon: <ListChecks className="w-4 h-4" />, permission: 'view_housekeeping' },
       { key: 'nav_maintenance', path: 'maintenance', icon: <Wrench className="w-4 h-4" />, permission: 'view_maintenance' },
@@ -208,9 +218,18 @@ export const AppLayout: React.FC = () => {
     return location.pathname === full || (itemPath !== 'dashboard' && location.pathname.startsWith(full + '/'));
   };
 
+  const activePartnerId = useMarketplaceStore((s) => s.activePartnerId);
+  const getActorContext = useMarketplaceStore((s) => s.getActorContext);
+  const actor = getActorContext();
+  const activePartner = db?.marketplace?.partners.find((p) => p.id === activePartnerId);
+  const partnerCategories = activePartner?.categories ?? ['STAY'];
+
   const renderNavContent = (compact: boolean) => (
     <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-3">
       {NAV_GROUPS.map((group) => {
+        if (group.requiresModule && !canSeeModuleForCategories(actor.accountType, partnerCategories, group.requiresModule)) {
+          return null;
+        }
         const visibleItems = group.items.filter(
           (item) => !item.permission || !user || hasPermission(user.roleCode, item.permission)
         );
