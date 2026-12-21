@@ -289,4 +289,20 @@ export const ja: TranslationDict = {
   v13_quick_reorder: 'ワンタップ再注文',
   v13_nearby: '現在地周辺',
   v13_destination: '目的地',
+
+  // v1.4.0 Hospitality Multi-Service & Mobility Management
+  nav_group_mobility: '車両・宿泊統合 (v1.4)',
+  nav_service_revenue: 'サービス収益ダッシュボード',
+  nav_vehicle_rentals: '車両レンタル管理',
+  nav_vehicle_handover: '車両引き渡し',
+  nav_vehicle_returns: '返却・紛争管理',
+  nav_fleet_calendar: 'フリートカレンダー',
+  nav_vehicle_owners: '車両オーナー・契約',
+  nav_vehicle_maintenance: '車両メンテナンス',
+  nav_vehicle_expenses: '車両経費',
+  nav_guest_folios: '統合フォリオ',
+  nav_rental_deposits: '預かり保証金台帳',
+  nav_partner_settlements: 'パートナー精算',
+  nav_owner_settlements: 'オーナー精算',
+  nav_guest_services: '施設サービス設定',
 };

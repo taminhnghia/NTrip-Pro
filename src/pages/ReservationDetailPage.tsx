@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, KeyRound, LogOut, Plus, Printer, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bike, KeyRound, LogOut, Plus, Printer, Receipt, XCircle } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
 import { PageHeader } from '../components/common/PageHeader';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { useI18n } from '../hooks/useI18n';
 import { useAppStore } from '../stores/useAppStore';
+import { useMobilityStore } from '../stores/useMobilityStore';
 
 export const ReservationDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -19,11 +20,18 @@ export const ReservationDetailPage: React.FC = () => {
   const recordPayment = useAppStore((s) => s.recordPayment);
   const cancelReservation = useAppStore((s) => s.cancelReservation);
   const pushToast = useAppStore((s) => s.pushToast);
+  const { v14, hydrate } = useMobilityStore();
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
 
   const res = db?.reservations.find((r) => r.id === id);
   const prop = db?.properties.find((p) => p.id === res?.propertyId);
   const rt = db?.roomTypes.find((r) => r.id === res?.roomTypeId);
   const room = db?.physicalRooms.find((r) => r.id === res?.physicalRoomId);
+  const linkedRentals = (v14?.rentals ?? []).filter((r) => r.reservationId === id);
+  const activeRentals = linkedRentals.filter((r) => ['HANDED_OVER', 'IN_USE', 'RETURN_OVERDUE', 'DISPUTED'].includes(r.status));
 
   const [serviceId, setServiceId] = useState(db?.services[0]?.id ?? '');
   const [serviceQty, setServiceQty] = useState(1);
@@ -96,9 +104,27 @@ export const ReservationDetailPage: React.FC = () => {
               </button>
             )}
             {res.status === 'CHECKED_IN' && (
-              <button type="button" onClick={handleCheckOut} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10233F] text-white text-xs font-semibold hover:opacity-90">
-                <LogOut className="w-3.5 h-3.5" /> Check-out
-              </button>
+              <>
+                <button type="button" onClick={() => navigate(`/${locale}/app/vehicle-rentals?reservationId=${res.id}`)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold hover:border-[#0066FF]">
+                  <Bike className="w-3.5 h-3.5 text-[#0066FF]" /> Rent Vehicle
+                </button>
+                <button type="button" onClick={() => navigate(`/${locale}/app/guest-folios?reservationId=${res.id}`)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold hover:border-[#0066FF]">
+                  <Receipt className="w-3.5 h-3.5 text-[#0066FF]" /> Unified Folio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeRentals.length > 0) {
+                      pushToast('error', `Checkout warning: ${activeRentals.length} active vehicle rental(s) not yet returned.`);
+                      return;
+                    }
+                    handleCheckOut();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10233F] text-white text-xs font-semibold hover:opacity-90"
+                >
+                  <LogOut className="w-3.5 h-3.5" /> Check-out
+                </button>
+              </>
             )}
             {res.status !== 'CANCELLED' && res.status !== 'CHECKED_OUT' && (
               <button type="button" onClick={handleCancel} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-800 text-red-600 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/30">
@@ -112,9 +138,32 @@ export const ReservationDetailPage: React.FC = () => {
         }
       />
 
+      {activeRentals.length > 0 && (
+        <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>This guest has {activeRentals.length} unreturned vehicle rental(s). Return or settle separately before check-out.</span>
+        </div>
+      )}
+
       <div className="grid lg:grid-cols-12 gap-5">
         {/* Folio & Services */}
         <div className="lg:col-span-7 space-y-4">
+          {linkedRentals.length > 0 && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+              <div className="text-xs font-semibold flex items-center gap-1.5">
+                <Bike className="w-4 h-4 text-[#0066FF]" /> Linked Vehicle Rentals ({linkedRentals.length})
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                {linkedRentals.map((rent) => (
+                  <div key={rent.id} className="py-1.5 flex items-center justify-between gap-2">
+                    <span className="font-mono font-medium">{rent.rentalNumber}</span>
+                    <span className="text-slate-500">{rent.pickupAt.slice(0, 10)} → {rent.returnAt.slice(0, 10)}</span>
+                    <span className="font-semibold text-[#0066FF]">{rent.status}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
             <h2 className="text-sm font-semibold">Chi tiết lưu trú & Guest Folio</h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pb-3 border-b border-slate-100 dark:border-slate-800">

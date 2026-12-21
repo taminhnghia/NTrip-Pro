@@ -289,4 +289,20 @@ export const zh: TranslationDict = {
   v13_quick_reorder: '一键复购',
   v13_nearby: '附近推荐',
   v13_destination: '目的地',
+
+  // v1.4.0 Hospitality Multi-Service & Mobility Management
+  nav_group_mobility: '车队与住宿管理 (v1.4)',
+  nav_service_revenue: '多服务营收看板',
+  nav_vehicle_rentals: '车辆租赁管理',
+  nav_vehicle_handover: '交车检查',
+  nav_vehicle_returns: '还车与争议',
+  nav_fleet_calendar: '车队日历',
+  nav_vehicle_owners: '车主与合同',
+  nav_vehicle_maintenance: '车队维保',
+  nav_vehicle_expenses: '车队费用',
+  nav_guest_folios: '综合账单 Folio',
+  nav_rental_deposits: '可退押金台账',
+  nav_partner_settlements: '合作方结算',
+  nav_owner_settlements: '车主结算',
+  nav_guest_services: '门店服务能力配置',
 };

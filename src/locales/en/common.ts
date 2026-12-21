@@ -289,4 +289,20 @@ export const en: TranslationDict = {
   v13_quick_reorder: 'Quick Reorder',
   v13_nearby: 'Nearby',
   v13_destination: 'Destination',
+
+  // v1.4.0 Hospitality Multi-Service & Mobility Management
+  nav_group_mobility: 'Mobility & Hospitality (v1.4)',
+  nav_service_revenue: 'Service Revenue Dashboard',
+  nav_vehicle_rentals: 'Vehicle Rentals',
+  nav_vehicle_handover: 'Vehicle Handover',
+  nav_vehicle_returns: 'Returns & Disputes',
+  nav_fleet_calendar: 'Fleet Calendar',
+  nav_vehicle_owners: 'Vehicle Owners',
+  nav_vehicle_maintenance: 'Fleet Maintenance',
+  nav_vehicle_expenses: 'Fleet Expenses',
+  nav_guest_folios: 'Unified Guest Folios',
+  nav_rental_deposits: 'Refundable Deposits',
+  nav_partner_settlements: 'Partner Settlements',
+  nav_owner_settlements: 'Owner Settlements',
+  nav_guest_services: 'Service Capabilities',
 };

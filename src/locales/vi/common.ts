@@ -287,6 +287,22 @@ export const vi = {
   v13_quick_reorder: 'Đặt lại 1 chạm',
   v13_nearby: 'Gần bạn',
   v13_destination: 'Điểm đến',
+
+  // v1.4.0 Hospitality Multi-Service & Mobility Management
+  nav_group_mobility: 'Đội xe & Lưu trú (v1.4)',
+  nav_service_revenue: 'Dashboard doanh thu đa dịch vụ',
+  nav_vehicle_rentals: 'Quản lý thuê xe',
+  nav_vehicle_handover: 'Bàn giao xe',
+  nav_vehicle_returns: 'Trả xe & Tranh chấp',
+  nav_fleet_calendar: 'Lịch đội xe',
+  nav_vehicle_owners: 'Chủ xe & Hợp đồng',
+  nav_vehicle_maintenance: 'Bảo trì đội xe',
+  nav_vehicle_expenses: 'Chi phí đội xe',
+  nav_guest_folios: 'Folio tổng hợp',
+  nav_rental_deposits: 'Sổ tiền cọc hoàn lại',
+  nav_partner_settlements: 'Đối soát đối tác xe',
+  nav_owner_settlements: 'Đối soát chủ xe',
+  nav_guest_services: 'Cấu hình dịch vụ cơ sở',
 } as const;
 
 export type TranslationKey = keyof typeof vi;

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Trash2 } from 'lucide-react';
 import { useI18n } from '../../hooks/useI18n';
 import { MarketplaceLayout } from '../../layouts/MarketplaceLayout';
 import { calculateCartTotals } from '../../services/marketplaceInventoryService';
+import { evaluateVoucherForCart } from '../../services/voucherPricingService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
 import { formatCurrency } from '../../utils/currency';
@@ -20,29 +21,40 @@ export function CartCheckoutPage() {
   const [email, setEmail] = useState('khoi.traveller@demo.ntrippro.vn');
   const [phone, setPhone] = useState('0909123456');
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const cartSignature = `${mkt?.cart.items.map((i) => `${i.id}:${i.quantity}:${i.subtotalVnd}`).join('|') ?? ''}:${mkt?.cart.voucherCode ?? ''}`;
+  const [idempotencyKey, setIdempotencyKey] = useState(() => `chk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+
+  useEffect(() => {
+    setIdempotencyKey(`chk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  }, [cartSignature]);
 
   if (!mkt) return null;
   const items = mkt.cart.items;
   const voucher = mkt.cart.voucherCode ? mkt.vouchers.find((v) => v.code === mkt.cart.voucherCode && v.active) : undefined;
-  const rawSub = items.reduce((s, i) => s + i.subtotalVnd, 0);
-  const voucherDiscount = voucher
-    ? voucher.discountType === 'PERCENT'
-      ? Math.min(voucher.maxDiscountVnd ?? Infinity, Math.round((rawSub * voucher.value) / 100))
-      : Math.min(rawSub, voucher.value)
-    : 0;
-  const totals = calculateCartTotals(items, voucherDiscount);
+  const voucherEval = evaluateVoucherForCart(items, voucher);
+  const voucherInvalid = Boolean(mkt.cart.voucherCode && !voucherEval.valid);
+  const totals = calculateCartTotals(items, voucherEval.discountVnd);
 
   const handleCheckout = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     const res = checkoutCart({
       name,
       email,
       phone,
       specialRequests: notes,
       bookingSource: 'NTRIP_PRO_MARKETPLACE',
+      idempotencyKey,
     });
     pushToast(res.ok ? 'success' : 'error', res.message);
-    if (res.ok) navigate(`/${locale}/account?tab=orders`);
+    if (res.ok) {
+      setIdempotencyKey(`chk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+      navigate(`/${locale}/account?tab=orders`);
+    }
+    setSubmitting(false);
   };
 
   return (
@@ -118,6 +130,11 @@ export function CartCheckoutPage() {
 
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5 text-sm">
                 <div className="flex justify-between"><span className="text-slate-500">Tạm tính</span><span className="tabular-nums">{formatCurrency(totals.subtotalVnd, currency)}</span></div>
+                {voucherInvalid && (
+                  <div className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 rounded-lg">
+                    Mã {mkt.cart.voucherCode} tạm không áp dụng (cần tối thiểu {formatCurrency(voucherEval.minSpendVnd, currency)}).
+                  </div>
+                )}
                 {totals.discountVnd > 0 && <div className="flex justify-between text-emerald-600"><span>Voucher ({mkt.cart.voucherCode})</span><span className="tabular-nums">-{formatCurrency(totals.discountVnd, currency)}</span></div>}
                 {totals.deliveryFeeVnd > 0 && <div className="flex justify-between"><span className="text-slate-500">Phí giao nhận</span><span className="tabular-nums">{formatCurrency(totals.deliveryFeeVnd, currency)}</span></div>}
                 {totals.depositVnd > 0 && <div className="flex justify-between text-amber-700 dark:text-amber-400"><span>Tiền cọc hoàn lại</span><span className="tabular-nums">{formatCurrency(totals.depositVnd, currency)}</span></div>}
@@ -128,8 +145,8 @@ export function CartCheckoutPage() {
               </div>
 
               <p className="text-[11px] text-slate-500">{t('mkt_checkout_demo_note')}</p>
-              <button type="submit" className="w-full h-11 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-semibold">
-                Xác nhận đặt & Thanh toán Demo
+              <button type="submit" disabled={submitting} className="w-full h-11 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] disabled:opacity-60 text-white text-sm font-semibold">
+                {submitting ? 'Đang xử lý...' : 'Xác nhận đặt & Thanh toán Demo'}
               </button>
             </form>
           </div>

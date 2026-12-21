@@ -63,6 +63,9 @@ import { PartnerCommissionsPage } from './pages/partner/PartnerCommissionsPage';
 import { KitchenDisplayPage } from './pages/partner/KitchenDisplayPage';
 import { ServiceCatalogPage } from './pages/partner/ServiceCatalogPage';
 import { MultiServiceOpsPage } from './pages/partner/MultiServiceOpsPage';
+import { VehicleRentalsPage } from './pages/mobility/VehicleRentalsPage';
+import { FleetOperationsPage } from './pages/mobility/FleetOperationsPage';
+import { HospitalityFinancePage } from './pages/mobility/HospitalityFinancePage';
 import { AdminPortalPage } from './pages/admin/AdminPortalPage';
 import { DistributionCenterPage } from './pages/admin/DistributionCenterPage';
 import { AdminConfigCenterPage } from './pages/admin/AdminConfigCenterPage';
@@ -308,6 +311,19 @@ export default function App() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="inbox" element={<PartnerInboxPage />} />
             <Route path="fleet" element={<PartnerFleetPage />} />
+            <Route path="vehicle-rentals" element={<VehicleRentalsPage mode="RENTALS" />} />
+            <Route path="vehicle-handover" element={<VehicleRentalsPage mode="HANDOVER" />} />
+            <Route path="vehicle-returns" element={<VehicleRentalsPage mode="RETURNS" />} />
+            <Route path="fleet-calendar" element={<FleetOperationsPage mode="CALENDAR" />} />
+            <Route path="vehicle-owners" element={<FleetOperationsPage mode="OWNERS" />} />
+            <Route path="vehicle-maintenance" element={<FleetOperationsPage mode="MAINTENANCE" />} />
+            <Route path="vehicle-expenses" element={<FleetOperationsPage mode="EXPENSES" />} />
+            <Route path="guest-folios" element={<HospitalityFinancePage mode="FOLIOS" />} />
+            <Route path="rental-deposits" element={<HospitalityFinancePage mode="DEPOSITS" />} />
+            <Route path="partner-settlements" element={<HospitalityFinancePage mode="PARTNER_SETTLEMENTS" />} />
+            <Route path="owner-settlements" element={<HospitalityFinancePage mode="OWNER_SETTLEMENTS" />} />
+            <Route path="guest-services" element={<HospitalityFinancePage mode="GUEST_SERVICES" />} />
+            <Route path="service-revenue" element={<HospitalityFinancePage mode="DASHBOARD" />} />
             <Route path="network" element={<PartnerNetworkPage initialTab="DISCOVER" />} />
             <Route path="network/discover" element={<PartnerNetworkPage initialTab="DISCOVER" />} />
             <Route path="network/suppliers" element={<PartnerNetworkPage initialTab="SUPPLIERS" />} />

@@ -737,11 +737,13 @@ export interface DemoDatabase {
   auditLogs: AuditLog[];
   currentPlanCode: 'FREE' | 'STARTER' | 'GROWTH' | 'BUSINESS' | 'PROFESSIONAL' | 'PREMIUM' | 'ENTERPRISE';
   marketplace?: import('./marketplace').MarketplaceDatabase;
+  v14?: import('./v14').HospitalityV14Database;
 }
 
 export * from './marketplace';
 export * from './v12';
 export * from './v13';
+export * from './v14';
 
 export interface OnboardingDraft {
   currentStep: number;

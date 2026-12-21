@@ -11,6 +11,7 @@ import {
   rejectAndRetryDistribution,
 } from '../services/distributionService';
 import { checkTourSeatAvailability } from '../services/marketplaceInventoryService';
+import { evaluateVoucherForCart } from '../services/voucherPricingService';
 import { checkPhysicalRoomAvailability } from '../services/inventoryService';
 import { calculateReservationTotals } from '../services/pricingService';
 import {
@@ -659,8 +660,8 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
     const clean = code.trim().toUpperCase();
     const rule = mkt.vouchers.find((v) => v.active && v.code.toUpperCase() === clean);
     if (!rule) return { ok: false, message: 'Mã ưu đãi không tồn tại hoặc đã hết hạn.' };
-    const cartSum = mkt.cart.items.reduce((s, i) => s + i.subtotalVnd, 0);
-    if (cartSum < rule.minSpendVnd) {
+    const vEval = evaluateVoucherForCart(mkt.cart.items, rule);
+    if (!vEval.valid) {
       return { ok: false, message: `Đơn tối thiểu ${rule.minSpendVnd.toLocaleString('vi-VN')}₫ để dùng mã ${rule.code}.` };
     }
     mutateDb((db, currMkt) => ({
@@ -758,17 +759,55 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
     }
 
     const nowIso = new Date().toISOString();
+    const nowMs = new Date(nowIso).getTime();
+    const cartItemIds = new Set(mkt.cart.items.map((ci) => ci.id));
+
+    // Reject expired HELD resource allocations or sports court holds before committing checkout
+    if (mkt.v13) {
+      const expiredResource = mkt.v13.resourceAllocations.find(
+        (ra) =>
+          ra.status === 'HELD' &&
+          ra.cartItemId &&
+          cartItemIds.has(ra.cartItemId) &&
+          Boolean(ra.expiresAt && new Date(ra.expiresAt).getTime() <= nowMs),
+      );
+      if (expiredResource) {
+        return {
+          ok: false,
+          errorCode: 'HOLD_EXPIRED',
+          message: `Giữ chỗ tài nguyên đã hết hạn. Vui lòng chọn lại khung giờ.`,
+        };
+      }
+      const expiredSports = (mkt.v13.sportsReservations ?? []).find(
+        (sr) =>
+          sr.status === 'HELD' &&
+          sr.cartItemId &&
+          cartItemIds.has(sr.cartItemId) &&
+          Boolean(
+            (sr as { holdExpiresAt?: string; expiresAt?: string }).holdExpiresAt
+              ? new Date((sr as { holdExpiresAt?: string }).holdExpiresAt!).getTime() <= nowMs
+              : (sr as { expiresAt?: string }).expiresAt
+                ? new Date((sr as { expiresAt?: string }).expiresAt!).getTime() <= nowMs
+                : false,
+          ),
+      );
+      if (expiredSports) {
+        return {
+          ok: false,
+          errorCode: 'HOLD_EXPIRED',
+          message: `Giữ chỗ sân thể thao đã hết hạn. Vui lòng đặt lại.`,
+        };
+      }
+    }
+
     const orderId = orderIdPreview;
     const orderNumber = `NP-${String(Date.now()).slice(-7)}`;
     const bookingSource = customer.bookingSource ?? 'NTRIP_PRO_MARKETPLACE';
 
     const voucher = mkt.cart.voucherCode ? mkt.vouchers.find((v) => v.code === mkt.cart.voucherCode && v.active) : undefined;
-    const cartSubtotal = mkt.cart.items.reduce((s, i) => s + i.subtotalVnd, 0);
-    const totalVoucherDiscount = voucher
-      ? voucher.discountType === 'PERCENT'
-        ? Math.min(voucher.maxDiscountVnd ?? Infinity, Math.floor((cartSubtotal * voucher.value) / 100))
-        : Math.min(cartSubtotal, Math.floor(voucher.value))
-      : 0;
+    const voucherEval = evaluateVoucherForCart(mkt.cart.items, voucher, nowIso);
+    const cartSubtotal = voucherEval.subtotalVnd;
+    const totalVoucherDiscount = voucherEval.valid ? voucherEval.discountVnd : 0;
 
     // Group items by partnerId, then build independent FulfillmentGroups per service inside each suborder
     const byPartner = new Map<string, CartItem[]>();
@@ -2473,33 +2512,12 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
   },
 
   bookWorkshopSession: (sessionId, participants, customerName) => {
-    const db = useAppStore.getState().db;
-    const mkt = db?.marketplace;
-    if (!db || !mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
-    const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
-    const session = v13.workshopSessions.find((w) => w.id === sessionId);
-    if (!session) return { ok: false, message: 'Không tìm thấy buổi workshop.' };
-    if (session.status !== 'OPEN' || session.bookedCount + participants > session.capacity) {
-      return { ok: false, errorCode: 'CAPACITY_EXCEEDED', message: `Lớp chỉ còn ${Math.max(0, session.capacity - session.bookedCount)} chỗ trống.` };
-    }
-    mutateDb((curr, currMkt) => {
-      const currV13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
-      return {
-        ...curr,
-        marketplace: {
-          ...currMkt,
-          v13: {
-            ...currV13,
-            workshopSessions: currV13.workshopSessions.map((w) => {
-              if (w.id !== sessionId) return w;
-              const nextBooked = w.bookedCount + participants;
-              return { ...w, bookedCount: nextBooked, status: nextBooked >= w.capacity ? 'FULL' : 'OPEN' };
-            }),
-          },
-        },
-      };
+    // Consolidated onto holdWorkshopInCart so bookedCount is never incremented before checkout completes
+    return get().holdWorkshopInCart({
+      sessionId,
+      participants,
+      customerName,
     });
-    return { ok: true, message: `Đã giữ ${participants} chỗ Workshop "${session.title}" cho ${customerName}.` };
   },
 
   issueLoyaltyForOrder: (orderId, scopeEntityId = 'ntrip-pro') => {
