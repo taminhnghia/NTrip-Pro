@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-blue: #0066FF;
+  --color-brand-navy: #10233F;
+  --color-brand-teal: #00B8A9;
+  --color-brand-orange: #FF681F;
+  --color-cloud: #F6F8FC;
+  --color-surface: #FFFFFF;
+  --color-ink: #172B4D;
+  --color-muted: #64748B;
+  --color-line: #E2E8F0;
+
+  --color-status-available: #16A34A;
+  --color-status-confirmed: #2563EB;
+  --color-status-pending: #F59E0B;
+  --color-status-checked-in: #0D9488;
+  --color-status-checked-out: #64748B;
+  --color-status-cancelled: #DC2626;
+  --color-status-maintenance: #EA580C;
+  --color-status-blocked: #475569;
+  --color-status-housekeeping: #9333EA;
+  --color-status-group: #7C3AED;
+
+  --font-sans: "Be Vietnam Pro", "Noto Sans SC", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+html, body, #root {
+  min-height: 100%;
+  font-family: var(--font-sans);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.48);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,11 +1,35 @@
-<div align="center">
+# NTrip Pro v1.0.0
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**Quản lý thông minh. Tối ưu vận hành.** | *Manage Smarter. Grow Better.*
 
-  <h1>Built with AI Studio</h2>
+NTrip Pro is an independent hospitality management platform and Property Management System (PMS) SaaS for hotels, boutique hotels, resorts, villas, homestays, hostels, serviced apartments, and multi-property operators across Vietnam and Southeast Asia.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Quick Start (DEMO Mode)
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+No paid APIs, cloud credentials, or external databases are required.
 
-</div>
+```bash
+npm install
+npm run dev
+```
+
+Default mode: `DEMO` (persisted locally via IndexedDB, UI preferences in `localStorage`).
+
+## Scripts
+
+- `npm run dev` — Start development server on port 3000
+- `npm run build` — Build production bundle
+- `npm run lint` — TypeScript type checking (`tsc --noEmit`)
+- `npm run check:i18n` — Verify 4-language translation key parity (`vi`, `en`, `zh`, `ja`)
+- `npm run test:run` — Run automated Vitest domain tests
+
+## Demo Accounts
+
+- Company Owner: `owner@ntrip-demo.vn` (full access)
+- Property Manager: `manager@ntrip-demo.vn`
+- Receptionist: `reception@ntrip-demo.vn`
+- Housekeeping Staff: `housekeeping@ntrip-demo.vn`
+- Accountant: `accountant@ntrip-demo.vn`
+- Property Owner: `propowner@ntrip-demo.vn` (scoped strictly to assigned property `prop-02`)
+
+See `DEMO_ACCOUNTS.md`, `ARCHITECTURE.md`, `NTRIP_API_CONTRACT.md`, `KPI_DEFINITIONS.md`, `KNOWN_LIMITATIONS.md`, and `PRODUCTION_CHECKLIST.md`.

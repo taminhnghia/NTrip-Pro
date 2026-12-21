@@ -1,0 +1,17 @@
+{
+  "name": "NTrip Pro — Hospitality Management Platform",
+  "short_name": "NTrip Pro",
+  "description": "Manage Smarter. Grow Better. Enterprise PMS for hospitality operators.",
+  "start_url": "/vi/dashboard",
+  "display": "standalone",
+  "background_color": "#F6F8FC",
+  "theme_color": "#10233F",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

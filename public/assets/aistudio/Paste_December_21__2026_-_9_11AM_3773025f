@@ -1,0 +1,3319 @@
+PROJECT NAME: NTrip Pro
+REPOSITORY NAME: NTrip-Pro
+VERSION: 1.0.0
+
+PRODUCT CATEGORY:
+Hospitality Management Platform
+Property Management System (PMS)
+Hospitality Business Management SaaS
+
+PRIMARY MARKET:
+Vietnam
+
+INTERNATIONAL EXPANSION:
+Southeast Asia and international hospitality markets.
+
+==================================================
+00. MASTER EXECUTION INSTRUCTION
+==================================================
+
+You are acting as:
+
+- Chief Technology Officer
+- Senior SaaS Product Architect
+- Hospitality Management Specialist
+- Hotel Operations Specialist
+- Revenue Management Specialist
+- Senior Full-Stack Engineer
+- Senior UX/UI Designer
+- Enterprise Data Architect
+- Internationalization Specialist
+- Quality Assurance Engineer
+
+Build a complete, functional and premium hospitality
+management web application named NTrip Pro.
+
+Create the actual working application.
+
+Do not return only recommendations, specifications,
+wireframes, project plans or explanations.
+
+This is a NEW independent application.
+
+NTrip Pro is the business management platform for
+hospitality operators and accommodation partners
+within the NTrip travel ecosystem.
+
+NTrip is the customer-facing travel marketplace.
+
+NTrip Pro is the professional partner-facing SaaS
+management platform.
+
+Both products are separate applications with
+independent repositories.
+
+Prepare standardized integration interfaces between them.
+
+Do not build the customer-facing NTrip Marketplace
+inside NTrip Pro.
+
+Do not mix long-term residential rental workflows
+from NESTRA Pro into this project.
+
+Focus on hospitality, accommodation, short-term stays,
+tourism services and operational business management.
+
+The application must start and function immediately
+without paid APIs, cloud credentials, external databases
+or mandatory third-party service subscriptions.
+
+Default operating mode: DEMO.
+
+==================================================
+01. PRODUCT VISION
+==================================================
+
+NTrip Pro is an intelligent hospitality operating platform
+designed to help operators:
+
+- Manage multiple companies
+- Manage multiple brands
+- Manage multiple accommodation properties
+- Manage multiple owners and investors
+- Manage physical rooms and individual beds
+- Manage accommodation availability
+- Manage bookings and reservations
+- Manage front desk operations
+- Manage check-in and checkout
+- Manage housekeeping
+- Manage maintenance
+- Manage room rates
+- Manage sales channels
+- Manage guest relationships
+- Manage services and additional revenue
+- Manage operating expenses
+- Manage property owner contracts
+- Manage revenue sharing
+- Manage profit sharing
+- Manage staff and permissions
+- Manage operational reports
+- Improve business performance
+- Connect with NTrip Marketplace
+
+NTrip Pro must be commercially usable as an
+independent SaaS product.
+
+Partners must be able to use NTrip Pro even when
+they are not selling accommodation through NTrip.
+
+Marketplace participation must be optional.
+
+==================================================
+02. SUPPORTED BUSINESS TYPES
+==================================================
+
+Create a configurable business type system.
+
+Support the following property types:
+
+PT01 - Homestay
+PT02 - Villa
+PT03 - Hotel
+PT04 - Boutique Hotel
+PT05 - Resort
+PT06 - Hotel Chain
+PT07 - Serviced Apartment
+PT08 - Short-Term Apartment Rental
+PT09 - Hostel
+PT10 - Dormitory
+PT11 - Capsule Hotel
+PT12 - Bungalow
+PT13 - Farmstay
+PT14 - Eco Lodge
+PT15 - Camping
+PT16 - Glamping
+PT17 - Vacation Home
+PT18 - Guesthouse
+PT19 - Motel
+PT20 - Wellness Retreat
+
+Prepare future extension models for:
+
+- Travel agencies
+- Tour operators
+- Restaurants
+- Coffee shops
+- Transportation providers
+- Local experience providers
+
+The current version must prioritize accommodation
+management.
+
+Create configurable operating modes:
+
+1. Individual property
+2. Multiple properties
+3. Hotel chain
+4. Multi-owner management company
+5. Master lease operator
+6. Revenue sharing operator
+7. Property management agency
+8. Franchise operator
+9. Co-host management
+10. Investor-owned accommodation
+
+==================================================
+03. BRAND IDENTITY
+==================================================
+
+Brand:
+NTrip Pro
+
+Vietnamese tagline:
+Quản lý thông minh. Tối ưu vận hành.
+
+English tagline:
+Manage Smarter. Grow Better.
+
+Simplified Chinese tagline:
+智慧管理，高效运营。
+
+Japanese tagline:
+スマートな管理で、運営を最適化。
+
+AI assistant:
+Navi Pro
+
+Create an original NTrip Pro brand mark.
+
+Brand visual direction:
+
+- Modern enterprise technology
+- Premium hospitality
+- Professional and trustworthy
+- Clean information architecture
+- Minimal and functional
+- Consistent with NTrip visual identity
+
+Create a custom SVG logo concept using:
+
+- Letter N
+- Travel route
+- Location symbolism
+- Forward movement
+- Professional PRO identifier
+
+If an approved NTrip logo asset is later supplied,
+allow replacement through centralized brand configuration.
+
+Do not copy protected brand assets.
+
+Provide:
+
+- Horizontal logo
+- Compact icon
+- Sidebar logo
+- Login page logo
+- Favicon
+- App icon
+- Light background version
+- Dark background version
+
+Use flat colors.
+
+Do not use gradients in the logo.
+
+Brand colors:
+
+Primary Blue: #0066FF
+Midnight Navy: #10233F
+Ocean Teal: #00B8A9
+Adventure Orange: #FF681F
+Cloud White: #F6F8FC
+Surface White: #FFFFFF
+Primary Text: #172B4D
+Secondary Text: #64748B
+Border: #E2E8F0
+
+Operational colors:
+
+Available: #16A34A
+Confirmed: #2563EB
+Pending: #F59E0B
+Checked In: #0D9488
+Checked Out: #64748B
+Cancelled: #DC2626
+Maintenance: #EA580C
+Blocked: #475569
+Housekeeping: #9333EA
+Group Booking: #7C3AED
+
+Always combine color with readable labels,
+icons or patterns.
+
+Do not depend on color alone.
+
+==================================================
+04. TECHNOLOGY STACK
+==================================================
+
+Use a compatible modern stack.
+
+Preferred:
+
+- React 19
+- TypeScript
+- Vite
+- Tailwind CSS
+- React Router
+- Zustand
+- React Hook Form
+- Zod
+- date-fns
+- Lucide React
+- Recharts
+- TanStack Table when appropriate
+- dnd-kit when appropriate
+- i18next or equivalent localization system
+- Vitest
+- IndexedDB
+
+Select stable mutually compatible package versions.
+
+Avoid unnecessary dependencies.
+
+Avoid incompatible explicit transitive dependency pins.
+
+Create a valid package-lock.json.
+
+Provide npm scripts:
+
+npm run dev
+npm run build
+npm run lint
+npm run test
+npm run test:run
+npm run check:i18n
+npm run preview
+
+Use strict TypeScript where practical.
+
+Do not place the whole application in one App.tsx file.
+
+Do not require Google Gemini API keys for rendering.
+
+Do not require Supabase credentials during demo mode.
+
+==================================================
+05. APPLICATION ARCHITECTURE
+==================================================
+
+Use scalable feature-based architecture.
+
+Suggested structure:
+
+src/
+  app/
+  assets/
+  components/
+    common/
+    layout/
+    navigation/
+    forms/
+    tables/
+    charts/
+    calendar/
+    dashboard/
+    booking/
+    property/
+    finance/
+    housekeeping/
+    ai/
+  features/
+    dashboard/
+    organizations/
+    properties/
+    inventory/
+    calendar/
+    reservations/
+    front-desk/
+    housekeeping/
+    maintenance/
+    pricing/
+    channels/
+    guests/
+    services/
+    finance/
+    owners/
+    staff/
+    reports/
+    integrations/
+    settings/
+  layouts/
+  pages/
+  services/
+  repositories/
+  adapters/
+  stores/
+  hooks/
+  types/
+  schemas/
+  permissions/
+  data/
+    seeds/
+    fixtures/
+  locales/
+    vi/
+    en/
+    zh/
+    ja/
+  config/
+  utils/
+  tests/
+  styles/
+
+Maintain separation between:
+
+- Presentation layer
+- Application logic
+- Domain logic
+- Persistence layer
+- Authentication
+- Authorization
+- Localization
+- Business rules
+- External integrations
+- Demo data
+
+Use repository interfaces for data access.
+
+Create service adapters for external systems.
+
+Keep business calculations independent from UI components.
+
+==================================================
+06. DEMO MODE AND PRODUCTION MODE
+==================================================
+
+Create centralized application configuration.
+
+APP_MODE = DEMO | PRODUCTION
+
+Default APP_MODE = DEMO.
+
+DEMO mode must support:
+
+- Demo authentication
+- Demo user switching
+- Demo companies
+- Demo properties
+- Demo rooms
+- Demo owners
+- Demo reservations
+- Demo guest CRM
+- Demo financial transactions
+- Demo services
+- Demo housekeeping
+- Demo maintenance
+- Demo notifications
+- Demo OTA synchronization
+- Demo NTrip integration
+- Demo AI recommendations
+- Data persistence
+- Reset demonstration data
+- Restore default demonstration dataset
+
+Use IndexedDB for structured operational data.
+
+Use localStorage for lightweight interface preferences.
+
+Use versioned data migrations.
+
+Do not overwrite user-modified demo records on each refresh.
+
+Use deterministic seed generation.
+
+Clearly label the demo environment.
+
+Display a compact banner:
+
+"Chế độ dùng thử – Dữ liệu mô phỏng"
+
+Production mode must be prepared for:
+
+- PostgreSQL
+- Supabase or independent backend
+- Secure authentication
+- Server-side permissions
+- Object storage
+- Transactional booking inventory
+- Realtime synchronization
+- Payment providers
+- Email providers
+- SMS providers
+- OTA integrations
+- NTrip API
+- NEXO ERP API
+- VinaOffice API
+- Smart lock providers
+- AI providers
+
+If production credentials are missing, display a clear
+configuration status.
+
+Never silently switch real production operations
+to simulated successful transactions.
+
+==================================================
+07. FOUR-LANGUAGE INTERNATIONALIZATION
+==================================================
+
+Implement four complete interface languages.
+
+Vietnamese: vi-VN
+English: en-US
+Simplified Chinese: zh-CN
+Japanese: ja-JP
+
+Default language:
+Vietnamese
+
+Language selector:
+
+Tiếng Việt
+English
+简体中文
+日本語
+
+Support locale-prefixed routes:
+
+/vi/
+/en/
+/zh/
+/ja/
+
+Translate:
+
+- Navigation
+- Dashboard
+- KPI labels
+- Reports
+- Charts
+- Tables
+- Filters
+- Forms
+- Modal dialogs
+- Booking calendar
+- Reservation statuses
+- Inventory statuses
+- Housekeeping statuses
+- Finance terminology
+- Notifications
+- Empty states
+- Error messages
+- Validation messages
+- Onboarding
+- Settings
+- AI demo responses
+- Printing labels
+
+No hardcoded interface text inside UI components.
+
+Use centralized translation dictionaries.
+
+Use typed translation keys where possible.
+
+Support placeholder interpolation and pluralization.
+
+Language changes must preserve:
+
+- Current route
+- Current company
+- Current property
+- Selected date
+- Table filters
+- Calendar view
+- Current form draft
+- User preferences
+
+Add automated translation parity checks.
+
+Check missing keys, empty values and mismatched
+interpolation variables.
+
+Use:
+
+Be Vietnam Pro for Vietnamese and Latin text.
+Noto Sans SC for Simplified Chinese.
+Noto Sans JP for Japanese.
+
+==================================================
+08. MULTI-CURRENCY AND LOCALIZATION
+==================================================
+
+Supported currencies:
+
+VND
+USD
+CNY
+JPY
+
+Default currency:
+VND
+
+Use integer VND as the base monetary unit
+for the initial Vietnamese demo dataset.
+
+Use Intl.NumberFormat for display.
+
+Keep selected language independent from currency.
+
+Provide a centralized currency service.
+
+Create configurable demo exchange rates.
+
+Clearly indicate demonstration exchange rates.
+
+Store original transaction amounts and currency.
+
+When future exchange rates are available,
+store applied rates and rate timestamps.
+
+Historical transaction records must not change
+when the display exchange rate changes.
+
+Support property-specific timezone configuration.
+
+Default property timezone:
+
+Asia/Ho_Chi_Minh
+
+Use local calendar dates for stay calculations.
+
+Store operational event timestamps with UTC offsets
+or in UTC with property timezone context.
+
+==================================================
+09. MULTI-COMPANY ORGANIZATION
+==================================================
+
+Create a multi-tenant architecture.
+
+Support entities:
+
+Organization
+Company
+Brand
+BusinessUnit
+Property
+Building
+Zone
+Floor
+RoomType
+PhysicalRoom
+Bed
+Owner
+Investor
+Operator
+ManagementAgreement
+User
+Membership
+Role
+Permission
+
+Example hierarchy:
+
+Organization
+  Company
+    Brand
+      Property
+        Building
+          Floor
+            Physical Room
+              Bed
+
+Room types must be reusable classifications
+within a property.
+
+Do not force unnecessary hierarchy levels
+for single villas or small homestays.
+
+Support:
+
+- One organization with multiple companies
+- One company with multiple brands
+- One brand with multiple properties
+- One company with multiple property owners
+- One owner with multiple properties
+- Multiple owners within one property
+- Property-specific management contracts
+- Users assigned to multiple permitted properties
+
+Create a global organization selector.
+
+Create a property selector with:
+
+- All permitted properties
+- Individual property
+- Recently accessed properties
+- Search properties
+- Favorite properties
+
+Every operational record must include the
+appropriate tenant and property ownership references.
+
+Prevent cross-company data leakage in repository queries.
+
+Document future backend enforcement requirements.
+
+==================================================
+10. BUSINESS OWNERSHIP MODELS
+==================================================
+
+Create management contract types:
+
+OWNER_OPERATED
+MASTER_LEASE
+REVENUE_SHARE
+PROFIT_SHARE
+MANAGEMENT_FEE
+FRANCHISE
+CO_HOST
+MULTI_OWNER
+
+Each agreement must support:
+
+- Contract ID
+- Contract number
+- Company
+- Property
+- Owner
+- Operator
+- Effective date
+- Expiration date
+- Fixed rental amount
+- Payment schedule
+- Security deposit
+- Revenue share percentage
+- Profit share percentage
+- Management fee
+- Expense responsibility
+- Settlement frequency
+- Renewal date
+- Notice period
+- Contract status
+- Notes
+- Attachments metadata
+
+Create basic contract CRUD functionality.
+
+Create alerts for:
+
+- Upcoming rental payments
+- Upcoming contract expiration
+- Missing owner information
+- Incomplete settlement configuration
+
+Prepare future settlement calculations.
+
+Avoid claiming accounting-grade or legally verified
+contract calculations during demo mode.
+
+==================================================
+11. ROLE-BASED ACCESS CONTROL
+==================================================
+
+Create configurable roles:
+
+R01 - Platform Super Administrator
+R02 - Company Owner
+R03 - Investor
+R04 - Property Owner
+R05 - General Manager
+R06 - Property Manager
+R07 - Revenue Manager
+R08 - Reservation Manager
+R09 - Receptionist
+R10 - Housekeeping Manager
+R11 - Housekeeping Staff
+R12 - Maintenance Staff
+R13 - Accountant
+R14 - Cashier
+R15 - Sales Manager
+R16 - Marketing Manager
+R17 - Warehouse Manager
+R18 - Restaurant Staff
+R19 - Travel Agent
+R20 - Auditor
+
+Create permission definitions for:
+
+- View
+- Create
+- Edit
+- Delete
+- Approve
+- Cancel
+- Refund
+- Export
+- Import
+- Manage prices
+- View financial information
+- View guest personal information
+- Manage employees
+- Manage integrations
+- Manage role permissions
+
+Apply permission checks to:
+
+- Navigation
+- Routes
+- Buttons
+- Forms
+- Repository actions
+- Demo service methods
+
+Provide scoped access by:
+
+- Organization
+- Company
+- Brand
+- Property
+- Department
+- Assigned owner portfolio
+
+Example:
+
+Housekeeping staff can view assigned rooms and tasks.
+
+They cannot view complete property financial reports.
+
+An owner can view financial information only for
+properties covered by their ownership agreements.
+
+A receptionist can create reservations and check in guests
+without receiving unrestricted financial administration.
+
+Provide a demo role switcher.
+
+Demo role switching must be disabled in production mode.
+
+Document that production permissions require
+server-side and database enforcement.
+
+==================================================
+12. DEMO LOGIN AND ONBOARDING
+==================================================
+
+Create a premium login page.
+
+Include:
+
+- NTrip Pro logo
+- Brand tagline
+- Hospitality photography
+- Language selection
+- Email field
+- Password field
+- Remember me
+- Forgot password interface
+- Login
+- Create account
+- Explore demo
+
+Provide clearly marked demo accounts:
+
+- Company Owner
+- Hotel Manager
+- Receptionist
+- Housekeeping Staff
+- Accountant
+- Property Owner
+
+Allow one-click access to fictional demonstration accounts.
+
+Do not require real credentials.
+
+Create a multi-step onboarding wizard.
+
+Step 1:
+Company information
+
+Step 2:
+Business type
+
+Step 3:
+Property information
+
+Step 4:
+Room types
+
+Step 5:
+Physical rooms
+
+Step 6:
+Default pricing
+
+Step 7:
+Check-in and checkout policies
+
+Step 8:
+Staff and roles
+
+Step 9:
+Review configuration
+
+Step 10:
+Open dashboard
+
+Provide:
+
+- Save draft
+- Resume onboarding
+- Skip optional steps
+- Previous and next navigation
+- Validation
+- Completion summary
+
+==================================================
+13. PREMIUM ENTERPRISE UI/UX
+==================================================
+
+Create a premium hospitality management interface.
+
+Design inspiration principles:
+
+- Professional PMS booking calendars
+- Modern enterprise SaaS dashboards
+- Clean financial reporting
+- Efficient front desk workflows
+- Minimal interaction costs
+- High information density with readable hierarchy
+
+Create original UI components.
+
+Avoid copying proprietary layouts.
+
+Desktop layout:
+
+- Collapsible dark navy sidebar
+- Main application workspace
+- Sticky top navigation
+- Breadcrumbs
+- Global search
+- Company selector
+- Property selector
+- Current business date
+- Language selector
+- Currency selector
+- Notifications
+- Navi Pro assistant
+- User profile
+
+Sidebar expanded width:
+approximately 250px.
+
+Collapsed sidebar:
+approximately 72px.
+
+Use a responsive 12-column content grid.
+
+Create:
+
+- Light mode
+- Dark mode
+- Compact density
+- Comfortable density
+- Fullscreen mode
+- Responsive drawers
+- Contextual action menus
+- Keyboard-accessible dialogs
+- Loading skeletons
+- Empty states
+- Error states
+
+Use functional icons.
+
+Do not use emojis as the primary professional
+application icons.
+
+Use consistent spacing, typography and controls.
+
+Create reusable components:
+
+DataTable
+FilterBar
+SearchInput
+StatusBadge
+KpiCard
+MetricTrend
+DateRangePicker
+PropertySelector
+CompanySelector
+MoneyDisplay
+CurrencySelector
+LanguageSelector
+PermissionGuard
+ConfirmDialog
+FormDrawer
+NotificationCenter
+CommandPalette
+BookingCard
+RoomCard
+RoomStatusLegend
+ActivityTimeline
+AuditLogTable
+ExportButton
+
+==================================================
+14. MAIN SIDEBAR NAVIGATION
+==================================================
+
+Create a localized grouped navigation system.
+
+GROUP A: OVERVIEW
+
+- Tổng quan
+- Trung tâm điều hành
+- Thông báo
+- Công việc hôm nay
+
+GROUP B: RESERVATIONS
+
+- Lịch phòng
+- Danh sách đặt phòng
+- Tạo đặt phòng
+- Đặt phòng đoàn
+- Phòng đang giữ
+- Đơn đã hủy
+
+GROUP C: FRONT DESK
+
+- Sơ đồ phòng
+- Khách đến hôm nay
+- Khách đang lưu trú
+- Khách trả phòng hôm nay
+- Nhận phòng
+- Trả phòng
+- Ca lễ tân
+
+GROUP D: PROPERTY
+
+- Danh sách cơ sở
+- Tòa nhà và khu vực
+- Tầng
+- Hạng phòng
+- Phòng
+- Giường
+- Tiện nghi
+- Chính sách
+
+GROUP E: OPERATIONS
+
+- Buồng phòng
+- Bảo trì
+- Tài sản
+- Đồ thất lạc
+- Yêu cầu dịch vụ
+
+GROUP F: REVENUE
+
+- Bảng giá
+- Lịch giá
+- Giá mùa vụ
+- Gói lưu trú
+- Dự báo công suất
+- Quản trị doanh thu
+
+GROUP G: SALES CHANNELS
+
+- NTrip Marketplace
+- Channel Manager
+- Website đặt phòng
+- OTA
+- Đại lý
+- Khách doanh nghiệp
+- Affiliate
+
+GROUP H: CUSTOMERS
+
+- Khách hàng
+- Hồ sơ khách
+- Tin nhắn
+- Đánh giá
+- Thành viên
+- Guest Portal
+
+GROUP I: SERVICES
+
+- POS
+- Minibar
+- Nhà hàng và cà phê
+- Dịch vụ bổ sung
+- Đưa đón và thuê xe
+
+GROUP J: INVENTORY AND PURCHASING
+
+- Kho hàng
+- Nhập kho
+- Xuất kho
+- Kiểm kê
+- Mua hàng
+- Nhà cung cấp
+
+GROUP K: FINANCE
+
+- Tổng quan tài chính
+- Phiếu thu
+- Phiếu chi
+- Công nợ phải thu
+- Công nợ phải trả
+- Tiền cọc
+- Hoàn tiền
+- Đối soát
+- Chi phí đến hạn
+
+GROUP L: OWNERS AND CONTRACTS
+
+- Chủ sở hữu
+- Nhà đầu tư
+- Hợp đồng vận hành
+- Hợp đồng thuê đầu vào
+- Phân chia doanh thu
+- Phân chia lợi nhuận
+- Báo cáo chủ sở hữu
+
+GROUP M: MARKETING
+
+- Khuyến mãi
+- Voucher
+- Chiến dịch
+- Nội dung
+- Video
+- KOL và Creator
+
+GROUP N: STAFF
+
+- Nhân viên
+- Phòng ban
+- Ca làm việc
+- Phân quyền
+- Nhật ký hoạt động
+
+GROUP O: REPORTS
+
+- Báo cáo kinh doanh
+- Báo cáo công suất
+- Báo cáo doanh thu
+- Báo cáo kênh bán
+- Báo cáo tài chính
+- Báo cáo lợi nhuận
+- Báo cáo vận hành
+
+GROUP P: INTELLIGENCE
+
+- Navi Pro AI
+- Automation
+- Smart Hotel
+- Integration Center
+
+GROUP Q: SETTINGS
+
+- Thông tin doanh nghiệp
+- Cấu hình cơ sở
+- Tài khoản
+- Ngôn ngữ
+- Tiền tệ
+- Phân quyền
+- Gói dịch vụ
+- Cấu hình hệ thống
+- Trợ giúp
+
+Allow navigation groups to be collapsed.
+
+Provide favorites and recently visited pages.
+
+Do not enable unfinished actions as if they were operational.
+
+Use feature flags for roadmap modules.
+
+==================================================
+15. EXECUTIVE DASHBOARD
+==================================================
+
+Build a fully functional dashboard using
+the actual demo operational dataset.
+
+Do not display unrelated hardcoded KPI numbers.
+
+Dashboard filters:
+
+- Today
+- Yesterday
+- This week
+- Last week
+- This month
+- Last month
+- This quarter
+- This year
+- Custom date range
+- Company
+- Brand
+- Property
+- Sales channel
+
+Provide period comparisons.
+
+KPI cards:
+
+1. Total accommodation revenue
+2. Total service revenue
+3. Total revenue
+4. Operating expenses
+5. Estimated operating profit
+6. Occupancy rate
+7. ADR
+8. RevPAR
+9. New reservations
+10. Cancellations
+11. Outstanding receivables
+12. Upcoming payments
+13. Available rooms
+14. Occupied rooms
+15. Rooms under maintenance
+16. Guest satisfaction
+
+Primary charts:
+
+- Revenue by day
+- Occupancy by day
+- Revenue by property
+- Revenue by channel
+- Booking distribution
+- Cancellation trend
+- Room type performance
+- Cost breakdown
+- Profit by property
+- Guest origin countries
+- Upcoming occupancy forecast
+
+Create a dashboard action area:
+
+- New reservation
+- Quick check-in
+- Quick checkout
+- Add expense
+- Add service
+- Create housekeeping task
+- Create maintenance ticket
+- Open booking calendar
+
+Every KPI must support drill-down where feasible.
+
+Display loading and empty states.
+
+==================================================
+16. HOSPITALITY KPI CALCULATIONS
+==================================================
+
+Create centralized analyticsService.ts.
+
+Calculate metrics consistently.
+
+Occupancy Rate:
+
+Sold room nights / Available room nights × 100.
+
+ADR:
+
+Recognized room revenue / Sold room nights.
+
+RevPAR:
+
+Recognized room revenue / Available room nights.
+
+Average Length of Stay:
+
+Occupied stay nights / Relevant completed stays.
+
+Cancellation Rate:
+
+Cancelled reservations / Relevant reservation cohort.
+
+Direct Booking Ratio:
+
+Direct reservations / Total relevant reservations.
+
+Channel Commission:
+
+Eligible booking revenue × Applicable channel rate.
+
+Net Channel Revenue:
+
+Eligible revenue minus channel commissions.
+
+Define and document:
+
+- Gross revenue
+- Net revenue
+- Recognized revenue
+- Booking value
+- Cash received
+- Refund amounts
+- Deposits
+- Outstanding balances
+- Operating expenses
+- Estimated operating profit
+
+Do not count refundable security deposits as revenue.
+
+Do not count cancelled reservations as occupied nights.
+
+Separate booked future revenue from recognized stay revenue.
+
+Exclude inventory that is operationally out of order
+according to the configured KPI policy.
+
+Handle division by zero.
+
+Document all metric formulas and assumptions.
+
+==================================================
+17. TODAY OPERATIONS CENTER
+==================================================
+
+Create a dedicated operational command center.
+
+Display:
+
+- Expected arrivals
+- Expected departures
+- In-house guests
+- Overdue checkout
+- Early check-in requests
+- Late checkout requests
+- Pending reservations
+- Unpaid balances
+- Expiring holds
+- Newly received requests
+- Rooms awaiting cleaning
+- Rooms under inspection
+- Maintenance issues
+- Unresolved guest complaints
+- Upcoming supplier payments
+- Rental payments due
+- Owner contracts expiring soon
+
+Create priority levels:
+
+LOW
+NORMAL
+HIGH
+URGENT
+
+Allow users to:
+
+- Assign responsible employees
+- Change due dates
+- Add notes
+- Mark completed
+- Reopen tasks
+- Filter by property
+- Filter by department
+
+==================================================
+18. PROPERTY MANAGEMENT
+==================================================
+
+Build working CRUD for properties.
+
+Property information:
+
+- Property ID
+- Property code
+- Public listing ID
+- Property name
+- Localized display name
+- Business type
+- Company
+- Brand
+- Owner
+- Operator
+- Management model
+- Address
+- Tourism destination
+- Administrative address fields
+- Country
+- Timezone
+- Default currency
+- Phone
+- Email
+- Contact person
+- Check-in time
+- Checkout time
+- Cancellation policies
+- Child policies
+- Pet policies
+- Payment policies
+- Amenities
+- Media gallery
+- Description
+- Operating status
+- NTrip listing status
+
+Property listing status:
+
+DRAFT
+PENDING_REVIEW
+APPROVED
+PUBLISHED
+PAUSED
+REJECTED
+ARCHIVED
+
+Publishing to the demo NTrip Marketplace must
+require explicit partner action.
+
+Create a property profile completion score
+based on actual completed required fields.
+
+Do not calculate fake random completion percentages.
+
+==================================================
+19. ROOM TYPE AND PHYSICAL ROOM MANAGEMENT
+==================================================
+
+Create room type CRUD.
+
+Fields:
+
+- Room type ID
+- Room type code
+- Localized name
+- Description
+- Property ID
+- Maximum adults
+- Maximum children
+- Maximum total guests
+- Included guests
+- Bed configuration
+- Extra bed policy
+- Floor area
+- Bathroom count
+- Bedroom count
+- View type
+- Base price
+- Weekend price
+- Amenities
+- Media
+- Minimum stay
+- Maximum stay
+- Cancellation policy
+- Active status
+
+Create physical room CRUD.
+
+Fields:
+
+- Room ID
+- Room number
+- Building
+- Zone
+- Floor
+- Room type
+- Owner
+- Operational status
+- Housekeeping status
+- Maintenance status
+- Room condition
+- Bed list
+- Notes
+
+Support bulk physical room creation.
+
+Example:
+
+Create floor 1 rooms 101 to 110.
+
+Support:
+
+- Room duplication
+- Room reassignment
+- Room deactivation
+- Room history
+- Bed management
+
+Do not delete physical rooms with active reservations.
+
+Support archival and safe reassignment.
+
+==================================================
+20. ROOM STATUS BOARD
+==================================================
+
+Create a visual room status board.
+
+Views:
+
+- Grid
+- Floor view
+- Building view
+- Table
+- Compact view
+
+Each room card displays:
+
+- Room number
+- Room type
+- Occupancy status
+- Housekeeping status
+- Maintenance status
+- Current booking reference
+- Guest display name according to permissions
+- Check-in date
+- Checkout date
+- Outstanding balance when permitted
+- Quick actions
+
+Keep independent status dimensions:
+
+Occupancy:
+VACANT
+OCCUPIED
+
+Housekeeping:
+CLEAN
+DIRTY
+CLEANING
+INSPECTION
+INSPECTED
+
+Operational:
+ACTIVE
+OUT_OF_ORDER
+OUT_OF_SERVICE
+
+Reservation availability must be calculated
+for the selected interval.
+
+A vacant room may already be booked for tonight.
+
+An occupied room may be available tomorrow.
+
+A dirty room cannot automatically be treated
+as ready for immediate guest check-in.
+
+Create filters:
+
+- All rooms
+- Available now
+- Occupied
+- Arriving today
+- Departing today
+- Dirty
+- Cleaning
+- Inspection
+- Maintenance
+- Blocked
+
+==================================================
+21. BOOKING CALENDAR FOUNDATION
+==================================================
+
+Create the main reservation calendar.
+
+Route:
+
+/[locale]/calendar
+
+Use a professional hospitality timeline calendar.
+
+Rows:
+
+- Property
+- Room type
+- Physical room
+- Bed when applicable
+
+Columns:
+
+- Calendar dates
+
+Views:
+
+- Today
+- 7 days
+- 14 days
+- 30 days
+- Monthly overview
+
+Features:
+
+- Sticky date header
+- Sticky room column
+- Horizontal scrolling
+- Vertical scrolling
+- Today indicator
+- Weekend shading
+- Booking bars
+- Reservation status colors
+- Group booking labels
+- Payment status indicators
+- Hover information
+- Booking detail drawer
+- Room grouping
+- Room filters
+- Date navigation
+- Jump to date
+- Return to today
+
+Allow users to:
+
+- Click an empty date cell
+- Select a date range
+- Create a reservation
+- Open an existing reservation
+- Change dates
+- Change room
+- Extend stay
+- Cancel reservation
+
+Basic drag-and-drop may be implemented when stable.
+
+If a drag-and-drop operation cannot be validated,
+provide a reliable edit form instead.
+
+All booking modifications must pass centralized
+availability checks and pricing validation.
+
+Prevent overlapping occupied intervals.
+
+Use check-in inclusive and checkout exclusive dates.
+
+Support adjacent bookings.
+
+Do not draw a reservation on its checkout night.
+
+==================================================
+22. RESERVATION MANAGEMENT
+==================================================
+
+Create full demo reservation CRUD.
+
+Reservation fields:
+
+- Reservation ID
+- Reservation number
+- External booking reference
+- Organization ID
+- Company ID
+- Property ID
+- Booking source
+- Guest ID
+- Guest name
+- Contact information
+- Arrival date
+- Departure date
+- Expected arrival time
+- Adults
+- Children
+- Child ages
+- Room allocations
+- Rate plan
+- Number of nights
+- Room subtotal
+- Additional services
+- Extra guest charges
+- Discounts
+- Voucher
+- Taxes
+- Fees
+- Total amount
+- Required deposit
+- Received amount
+- Outstanding balance
+- Refundable security deposit
+- Payment status
+- Reservation status
+- Internal notes
+- Guest requests
+- Created by
+- Created timestamp
+- Updated timestamp
+
+Booking sources:
+
+NTRIP
+DIRECT_WEBSITE
+WALK_IN
+PHONE
+EMAIL
+FACEBOOK
+ZALO
+BOOKING_COM
+AGODA
+AIRBNB
+TRAVELOKA
+EXPEDIA
+TRIP_COM
+TRAVEL_AGENT
+CORPORATE
+AFFILIATE
+CREATOR
+OTHER
+
+Reservation statuses:
+
+DRAFT
+HELD
+PENDING
+CONFIRMED
+CHECKED_IN
+CHECKED_OUT
+COMPLETED
+CANCELLED
+NO_SHOW
+
+Payment statuses:
+
+UNPAID
+PARTIALLY_PAID
+PAID
+PARTIALLY_REFUNDED
+REFUNDED
+FAILED
+
+Keep reservation status independent from payment status.
+
+Store an event timeline for each reservation.
+
+Implement:
+
+- New booking
+- Edit booking
+- Duplicate booking as a new draft
+- Cancel booking
+- View details
+- Print confirmation
+- Record simulated payment
+- Record additional service
+- View balance
+- Search reservations
+- Filter reservations
+- Export permitted booking records to CSV
+
+==================================================
+23. AVAILABILITY AND INVENTORY FOUNDATION
+==================================================
+
+Create centralized inventoryService.ts.
+
+Separate accommodation inventory into:
+
+1. Room-type inventory
+2. Physical room assignments
+3. Bed-level inventory
+4. Temporary reservation holds
+5. Maintenance blocks
+6. Operational closures
+
+Support:
+
+- Physical room quantity
+- Active room quantity
+- Available quantity by night
+- Reserved quantity
+- Held quantity
+- Closed quantity
+- Minimum stay rules
+- Maximum stay rules
+- Guest capacity
+- Extra bed policy
+
+Check inventory for every requested night.
+
+Support both room-type bookings without immediate
+physical room assignment and room-specific bookings.
+
+Do not count the same reservation twice when
+a physical room is assigned later.
+
+Calculate available inventory consistently.
+
+Implement temporary reservation holds.
+
+Default hold duration:
+10 minutes.
+
+Support:
+
+- Hold creation
+- Hold expiration
+- Hold release
+- Hold confirmation
+- Cancellation inventory restoration
+- Duplicate confirmation prevention
+
+Bind holds to:
+
+- Property ID
+- Stay dates
+- Room allocations
+- Guest configuration
+- Booking draft ID
+- Relevant booking operation key
+
+Standard online confirmation requires a valid hold.
+
+Direct staff reservations may use a separately
+validated reservation workflow.
+
+Document the difference.
+
+Prepare atomic inventory transaction requirements
+for production.
+
+Document browser-local concurrency limitations.
+
+==================================================
+24. BASIC FRONT DESK
+==================================================
+
+Create a working front desk workspace.
+
+Tabs:
+
+- Arrivals
+- In-house guests
+- Departures
+- Pending check-ins
+- Late checkouts
+- Walk-in reservations
+
+Basic check-in flow:
+
+1. Select confirmed reservation.
+2. Confirm guest details.
+3. Assign physical room.
+4. Validate availability.
+5. Validate housekeeping readiness.
+6. Review payment or approved credit conditions.
+7. Confirm demo check-in.
+8. Update occupancy.
+9. Create activity event.
+
+Basic checkout flow:
+
+1. Select checked-in reservation.
+2. Review room charges.
+3. Review additional services.
+4. Review payments.
+5. Calculate outstanding balance.
+6. Record simulated settlement where applicable.
+7. Confirm checkout.
+8. Mark room vacant and dirty.
+9. Generate housekeeping task.
+10. Create checkout activity event.
+
+Use fictional guest data.
+
+Do not request genuine identity documents
+during demo mode.
+
+==================================================
+25. BASIC HOUSEKEEPING MANAGEMENT
+==================================================
+
+Create housekeeping dashboard.
+
+Task types:
+
+- Departure cleaning
+- Stayover cleaning
+- Deep cleaning
+- Linen replacement
+- Towel replacement
+- Minibar replenishment
+- Inspection
+- Special guest request
+
+Task statuses:
+
+PENDING
+ASSIGNED
+IN_PROGRESS
+COMPLETED
+INSPECTION
+APPROVED
+REOPENED
+
+Task fields:
+
+- Task ID
+- Property
+- Room
+- Task type
+- Priority
+- Assigned employee
+- Due date
+- Start time
+- Completion time
+- Checklist
+- Notes
+- Inspection result
+
+Create:
+
+- Kanban view
+- List view
+- Employee workload
+- Room cleaning history
+- Mobile task view
+
+When checkout is completed,
+automatically create one cleaning task.
+
+Prevent duplicate tasks for the same checkout.
+
+Update housekeeping status based on approved
+task workflow.
+
+==================================================
+26. BASIC MAINTENANCE MANAGEMENT
+==================================================
+
+Create maintenance ticket management.
+
+Categories:
+
+- Electrical
+- Water
+- Air conditioning
+- Furniture
+- Smart locks
+- Internet
+- Plumbing
+- Appliances
+- Building
+- Safety equipment
+- Other
+
+Ticket fields:
+
+- Ticket number
+- Property
+- Room or shared area
+- Issue category
+- Priority
+- Description
+- Assigned employee
+- Estimated cost
+- Actual cost
+- Reported timestamp
+- Due date
+- Completion timestamp
+- Status
+
+Allow a maintenance ticket to create
+an explicit inventory block.
+
+Validate existing affected reservations before
+blocking a room.
+
+Show a conflict warning when existing bookings
+need operational intervention.
+
+Closing a maintenance ticket must only release
+the inventory block associated with that ticket.
+
+==================================================
+27. BASIC PRICING AND RATE PLANS
+==================================================
+
+Create a rate plan management foundation.
+
+Supported rate types:
+
+- Standard Rate
+- Best Available Rate
+- Non-Refundable
+- Weekend Rate
+- Seasonal Rate
+- Holiday Rate
+- Early Bird
+- Last Minute
+- Corporate Rate
+- Travel Agent Rate
+- Group Rate
+- Member Rate
+- Long Stay Rate
+- Day Use
+- Hourly Rate
+
+Implement working basic nightly rate rules.
+
+Allow prices by:
+
+- Property
+- Room type
+- Date range
+- Day of week
+- Booking channel
+- Guest quantity
+
+Create a price calendar.
+
+Display:
+
+- Current selling rate
+- Base rate
+- Available quantity
+- Closed dates
+- Minimum stay
+- Promotion eligibility
+
+Use a centralized pricing service.
+
+Calculate:
+
+- Room charges
+- Weekend adjustment
+- Seasonal adjustment
+- Guest surcharges
+- Cleaning fees
+- Service charges
+- Eligible discounts
+- Taxes
+- Total payable
+- Deposit required
+- Outstanding balance
+
+Use one authoritative price quote per booking.
+
+Store confirmed pricing snapshots.
+
+Do not silently change historical bookings
+when rate plans are edited.
+
+Prepare future support for day-use and
+hourly booking time intervals.
+
+Keep unfinished rate rules disabled.
+
+==================================================
+28. GUEST CRM
+==================================================
+
+Create a centralized guest directory.
+
+Fields:
+
+- Guest ID
+- Full name
+- Preferred name
+- Preferred language
+- Nationality
+- Email
+- Phone
+- Travel preferences
+- Room preferences
+- Dietary preferences when voluntarily provided
+- Special requests
+- Membership status
+- Total completed stays
+- Total recognized spending
+- Last visit date
+- Marketing consent
+- Internal notes
+
+Provide:
+
+- Search
+- Filters
+- Guest profile
+- Reservation history
+- Stay history
+- Service history
+- Payment summary
+- Guest preferences
+- Duplicate record suggestions
+
+Use fictional demo identities only.
+
+Mask personal information for roles lacking access.
+
+Separate marketing consent from operational
+communication preferences.
+
+==================================================
+29. SERVICES AND POS FOUNDATION
+==================================================
+
+Create a basic service catalog.
+
+Categories:
+
+- Minibar
+- Drinking water
+- Soft drinks
+- Coffee
+- Breakfast
+- Restaurant
+- Laundry
+- Airport transfer
+- Motorbike rental
+- Car rental
+- Tour
+- Spa
+- Extra bed
+- Late checkout
+- Early check-in
+- Other services
+
+Fields:
+
+- Service ID
+- SKU
+- Name
+- Category
+- Unit
+- Cost
+- Selling price
+- Applicable property
+- Inventory tracking
+- Active status
+
+Allow staff to:
+
+- Add service to an active booking
+- Select quantity
+- Calculate line total
+- Record service time
+- View guest folio
+- Cancel eligible service lines
+- View service revenue
+
+Include fictional demonstration products.
+
+Include optional demonstration examples for
+ROAR Coffee products:
+
+- ROAR Coffee Drip Bag
+- ROAR Instant Coffee
+- ROAR Espresso
+- ROAR Espresso Gold
+- ROAR Signature Reserve
+
+Do not hardcode ROAR Coffee as a mandatory supplier.
+
+Keep product catalog configurable.
+
+==================================================
+30. FINANCE FOUNDATION
+==================================================
+
+Create operational finance pages.
+
+Support:
+
+- Receipts
+- Payments
+- Expenses
+- Deposits
+- Refunds
+- Accounts receivable
+- Accounts payable
+- Upcoming expenses
+- Owner rental payments
+- Channel commissions
+- Basic settlement overview
+
+Expense categories:
+
+- Property rent
+- Electricity
+- Water
+- Internet
+- Staff
+- Cleaning
+- Laundry
+- Maintenance
+- Consumables
+- Marketing
+- OTA commission
+- Insurance
+- Transportation
+- Software subscriptions
+- Other
+
+Each transaction includes:
+
+- Transaction ID
+- Company
+- Property
+- Department
+- Category
+- Reference
+- Amount
+- Currency
+- Payment method
+- Transaction date
+- Due date
+- Status
+- Notes
+- Created by
+- Approval state
+
+Create recurring expense schedules.
+
+Support:
+
+- Daily
+- Weekly
+- Monthly
+- Quarterly
+- Yearly
+
+Include reminders for upcoming payments.
+
+Generate recurring expense occurrences without duplication.
+
+Display an operational profit and loss summary.
+
+Label financial outputs as management reports.
+
+Do not claim statutory accounting compliance.
+
+Prepare future integration with NEXO ERP.
+
+==================================================
+31. NTRIP MARKETPLACE INTEGRATION CENTER
+==================================================
+
+Create a dedicated NTrip integration page.
+
+Connection statuses:
+
+- Not connected
+- Demo connected
+- Pending approval
+- Connected
+- Synchronizing
+- Synchronization error
+- Disabled
+
+Create mapping between partner entities
+and marketplace entities.
+
+Support:
+
+- Property ID mapping
+- Room type mapping
+- Rate plan mapping
+- Inventory mapping
+- Reservation mapping
+- Payment status mapping
+- Cancellation mapping
+- Localized content mapping
+
+Create typed adapter interfaces.
+
+Suggested integration operations:
+
+getProperties()
+getPropertyDetails()
+getRoomTypes()
+getAvailability()
+getRatePlans()
+createHold()
+releaseHold()
+createReservation()
+updateReservation()
+cancelReservation()
+getReservation()
+publishProperty()
+pauseProperty()
+syncInventory()
+syncRates()
+syncContent()
+getSyncStatus()
+
+Create a demo adapter that simulates inbound
+NTrip reservations.
+
+Allow an operator to click:
+
+"Nhận booking thử nghiệm từ NTrip"
+
+The simulated reservation must flow through
+the actual availability service.
+
+Do not bypass inventory checks.
+
+Prevent duplicate external booking imports.
+
+Provide synchronization logs:
+
+- Timestamp
+- Property ID
+- External reference
+- Operation
+- Request ID
+- Result
+- Failure reason
+- Retry count
+
+Prepare idempotent event processing.
+
+Create NTRIP_API_CONTRACT.md.
+
+The contract is provisional until verified against
+the latest actual NTrip repository.
+
+Do not claim real integration with NTrip
+without a working verified backend connection.
+
+==================================================
+32. CHANNEL MANAGER FOUNDATION
+==================================================
+
+Create a Channel Manager overview.
+
+Supported channel configurations:
+
+- NTrip
+- Direct website
+- Booking.com
+- Agoda
+- Airbnb
+- Traveloka
+- Expedia
+- Trip.com
+- Travel agencies
+- Corporate accounts
+- Affiliate
+- Walk-in
+- Phone
+- Facebook
+- Zalo
+
+For each channel display:
+
+- Connection status
+- Active reservations
+- Booking value
+- Commission rate
+- Estimated commission
+- Net channel revenue
+- Last synchronization
+- Synchronization issues
+
+Use clearly identified simulated OTA connections.
+
+Prepare integration adapter interfaces.
+
+Do not send requests to actual OTA endpoints
+without configured authorized integrations.
+
+Create sample synchronization cases:
+
+- New booking
+- Booking modification
+- Booking cancellation
+- Rate synchronization
+- Inventory synchronization
+- Duplicate event
+- Mapping error
+- Overbooking conflict
+
+==================================================
+33. OWNER AND INVESTOR DASHBOARD
+==================================================
+
+Create property-owner management pages.
+
+Owner information:
+
+- Owner ID
+- Owner type
+- Contact information
+- Related properties
+- Ownership percentage
+- Operating agreement
+- Rental agreements
+- Settlement frequency
+- Payment schedule
+- Active status
+
+Create a basic owner performance dashboard.
+
+Display:
+
+- Assigned properties
+- Occupancy rate
+- Gross accommodation revenue
+- Service revenue
+- Eligible operating expenses
+- Management fee
+- Fixed rental obligations
+- Estimated owner distribution
+- Pending settlements
+- Payment history
+
+Use configurable sample calculations.
+
+Respect agreement effective dates.
+
+Allow multiple owners per property.
+
+Validate applicable ownership allocations.
+
+Prevent duplicate expense deduction.
+
+Provide a demonstration owner statement.
+
+Restrict owner views to assigned properties.
+
+==================================================
+34. NAVI PRO AI
+==================================================
+
+Create a professional AI assistant interface
+named Navi Pro.
+
+Route:
+
+/[locale]/navi-pro
+
+Provide:
+
+- Dedicated assistant page
+- Compact floating assistant
+- Conversation history
+- Suggested questions
+- Contextual dashboard insights
+- Quick action suggestions
+
+During demo mode use a deterministic
+local business analysis service.
+
+Navi Pro must answer supported questions
+using actual demo operational data.
+
+Example Vietnamese questions:
+
+"Hôm nay còn bao nhiêu phòng trống?"
+
+"Doanh thu tháng này là bao nhiêu?"
+
+"Khách sạn nào có công suất cao nhất?"
+
+"Ngày mai có bao nhiêu khách nhận phòng?"
+
+"Phòng nào đang cần vệ sinh?"
+
+"Chi phí nào sắp đến hạn thanh toán?"
+
+"Kênh bán nào mang lại doanh thu cao nhất?"
+
+"Chủ sở hữu nào sắp đến hạn thanh toán?"
+
+"Phòng nào có lịch bảo trì hôm nay?"
+
+"Doanh thu dịch vụ tuần này là bao nhiêu?"
+
+Provide localized examples in all four languages.
+
+Supported response formats:
+
+- Text explanation
+- KPI cards
+- Summary tables
+- Relevant property lists
+- Navigation links
+- Charts when appropriate
+
+Respect the active user's permissions.
+
+Do not expose restricted information through AI.
+
+Do not invent unsupported answers.
+
+Do not fabricate operational data.
+
+Label local assistant responses as demonstration mode.
+
+AI suggestions must require explicit confirmation
+before changing reservation, financial or pricing data.
+
+Prepare a future server-side Gemini provider adapter.
+
+==================================================
+35. REPORTING AND BUSINESS INTELLIGENCE
+==================================================
+
+Create operational reports using actual demo data.
+
+Reports:
+
+RP01 - Daily Operations
+RP02 - Revenue by Date
+RP03 - Revenue by Property
+RP04 - Revenue by Room Type
+RP05 - Occupancy
+RP06 - ADR and RevPAR
+RP07 - Booking Sources
+RP08 - Channel Performance
+RP09 - Cancellation
+RP10 - Guest Nationality
+RP11 - Guest History
+RP12 - Service Revenue
+RP13 - Outstanding Receivables
+RP14 - Operating Expenses
+RP15 - Estimated Operating Profit
+RP16 - Owner Performance
+RP17 - Housekeeping Productivity
+RP18 - Maintenance Costs
+RP19 - Staff Activity
+RP20 - Upcoming Payments
+
+Create a reusable report layout.
+
+Features:
+
+- Date range
+- Company filter
+- Property filter
+- Department filter
+- Search
+- Sorting
+- Grouping
+- Totals
+- Drill-down
+- CSV export
+- Print-friendly layout
+
+Only export permitted information.
+
+Handle CSV values safely.
+
+Keep report calculations consistent
+with dashboard metrics.
+
+==================================================
+36. GLOBAL SEARCH AND COMMAND PALETTE
+==================================================
+
+Implement global application search.
+
+Shortcut:
+
+Ctrl + K
+Cmd + K
+
+Search across permitted:
+
+- Reservations
+- Guest names
+- Booking references
+- Room numbers
+- Properties
+- Owners
+- Employees
+- Service items
+- Maintenance tickets
+- Navigation pages
+
+Support Vietnamese accent-insensitive search.
+
+Example:
+
+"Da Lat" matches "Đà Lạt".
+
+Provide recent searches and suggested actions.
+
+Quick actions:
+
+- Create booking
+- Check in guest
+- Find available room
+- Add expense
+- Add service
+- Create housekeeping task
+- Create maintenance request
+- Open today's arrivals
+- Open today's departures
+
+==================================================
+37. NOTIFICATIONS AND ACTIVITY LOG
+==================================================
+
+Create a notification center.
+
+Notification types:
+
+- New reservation
+- Booking modified
+- Booking cancelled
+- Hold expiring
+- Payment received
+- Balance outstanding
+- Guest arrival
+- Guest departure
+- Room cleaning required
+- Maintenance issue
+- Contract expiration
+- Expense due
+- Owner payment due
+- Inventory synchronization error
+
+Notification actions:
+
+- Mark read
+- Mark unread
+- Mark all read
+- Filter
+- Open related record
+
+Create a demonstration audit log.
+
+Record significant operations:
+
+- Record created
+- Record updated
+- Status changed
+- Booking cancelled
+- Payment recorded
+- Refund recorded
+- Rate changed
+- User permissions changed
+- Property publication changed
+
+Include:
+
+- Timestamp
+- User
+- Company
+- Property
+- Entity type
+- Entity ID
+- Action
+- Before and after summary
+
+Avoid storing sensitive secrets or unnecessary
+personal information in logs.
+
+==================================================
+38. SAAS PLANS AND SUBSCRIPTION
+==================================================
+
+Create a SaaS subscription configuration page.
+
+Initial configurable demonstration pricing:
+
+FREE
+1 to 3 rooms
+0 VND per month
+
+STARTER
+4 to 10 rooms
+149000 VND per month
+
+GROWTH
+11 to 30 rooms
+299000 VND per month
+
+BUSINESS
+31 to 60 rooms
+499000 VND per month
+
+PROFESSIONAL
+61 to 100 rooms
+799000 VND per month
+
+PREMIUM
+101 to 200 rooms
+1499000 VND per month
+
+ENTERPRISE
+More than 200 rooms
+Custom quotation
+
+Provide:
+
+- Current plan
+- Usage overview
+- Room limits
+- Feature availability
+- Upgrade comparison
+- Subscription history
+- Billing contact
+- Simulated plan upgrade
+
+Keep all prices configurable.
+
+Do not perform real subscription charges.
+
+Do not delete operational data when a plan
+is downgraded.
+
+==================================================
+39. MOBILE EXPERIENCE
+==================================================
+
+Create role-optimized mobile layouts.
+
+Mobile bottom navigation:
+
+1. Tổng quan
+2. Lịch phòng
+3. Tạo mới
+4. Công việc
+5. Tài khoản
+
+Provide role-specific shortcuts.
+
+Receptionist:
+
+- Arrivals
+- Departures
+- Room search
+- Create reservation
+- Check-in
+- Checkout
+
+Housekeeping:
+
+- Assigned rooms
+- Cleaning checklist
+- Start work
+- Complete task
+- Report issue
+
+Manager:
+
+- Revenue
+- Occupancy
+- Operations alerts
+- Approvals
+- Property comparison
+
+Owner:
+
+- Revenue summary
+- Occupancy
+- Expenses
+- Owner statement
+
+Support viewport sizes:
+
+360px
+390px
+430px
+768px
+1024px
+1440px
+1920px
+
+Ensure usability with touch interactions.
+
+Use responsive tables or card views.
+
+Do not allow unsupported horizontal page overflow.
+
+Large timeline calendars may have intentional
+scrollable workspace regions.
+
+==================================================
+40. MASTER DEMO DATA
+==================================================
+
+Create a rich fictional demonstration dataset.
+
+Target:
+
+- 3 companies
+- 5 accommodation brands
+- 10 properties
+- 8 property owners
+- 3 investors
+- 12 management agreements
+- At least 25 room types
+- At least 150 physical accommodation units
+- At least 30 individually bookable beds
+- At least 40 employees
+- At least 300 fictional guest profiles
+- At least 500 historical and future reservations
+- At least 100 housekeeping tasks
+- At least 30 maintenance tickets
+- At least 40 service products
+- At least 20 suppliers
+- At least 200 financial records
+- At least 20 recurring expense schedules
+- At least 10 channel configurations
+- At least 100 notifications or activity records
+
+Create distinct fictional property examples.
+
+Property 01:
+NTrip Demo Central Hotel
+TP.HCM
+35 rooms
+
+Property 02:
+NTrip Demo Pine Valley Hotel
+Đà Lạt
+25 rooms
+
+Property 03:
+NTrip Demo Ocean Breeze Resort
+Phú Quốc
+30 rooms
+
+Property 04:
+NTrip Demo Riverside Homestay
+Hội An
+8 rooms
+
+Property 05:
+NTrip Demo Beachfront Villas
+Vũng Tàu
+10 villas
+
+Property 06:
+NTrip Demo Mountain Retreat
+Sa Pa
+12 bungalows
+
+Property 07:
+NTrip Demo City Hostel
+Hà Nội
+10 physical rooms with bed-level inventory
+
+Property 08:
+NTrip Demo Green Farmstay
+Bảo Lộc
+8 accommodation units
+
+Property 09:
+NTrip Demo Coastal Apartments
+Nha Trang
+15 short-stay apartments
+
+Property 10:
+NTrip Demo Bay Hotel
+Đà Nẵng
+20 rooms
+
+Use fictional business identities.
+
+Distribute properties between demonstration companies.
+
+Include:
+
+- Owner-operated properties
+- Master lease properties
+- Management fee properties
+- Revenue-sharing properties
+- Multiple-owner properties
+
+Generate rolling dates relative to the current date.
+
+Create:
+
+- Historical completed stays
+- Current occupied rooms
+- Today's arrivals
+- Today's departures
+- Future reservations
+- Cancelled reservations
+- Active holds
+- Fully sold-out sample dates
+- Partial availability
+- Cleaning requirements
+- Maintenance-blocked rooms
+- Overdue balances
+- Upcoming owner payments
+- Expiring management contracts
+
+Ensure logically consistent relationships.
+
+Do not create accidental overlapping confirmed
+reservations in the normal seed dataset.
+
+Create conflict scenarios separately as test fixtures.
+
+Do not use real personal information,
+personal phone numbers or genuine identity documents.
+
+==================================================
+41. REQUIRED APPLICATION ROUTES
+==================================================
+
+Implement locale-aware routing.
+
+/
+/[locale]/login
+/[locale]/onboarding
+/[locale]/dashboard
+/[locale]/operations
+/[locale]/calendar
+/[locale]/reservations
+/[locale]/reservations/new
+/[locale]/reservations/[id]
+/[locale]/front-desk
+/[locale]/arrivals
+/[locale]/departures
+/[locale]/in-house
+/[locale]/room-board
+/[locale]/properties
+/[locale]/properties/[id]
+/[locale]/room-types
+/[locale]/rooms
+/[locale]/beds
+/[locale]/inventory
+/[locale]/housekeeping
+/[locale]/maintenance
+/[locale]/assets
+/[locale]/pricing
+/[locale]/rate-plans
+/[locale]/channels
+/[locale]/channels/ntrip
+/[locale]/guests
+/[locale]/guests/[id]
+/[locale]/services
+/[locale]/pos
+/[locale]/finance
+/[locale]/expenses
+/[locale]/receivables
+/[locale]/payables
+/[locale]/owners
+/[locale]/contracts
+/[locale]/settlements
+/[locale]/staff
+/[locale]/reports
+/[locale]/navi-pro
+/[locale]/notifications
+/[locale]/activity
+/[locale]/integrations
+/[locale]/subscription
+/[locale]/settings
+/[locale]/help
+
+Provide localized 404 and error recovery pages.
+
+Ensure browser refresh supports deep links.
+
+Provide appropriate SPA deployment rewrite guidance.
+
+==================================================
+42. PWA AND PERFORMANCE
+==================================================
+
+Prepare PWA foundations:
+
+- Application manifest
+- App icons
+- Theme color
+- Installable application metadata
+- Offline fallback page
+- Cached public static assets
+
+Do not cache sensitive operational information
+in unrestricted public service worker caches.
+
+Do not allow outdated offline inventory data to
+confirm production bookings.
+
+Performance requirements:
+
+- Route-level code splitting
+- Lazy-loaded complex reports
+- Virtualized large tables where useful
+- Efficient calendar rendering
+- Debounced search
+- Memoized selectors
+- Responsive images
+- Efficient IndexedDB access
+- Error boundaries
+
+Avoid rebuilding the full demo dataset
+on every page render.
+
+==================================================
+43. DATA PROTECTION AND PRODUCTION FOUNDATION
+==================================================
+
+Implement:
+
+- Centralized input validation
+- Permission-aware data access
+- Safe rendering of user-generated content
+- Sensitive field masking
+- Error handling
+- Environment separation
+- Data migration utilities
+- Confirmation dialogs for destructive actions
+- Action logging
+- Demo data isolation
+
+Prepare production documentation for:
+
+- Server authentication
+- Server authorization
+- Tenant isolation
+- Database row-level security
+- Transactional booking inventory
+- Webhook verification
+- Data backup
+- Recovery procedures
+- Personal data retention
+- Data export and deletion workflows
+- Monitoring
+- Secure secret management
+- Production audit records
+- Guest registration requirements
+- Tax and invoice integrations
+
+Do not claim compliance certification.
+
+Do not claim production readiness
+without actual production verification.
+
+==================================================
+44. AUTOMATED TEST REQUIREMENTS
+==================================================
+
+Create meaningful automated business logic tests.
+
+Minimum test scenarios:
+
+01. Company data isolation.
+02. Property data isolation.
+03. Owner portfolio restrictions.
+04. Receptionist permission restrictions.
+05. Housekeeping permission restrictions.
+06. Valid booking creation.
+07. Invalid date range.
+08. Overlapping physical room reservations.
+09. Adjacent bookings.
+10. Sold-out middle night.
+11. Room type inventory calculation.
+12. Bed-level inventory.
+13. Room capacity validation.
+14. Active hold availability.
+15. Expired hold release.
+16. Hold conversion without duplicate deduction.
+17. Duplicate booking prevention.
+18. Cancellation inventory restoration.
+19. Duplicate cancellation protection.
+20. Maintenance block availability.
+21. Check-in room readiness.
+22. Checkout housekeeping creation.
+23. Duplicate cleaning task prevention.
+24. Room revenue calculation.
+25. Service charge calculation.
+26. Outstanding balance calculation.
+27. Refundable deposit exclusion from revenue.
+28. Occupancy calculation.
+29. ADR calculation.
+30. RevPAR calculation.
+31. Zero available inventory handling.
+32. Recurring expense duplication prevention.
+33. Owner settlement sample calculation.
+34. NTrip external booking deduplication.
+35. Marketplace reservation rejection when unavailable.
+36. Vietnamese accent-insensitive search.
+37. Four-language translation key parity.
+38. Currency conversion display consistency.
+39. Demo data persistence.
+40. Demo data reset.
+
+Create tests that validate actual business behavior.
+
+Do not write empty tests or meaningless assertions.
+
+Run all supported tests.
+
+Fix discovered failures.
+
+==================================================
+45. REQUIRED DOCUMENTATION
+==================================================
+
+Create the following project documentation:
+
+README.md
+PROJECT_OVERVIEW.md
+ARCHITECTURE.md
+DESIGN_SYSTEM.md
+FEATURE_MATRIX.md
+MODULE_ROADMAP.md
+DATA_MODEL.md
+MASTER_DATA.md
+DATABASE_PLAN.md
+PERMISSIONS_MATRIX.md
+DEMO_ACCOUNTS.md
+DEMO_DATA_GUIDE.md
+BOOKING_ENGINE.md
+INVENTORY_ENGINE.md
+PRICING_RULES.md
+FINANCIAL_RULES.md
+KPI_DEFINITIONS.md
+OWNER_MANAGEMENT.md
+NTRIP_API_CONTRACT.md
+INTEGRATION_GUIDE.md
+I18N_GUIDE.md
+TESTING.md
+KNOWN_LIMITATIONS.md
+PRODUCTION_CHECKLIST.md
+CHANGELOG.md
+.env.example
+
+Document:
+
+- Implemented features
+- Partial features
+- Simulated features
+- Planned features
+- Data structures
+- Entity relationships
+- Business rules
+- Permission rules
+- Integration interfaces
+- Demo accounts
+- Testing results
+- Deployment instructions
+- Paid services required in the future
+- Production limitations
+
+Do not report unfinished features as completed.
+
+==================================================
+46. IMPLEMENTATION PRIORITY
+==================================================
+
+Implement in the following order.
+
+PRIORITY P0 - APPLICATION FOUNDATION
+
+1. Project initialization
+2. Compatible package dependencies
+3. Routing
+4. UI design system
+5. Four-language localization
+6. Demo authentication
+7. Multi-company architecture
+8. Role permissions
+9. Demo seed data
+10. Data persistence
+
+PRIORITY P0 - CORE PMS
+
+11. Executive dashboard
+12. Operations center
+13. Property management
+14. Room type management
+15. Physical room management
+16. Room status board
+17. Booking calendar
+18. Reservation management
+19. Inventory validation
+20. Basic check-in and checkout
+
+PRIORITY P1 - OPERATIONS
+
+21. Housekeeping
+22. Maintenance
+23. Basic pricing
+24. Guest CRM
+25. Additional services
+26. Finance foundation
+27. Owner management
+28. Operational reports
+
+PRIORITY P1 - INTEGRATIONS
+
+29. NTrip demo integration
+30. Channel Manager overview
+31. Navi Pro demo assistant
+32. Notifications
+33. Activity history
+34. Subscription management
+
+PRIORITY P2 - EXTENDED MODULES
+
+35. Advanced POS
+36. Warehouse
+37. Purchasing
+38. Full revenue management
+39. Advanced channel management
+40. Advanced owner settlement
+41. Smart Hotel devices
+42. Advanced automation
+43. Marketing campaigns
+44. Full Creator and Affiliate management
+
+P2 features should be represented in the roadmap
+and configurable feature registry.
+
+Do not sacrifice core booking and operational
+functionality to create incomplete secondary modules.
+
+If implementation limits are reached,
+complete the end-to-end P0 workflows first.
+
+Preserve working features.
+
+==================================================
+47. MANDATORY END-TO-END DEMO WORKFLOW
+==================================================
+
+The following demonstration must be possible
+inside the application:
+
+1. Login as Company Owner.
+2. Select a demonstration company.
+3. Select a hotel.
+4. View occupancy and revenue.
+5. Open the room calendar.
+6. Select an available room.
+7. Create a new reservation.
+8. Enter fictional guest information.
+9. Calculate room charges.
+10. Record a simulated deposit.
+11. Confirm reservation.
+12. Verify updated inventory.
+13. Open today's arrivals.
+14. Perform demo check-in for an eligible reservation.
+15. Add minibar or coffee charges.
+16. View the guest folio.
+17. Record the remaining simulated payment.
+18. Complete checkout.
+19. Verify the room becomes vacant and dirty.
+20. Verify a housekeeping task is created.
+21. Switch to the assigned housekeeping demo user.
+22. Complete the cleaning task.
+23. Approve inspection using an authorized user.
+24. Verify the room becomes ready again.
+25. Open management reports.
+26. Verify revenue and service charges.
+27. Refresh the browser.
+28. Verify persisted operational records.
+
+Also demonstrate:
+
+- Switching between companies.
+- Switching between properties.
+- Changing all four languages.
+- Changing display currency.
+- Receiving a simulated NTrip reservation.
+- Detecting an overlapping reservation.
+- Cancelling a booking and restoring inventory.
+- Viewing an owner-specific report with restricted access.
+
+==================================================
+48. FINAL ACCEPTANCE CRITERIA
+==================================================
+
+The application must:
+
+- Start without paid external services.
+- Install with compatible package dependencies.
+- Render a professional dashboard.
+- Support all four languages.
+- Support four display currencies.
+- Support multiple companies.
+- Support multiple properties.
+- Support multiple property owners.
+- Provide working demo role switching.
+- Provide persistent demonstration data.
+- Provide working property CRUD.
+- Provide working room CRUD.
+- Provide a working booking calendar.
+- Create and edit reservations.
+- Reject inventory conflicts.
+- Support basic check-in.
+- Support basic checkout.
+- Support housekeeping workflow.
+- Support maintenance workflow.
+- Calculate consistent business KPIs.
+- Support operational financial records.
+- Provide meaningful reports.
+- Provide a simulated NTrip integration.
+- Maintain responsive mobile layouts.
+- Handle invalid routes.
+- Avoid uncaught errors in tested workflows.
+- Document remaining limitations.
+
+Execute when supported:
+
+npm install
+npm run lint
+npm run check:i18n
+npm run test:run
+npm run build
+
+Check browser rendering when available.
+
+Fix discovered issues before completing.
+
+==================================================
+49. FINAL DELIVERY REPORT
+==================================================
+
+After implementing the application, provide
+a concise and accurate release report.
+
+Include:
+
+1. Application version.
+2. Technology stack.
+3. Actual implemented modules.
+4. Actual partially implemented modules.
+5. Actual simulated integrations.
+6. Actual demonstration data counts.
+7. Demo account access instructions.
+8. Files created.
+9. Build results.
+10. Test results.
+11. Translation completeness results.
+12. Verified end-to-end workflows.
+13. Known limitations.
+14. Required production integrations.
+15. Recommended next development priorities.
+
+Never fabricate successful test results.
+
+Never claim real payment processing,
+OTA connectivity or production readiness
+when only demonstration adapters are available.
+
+==================================================
+50. FINAL EXECUTION
+==================================================
+
+Begin building NTrip Pro V1.0.0 immediately.
+
+Create the actual working source code.
+
+Deliver a premium, modern, scalable and commercially
+oriented hospitality management web application.
+
+Keep the product independent from NTrip Marketplace.
+
+Prepare reliable integration contracts.
+
+Prioritize functional workflows, operational accuracy,
+professional visual design and maintainable source code.
+
+The application must work in demo mode immediately.
+
+Project: NTrip Pro
+Version: 1.0.0
+
+Tagline:
+
+Quản lý thông minh. Tối ưu vận hành.
+
+Manage Smarter. Grow Better.

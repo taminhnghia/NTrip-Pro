@@ -1,0 +1,6 @@
+{
+  "name": "NTrip Pro",
+  "description": "Hospitality Management Platform & Property Management System (PMS) SaaS — Quản lý thông minh. Tối ưu vận hành.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

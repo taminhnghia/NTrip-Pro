@@ -1,0 +1,107 @@
+import { APP_CONFIG } from '../config/app';
+import { generateDemoDatabase, SCHEMA_VERSION } from '../data/seeds/demoSeed';
+import type { DemoDatabase, OnboardingDraft } from '../types/domain';
+
+const STORE_NAME = 'app_state';
+const DB_KEY = 'ntrip_pro_demo_db';
+const ONBOARDING_KEY = 'ntrip_pro_onboarding_draft';
+
+let memoryFallback: DemoDatabase | null = null;
+
+function hasIndexedDb(): boolean {
+  return typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined';
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = window.indexedDB.open(APP_CONFIG.dbName, APP_CONFIG.dbVersion);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function loadDemoDatabase(): Promise<DemoDatabase> {
+  if (!hasIndexedDb()) {
+    if (!memoryFallback) memoryFallback = generateDemoDatabase();
+    return memoryFallback;
+  }
+
+  try {
+    const db = await openDb();
+    const record = await new Promise<DemoDatabase | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(DB_KEY);
+      req.onsuccess = () => resolve(req.result as DemoDatabase | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+
+    if (record && record.schemaVersion === SCHEMA_VERSION && Array.isArray(record.properties) && record.properties.length > 0) {
+      return record;
+    }
+
+    const seeded = generateDemoDatabase();
+    await saveDemoDatabase(seeded);
+    return seeded;
+  } catch {
+    if (!memoryFallback) memoryFallback = generateDemoDatabase();
+    return memoryFallback;
+  }
+}
+
+export async function saveDemoDatabase(data: DemoDatabase): Promise<void> {
+  memoryFallback = data;
+  if (!hasIndexedDb()) return;
+
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(data, DB_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+  } catch {
+    // Graceful fallback keeps memory state active
+  }
+}
+
+export async function resetDemoDatabase(): Promise<DemoDatabase> {
+  const fresh = generateDemoDatabase();
+  await saveDemoDatabase(fresh);
+  return fresh;
+}
+
+export function loadOnboardingDraft(): OnboardingDraft | null {
+  try {
+    const raw = localStorage.getItem(ONBOARDING_KEY);
+    return raw ? (JSON.parse(raw) as OnboardingDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveOnboardingDraft(draft: OnboardingDraft): void {
+  try {
+    localStorage.setItem(ONBOARDING_KEY, JSON.stringify(draft));
+  } catch {
+    // ignore quota error
+  }
+}
+
+export function clearOnboardingDraft(): void {
+  try {
+    localStorage.removeItem(ONBOARDING_KEY);
+  } catch {
+    // ignore
+  }
+}

@@ -1,0 +1,139 @@
+import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { KeyRound, LogOut, Plus } from 'lucide-react';
+import { PageHeader } from '../components/common/PageHeader';
+import { StatusBadge } from '../components/common/StatusBadge';
+import { useI18n } from '../hooks/useI18n';
+import { useScopedData } from '../hooks/useScopedData';
+import { useAppStore } from '../stores/useAppStore';
+import { todayIso } from '../utils/date';
+
+type TabKey = 'ARRIVALS' | 'IN_HOUSE' | 'DEPARTURES' | 'PENDING';
+
+export const FrontDeskPage: React.FC = () => {
+  const { t, locale, money } = useI18n();
+  const navigate = useNavigate();
+  const { reservations, rooms } = useScopedData();
+  const performCheckIn = useAppStore((s) => s.performCheckIn);
+  const performCheckOut = useAppStore((s) => s.performCheckOut);
+  const pushToast = useAppStore((s) => s.pushToast);
+
+  const [tab, setTab] = useState<TabKey>('ARRIVALS');
+  const today = todayIso();
+  const roomMap = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
+
+  const lists = useMemo(() => ({
+    ARRIVALS: reservations.filter((r) => r.arrivalDate === today && (r.status === 'CONFIRMED' || r.status === 'PENDING')),
+    IN_HOUSE: reservations.filter((r) => r.status === 'CHECKED_IN'),
+    DEPARTURES: reservations.filter((r) => r.departureDate === today && r.status === 'CHECKED_IN'),
+    PENDING: reservations.filter((r) => r.status === 'PENDING' || r.status === 'HELD'),
+  }), [reservations, today]);
+
+  const activeRows = lists[tab];
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title={t('nav_front_desk')}
+        subtitle={`Ngày kinh doanh ${today} · Kiểm tra điều kiện phòng sạch trước khi nhận phòng`}
+        actions={
+          <button type="button" onClick={() => navigate(`/${locale}/reservations/new`)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0066FF] text-white text-xs font-semibold hover:bg-blue-700">
+            <Plus className="w-3.5 h-3.5" /> Walk-in Booking
+          </button>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 w-fit">
+        {([
+          ['ARRIVALS', `Khách đến (${lists.ARRIVALS.length})`],
+          ['IN_HOUSE', `Đang ở (${lists.IN_HOUSE.length})`],
+          ['DEPARTURES', `Trả phòng (${lists.DEPARTURES.length})`],
+          ['PENDING', `Chờ xác nhận (${lists.PENDING.length})`],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap ${
+              tab === key ? 'bg-white dark:bg-slate-900 text-[#10233F] dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 border-b border-slate-200 dark:border-slate-700">
+              <tr>
+                <th className="py-2.5 px-3 text-left font-medium">Mã</th>
+                <th className="py-2.5 px-3 text-left font-medium">Khách hàng</th>
+                <th className="py-2.5 px-3 text-left font-medium">Phòng & Vệ sinh</th>
+                <th className="py-2.5 px-3 text-left font-medium">Lưu trú</th>
+                <th className="py-2.5 px-3 text-right font-medium">Còn lại</th>
+                <th className="py-2.5 px-3 text-left font-medium">{t('status')}</th>
+                <th className="py-2.5 px-3 text-right font-medium">{t('actions')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {activeRows.length === 0 ? (
+                <tr><td colSpan={7} className="py-10 text-center text-slate-500">{t('no_data')}</td></tr>
+              ) : (
+                activeRows.map((r) => {
+                  const rm = roomMap.get(r.physicalRoomId ?? '');
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="py-2.5 px-3 font-mono-num">
+                        <button type="button" onClick={() => navigate(`/${locale}/reservations/${r.id}`)} className="text-[#0066FF] hover:underline">
+                          {r.reservationNumber}
+                        </button>
+                      </td>
+                      <td className="py-2.5 px-3 font-medium">{r.guestName}</td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono-num font-semibold">{rm?.roomNumber ?? '—'}</span>
+                          {rm && <StatusBadge status={rm.housekeepingStatus} compact />}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 tabular-nums">{r.arrivalDate} → {r.departureDate}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums font-medium">{money(r.outstandingBalanceVnd)}</td>
+                      <td className="py-2.5 px-3"><StatusBadge status={r.status} compact /></td>
+                      <td className="py-2.5 px-3 text-right">
+                        {(tab === 'ARRIVALS' || tab === 'PENDING') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const out = performCheckIn(r.id);
+                              pushToast(out.ok ? 'success' : 'error', out.message);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0D9488] text-white font-semibold hover:opacity-90"
+                          >
+                            <KeyRound className="w-3 h-3" /> Check-in
+                          </button>
+                        )}
+                        {(tab === 'IN_HOUSE' || tab === 'DEPARTURES') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const out = performCheckOut(r.id);
+                              pushToast(out.ok ? 'success' : 'error', out.message);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#10233F] text-white font-semibold hover:opacity-90"
+                          >
+                            <LogOut className="w-3 h-3" /> Check-out
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
