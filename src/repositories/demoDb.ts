@@ -2,6 +2,7 @@ import { APP_CONFIG } from '../config/app';
 import { generateB2BSeed } from '../data/seeds/b2bSeed';
 import { generateDemoDatabase, SCHEMA_VERSION } from '../data/seeds/demoSeed';
 import { generateMarketplaceSeed } from '../data/seeds/marketplaceSeed';
+import { generateV13Seed } from '../data/seeds/v13Seed';
 import type { DemoDatabase, OnboardingDraft } from '../types/domain';
 
 const STORE_NAME = 'app_state';
@@ -24,6 +25,15 @@ function ensureMarketplaceSlice(db: DemoDatabase): DemoDatabase {
       marketplace: {
         ...nextDb.marketplace,
         b2b: generateB2BSeed(nextDb, nextDb.marketplace),
+      },
+    };
+  }
+  if (nextDb.marketplace && !nextDb.marketplace.v13) {
+    nextDb = {
+      ...nextDb,
+      marketplace: {
+        ...nextDb.marketplace,
+        v13: generateV13Seed(nextDb, nextDb.marketplace),
       },
     };
   }

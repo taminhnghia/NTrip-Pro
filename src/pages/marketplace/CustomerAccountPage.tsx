@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Heart, MessageSquare, QrCode, ShoppingBag, Ticket, Users } from 'lucide-react';
+import { CheckCircle2, Heart, MessageSquare, QrCode, Repeat, ShoppingBag, Sparkles, Ticket, Users, Wallet } from 'lucide-react';
 import { ListingCard } from '../../components/marketplace/ListingCard';
 import { useI18n } from '../../hooks/useI18n';
 import { MarketplaceLayout } from '../../layouts/MarketplaceLayout';
@@ -8,12 +8,19 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
 import { formatCurrency } from '../../utils/currency';
 
-type AccountTab = 'orders' | 'quotes' | 'wishlist' | 'messages' | 'vouchers';
+type AccountTab = 'orders' | 'reorder' | 'loyalty' | 'quotes' | 'wishlist' | 'messages' | 'vouchers';
 
 export function CustomerAccountPage() {
   const { locale } = useI18n();
   const { db, currency, pushToast } = useAppStore();
-  const { activeCustomerId, acceptQuotationAndConvert, sendMessage } = useMarketplaceStore();
+  const {
+    activeCustomerId,
+    acceptQuotationAndConvert,
+    sendMessage,
+    quickReorderPreference,
+    toggleRecurringBooking,
+    issueLoyaltyForOrder,
+  } = useMarketplaceStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = (searchParams.get('tab') as AccountTab) || 'orders';
   const [msgText, setMsgText] = useState('');
@@ -26,13 +33,19 @@ export function CustomerAccountPage() {
   const myWishlist = mkt.listings.filter((l) => customer.wishlistIds.includes(l.id));
   const myRfqs = mkt.rfqs.filter((r) => r.customerId === customer.id || r.id === 'rfq-group-80');
   const myConvs = mkt.conversations.filter((c) => c.customerId === customer.id);
+  const myPrefs = mkt.v13?.savedPreferences.filter((p) => p.customerId === customer.id) ?? [];
+  const myRecurring = mkt.v13?.recurringBookings.filter((r) => r.customerId === customer.id) ?? [];
+  const myLoyalty = mkt.v13?.loyaltyAccounts.filter((a) => a.customerId === customer.id) ?? [];
+  const myPackages = mkt.v13?.packageBalances.filter((p) => p.customerId === customer.id) ?? [];
 
   const tabs: { id: AccountTab; label: string; icon: typeof ShoppingBag }[] = [
     { id: 'orders', label: 'Đơn hàng & Vé QR', icon: ShoppingBag },
+    { id: 'reorder', label: 'Đặt lại 1 chạm', icon: Repeat },
+    { id: 'loyalty', label: 'Ví điểm & Gói', icon: Wallet },
     { id: 'quotes', label: 'Báo giá đoàn (RFQ)', icon: Users },
     { id: 'wishlist', label: 'Yêu thích', icon: Heart },
     { id: 'messages', label: 'Tin nhắn', icon: MessageSquare },
-    { id: 'vouchers', label: 'Voucher & Hạng', icon: Ticket },
+    { id: 'vouchers', label: 'Voucher', icon: Ticket },
   ];
 
   return (
@@ -43,9 +56,14 @@ export function CustomerAccountPage() {
             <div className="text-xs text-slate-500">Tài khoản du khách · Hạng {customer.tier} · {customer.loyaltyPoints} điểm</div>
             <h1 className="text-3xl font-bold tracking-tight mt-1">{customer.fullName}</h1>
           </div>
-          <Link to={`/${locale}/request-quote`} className="text-sm font-semibold text-[#0066FF] hover:underline">
-            + Tạo yêu cầu báo giá đoàn
-          </Link>
+          <div className="flex items-center gap-4 text-sm font-semibold">
+            <Link to={`/${locale}/build-your-trip`} className="text-slate-700 dark:text-slate-200 hover:underline">
+              Hành trình của tôi
+            </Link>
+            <Link to={`/${locale}/request-quote`} className="text-[#0066FF] hover:underline">
+              + Tạo báo giá đoàn
+            </Link>
+          </div>
         </div>
 
         <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -81,6 +99,16 @@ export function CustomerAccountPage() {
                         <span className="text-xs text-slate-500 ml-2">{ord.bookingSource} · {ord.createdAt.slice(0, 10)}</span>
                       </div>
                       <div className="flex items-center gap-3 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = issueLoyaltyForOrder(ord.id);
+                            pushToast(res.ok ? 'success' : 'info', res.message);
+                          }}
+                          className="text-emerald-700 font-semibold hover:underline"
+                        >
+                          + Tích điểm
+                        </button>
                         <span className="font-semibold text-[#0066FF]">{ord.status}</span>
                         <span className="font-bold text-sm tabular-nums">{formatCurrency(ord.totalVnd, currency)}</span>
                       </div>
@@ -101,6 +129,102 @@ export function CustomerAccountPage() {
                   </div>
                 ))
               )}
+            </div>
+          )}
+
+          {tab === 'reorder' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-3">
+                <h2 className="text-base font-bold">Sở thích đã lưu (Quick Reorder)</h2>
+                {myPrefs.map((pref) => (
+                  <div key={pref.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="font-semibold text-sm">{pref.label}</div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        {pref.selectedOptions.map((o) => o.labels.join(', ')).join(' · ') || pref.notes || pref.category}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = quickReorderPreference(pref.id);
+                        pushToast(res.ok ? 'success' : 'error', res.message);
+                      }}
+                      className="px-4 py-2 rounded-lg bg-[#0066FF] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                    >
+                      Đặt lại 1 chạm
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-3">
+                <h2 className="text-base font-bold">Lịch đặt định kỳ (Recurring)</h2>
+                {myRecurring.map((rule) => (
+                  <div key={rule.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="font-semibold text-sm">{rule.title}</div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        {rule.pattern} · {rule.preferredTime} · Kế tiếp: {rule.nextOccurrenceDate} · {rule.mode === 'REMINDER_ONLY' ? 'Chỉ nhắc lịch' : 'Cần xác nhận'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = toggleRecurringBooking(rule.id, !rule.active);
+                        pushToast('info', res.message);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                        rule.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {rule.active ? 'Đang bật' : 'Tạm dừng'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'loyalty' && (
+            <div className="space-y-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {myLoyalty.map((acc) => (
+                  <div key={acc.id} className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between">
+                    <div>
+                      <div className="text-xs text-slate-500 uppercase tracking-wider">{acc.scope}</div>
+                      <div className="font-bold text-lg mt-1">{acc.scopeEntityId === 'ntrip-pro' ? 'NTrip Pro Membership' : 'ROAR Farm Member'}</div>
+                      <div className="text-xs text-slate-500 mt-1">Hạng: {acc.tier} · HSD: {acc.expiresAt}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-3xl font-bold text-[#0066FF] tabular-nums">{acc.pointsBalance.toLocaleString('vi-VN')}</div>
+                      <div className="text-xs text-slate-500">điểm khả dụng</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div>
+                <h2 className="text-base font-bold mb-3 inline-flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#0066FF]" /> Gói buổi dịch vụ còn hạn ({myPackages.length})
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {myPackages.slice(0, 6).map((pkg) => {
+                    const left = Math.max(0, pkg.totalSessions - pkg.usedSessions);
+                    return (
+                      <div key={pkg.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                        <div className="font-semibold text-sm">{pkg.title}</div>
+                        <div className="text-xs text-slate-500 mt-1 tabular-nums">
+                          Còn {left}/{pkg.totalSessions} buổi · HSD: {pkg.expiresAt}
+                        </div>
+                        <div className="mt-2 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div className="h-full bg-[#0066FF]" style={{ width: `${Math.round((left / pkg.totalSessions) * 100)}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 

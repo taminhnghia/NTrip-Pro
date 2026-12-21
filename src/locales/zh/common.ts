@@ -270,4 +270,23 @@ export const zh: TranslationDict = {
   err_capacity_exceeded: '请求数量超过可用库存。',
   err_vehicle_conflict: '所选时间段车辆不可用。',
   err_partnership_suspended: '合作关系当前已暂停。',
+
+  // v1.3.0 Multi-Service Marketplace & Universal Booking Engine
+  nav_group_multiservice: '多业态中心 (v1.3)',
+  nav_venues: '综合体与部门',
+  nav_catalog: '商品与菜单',
+  nav_kitchen: '厨显系统 (KDS)',
+  nav_resources: '共享资源日历',
+  nav_tables: '餐桌地图',
+  nav_workshops: '手作课程排期',
+  nav_staff_schedule: '人员排班',
+  nav_qr_menus: 'QR 触点管理',
+  nav_loyalty: '会员与积分钱包',
+  nav_dept_revenue: '部门营收核算',
+  v13_hero_title: '一键触达，万般体验。',
+  v13_hero_subtitle: '今天想体验什么？',
+  v13_build_your_trip: '定制行程',
+  v13_quick_reorder: '一键复购',
+  v13_nearby: '附近推荐',
+  v13_destination: '目的地',
 };

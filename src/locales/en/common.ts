@@ -270,4 +270,23 @@ export const en: TranslationDict = {
   err_capacity_exceeded: 'Requested quantity exceeds available inventory.',
   err_vehicle_conflict: 'Vehicle is unavailable for the selected time window.',
   err_partnership_suspended: 'This partnership is currently suspended.',
+
+  // v1.3.0 Multi-Service Marketplace & Universal Booking Engine
+  nav_group_multiservice: 'Multi-Service (v1.3)',
+  nav_venues: 'Venues & Units',
+  nav_catalog: 'Catalog & Menus',
+  nav_kitchen: 'Kitchen Display (KDS)',
+  nav_resources: 'Shared Resources',
+  nav_tables: 'Table Map',
+  nav_workshops: 'Workshop Sessions',
+  nav_staff_schedule: 'Staff Schedule',
+  nav_qr_menus: 'QR Entry Points',
+  nav_loyalty: 'Loyalty & Wallets',
+  nav_dept_revenue: 'Department Revenue',
+  v13_hero_title: 'One Tap. Infinite Experiences.',
+  v13_hero_subtitle: 'What would you like to experience today?',
+  v13_build_your_trip: 'Build Your Trip',
+  v13_quick_reorder: 'Quick Reorder',
+  v13_nearby: 'Nearby',
+  v13_destination: 'Destination',
 };

@@ -270,4 +270,23 @@ export const ja: TranslationDict = {
   err_capacity_exceeded: '在庫数を超える数量が指定されています。',
   err_vehicle_conflict: '指定時間帯に車両を利用できません。',
   err_partnership_suspended: 'この提携関係は一時停止中です。',
+
+  // v1.3.0 Multi-Service Marketplace & Universal Booking Engine
+  nav_group_multiservice: 'マルチサービス (v1.3)',
+  nav_venues: '施設・部門管理',
+  nav_catalog: '商品・メニュー',
+  nav_kitchen: 'キッチン表示 (KDS)',
+  nav_resources: '共有リソース',
+  nav_tables: 'テーブルマップ',
+  nav_workshops: 'ワークショップ日程',
+  nav_staff_schedule: 'スタッフ予定',
+  nav_qr_menus: 'QRエントリー管理',
+  nav_loyalty: '会員・ポイント',
+  nav_dept_revenue: '部門別売上',
+  v13_hero_title: 'ワンタップで、多彩な体験を。',
+  v13_hero_subtitle: '今日はどんな体験をお探しですか？',
+  v13_build_your_trip: '旅を組み立てる',
+  v13_quick_reorder: 'ワンタップ再注文',
+  v13_nearby: '現在地周辺',
+  v13_destination: '目的地',
 };

@@ -7,7 +7,6 @@ import {
   reverseCommissionForSubOrder,
 } from '../services/commissionService';
 import {
-  createDistributionRequest,
   expireOverdueDistributions,
   rejectAndRetryDistribution,
 } from '../services/distributionService';
@@ -25,12 +24,23 @@ import {
 import { generateEligibleRecommendations } from '../services/guestJourneyService';
 import { validateGuestSession } from '../services/guestSessionService';
 import {
+  acceptFulfillmentGroup,
+  assignFulfillmentGroup,
   atomicAcceptPartnerSubOrder,
   buildFulfillmentGroups,
+  cancelFulfillmentGroup,
+  completeFulfillmentGroup,
+  createDistributionsForFulfillmentGroups,
   deriveParentOrderStatus,
+  refundFulfillmentGroup,
+  rejectFulfillmentGroup,
   validateCartInventoryAtomic,
 } from '../services/transactionEngine';
+import { calculateConfiguredProductPrice, validateQuickReorder } from '../services/productPricingService';
+import { buildResourceAllocationRecord, checkSharedResourceAvailability } from '../services/sharedResourceService';
+import { allocateSharedExpense, issueLoyaltyPoints } from '../services/departmentFinanceService';
 import { generateB2BSeed } from '../data/seeds/b2bSeed';
+import { generateV13Seed } from '../data/seeds/v13Seed';
 import type { DemoDatabase, Reservation, ReservationServiceLine } from '../types/domain';
 import type {
   CartItem,
@@ -53,6 +63,19 @@ import type {
   ResellerProduct,
   UserAccountType,
 } from '../types/v12';
+import type {
+  IndustryCategoryConfig,
+  KitchenTicket,
+  KitchenTicketStatus,
+  OptionSelectionSnapshot,
+  ProductMaster,
+  RestaurantTable,
+  SavedCustomerPreference,
+  SharedExpenseAllocation,
+  StorefrontBlock,
+  StorefrontThemeId,
+  TripItinerary,
+} from '../types/v13';
 import { daysBetween, todayIso } from '../utils/date';
 import { useAppStore } from './useAppStore';
 
@@ -232,6 +255,72 @@ interface MarketplaceUiState {
     address: string;
     description: string;
   }) => MarketplaceActionResult;
+
+  // v1.3.0 Independent FulfillmentGroup actions
+  runFulfillmentGroupAction: (params: {
+    action: 'ACCEPT' | 'REJECT' | 'ASSIGN' | 'COMPLETE' | 'CANCEL' | 'REFUND';
+    orderId: string;
+    subOrderId: string;
+    fulfillmentGroupId: string;
+    partnerId?: string;
+    serviceUnitId?: string;
+    newPartnerId?: string;
+    refundAmountVnd?: number;
+    expectedVersion?: number;
+    idempotencyKey?: string;
+  }) => MarketplaceActionResult;
+
+  // v1.3.0 Multi-Service Commerce, KDS, Catalog, Shared Resources, Loyalty, Itinerary & Admin Config
+  addProductToCart: (input: {
+    productId: string;
+    quantity: number;
+    selectedValueIdsByGroup: Record<string, string[]>;
+    startDate: string;
+    endDate: string;
+    tableId?: string;
+    resourceId?: string;
+    notes?: string;
+    orderMode?: KitchenTicket['orderMode'];
+    requestedServingAt?: string;
+    createKdsTicket?: boolean;
+  }) => MarketplaceActionResult;
+  createKitchenTicket: (ticket: Omit<KitchenTicket, 'id' | 'createdAt'>) => MarketplaceActionResult;
+  updateKitchenTicketStatus: (ticketId: string, status: KitchenTicketStatus) => MarketplaceActionResult;
+  toggleProductSoldOut: (productId: string, soldOut: boolean) => MarketplaceActionResult;
+  upsertProduct: (product: ProductMaster) => MarketplaceActionResult;
+  bulkUpdateProductPrices: (serviceUnitId: string, percentDelta: number) => MarketplaceActionResult;
+  updateTableStatus: (tableId: string, status: RestaurantTable['status']) => MarketplaceActionResult;
+  allocateSharedResourceAction: (input: {
+    resourceId: string;
+    serviceUnitId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    unitsRequested?: number;
+    note?: string;
+  }) => MarketplaceActionResult;
+  bookWorkshopSession: (sessionId: string, participants: number, customerName: string) => MarketplaceActionResult;
+  issueLoyaltyForOrder: (orderId: string, scopeEntityId?: string) => MarketplaceActionResult;
+  toggleRecurringBooking: (ruleId: string, active: boolean) => MarketplaceActionResult;
+  saveTripItinerary: (itinerary: TripItinerary) => MarketplaceActionResult;
+  saveCustomerPreference: (pref: Omit<SavedCustomerPreference, 'id' | 'updatedAt'>) => MarketplaceActionResult;
+  quickReorderPreference: (preferenceId: string, confirmedNewPrice?: boolean) => MarketplaceActionResult;
+  createSharedExpenseAllocation: (input: {
+    expenseTitle: string;
+    totalAmountVnd: number;
+    method: SharedExpenseAllocation['method'];
+    targets: { serviceUnitId: string; weight: number }[];
+    periodLabel: string;
+  }) => MarketplaceActionResult;
+  saveVenueStorefrontConfig: (input: {
+    venueId: string;
+    themeId: StorefrontThemeId;
+    primaryColor: string;
+    accentColor: string;
+    blocks: StorefrontBlock[];
+    published: boolean;
+  }) => MarketplaceActionResult;
+  updateIndustryConfig: (configId: string, patch: Partial<IndustryCategoryConfig>) => MarketplaceActionResult;
 }
 
 function buildPmsReservationForListing(
@@ -547,18 +636,26 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
       return { ok: false, errorCode: invCheck.code, message: invCheck.message };
     }
 
-    // Check suspended B2B relationships for reseller/direct items if applicable
-    const suspendedPairs = new Set(
-      (mkt.b2b?.relationships ?? [])
+    // Enforce suspended/terminated B2B reseller partnership blocking directly in checkout
+    const relationships = mkt.b2b?.relationships ?? [];
+    const suspendedSupplierIds = new Set(
+      relationships
         .filter((r) => r.status === 'SUSPENDED' || r.status === 'TERMINATED')
         .map((r) => r.supplierPartnerId),
     );
-    const hasBlockedPartner = mkt.cart.items.find((ci) => {
+    const blockedResellerItem = mkt.cart.items.find((ci) => {
+      const rpId = typeof ci.metadata?.resellerProductId === 'string' ? ci.metadata.resellerProductId : undefined;
+      if (rpId) {
+        const rp = mkt.b2b?.resellerProducts.find((r) => r.id === rpId);
+        if (!rp || !rp.enabled) return true;
+        const rel = relationships.find((r) => r.id === rp.relationshipId);
+        return !rel || rel.status !== 'ACTIVE';
+      }
       const p = mkt.partners.find((pt) => pt.id === ci.partnerId);
-      return p && !p.active && suspendedPairs.has(p.id);
+      return Boolean(p && (!p.active || p.approvalStatus === 'SUSPENDED') && suspendedSupplierIds.has(p.id));
     });
-    if (hasBlockedPartner) {
-      return { ok: false, errorCode: 'PARTNERSHIP_SUSPENDED', message: `Đối tác "${hasBlockedPartner.title}" hiện đang tạm ngưng hoạt động.` };
+    if (blockedResellerItem) {
+      return { ok: false, errorCode: 'PARTNERSHIP_SUSPENDED', message: `Quan hệ hợp tác bán chéo cho "${blockedResellerItem.title}" đang bị tạm ngưng hoặc đã chấm dứt.` };
     }
 
     const nowIso = new Date().toISOString();
@@ -648,48 +745,34 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
             };
           }
         }
-        if ((item.category === 'MOTORBIKE' || item.category === 'CAR') && item.vehicleId) {
-          const rentalBooking: VehicleRentalBooking = {
-            id: `vrb-${subId}-${item.id}`,
-            vehicleId: item.vehicleId,
-            partnerId,
-            orderId,
-            subOrderId: subId,
-            pickupAt: item.startDate.includes('T') ? item.startDate : `${item.startDate}T09:00:00`,
-            returnAt: item.endDate.includes('T') ? item.endDate : `${item.endDate}T09:00:00`,
-            billingMode: 'PER_24H',
-            deliveryRequested: item.deliveryFeeVnd > 0,
-            rentalSubtotalVnd: item.subtotalVnd,
-            deliveryFeeVnd: item.deliveryFeeVnd,
-            discountVnd: 0,
-            status: 'RESERVED',
-            depositVnd: item.depositVnd,
-          };
-          newVehicleRentals.unshift(rentalBooking);
+        if (item.category === 'MOTORBIKE' || item.category === 'CAR') {
+          // PHASE A CRITICAL FIX: Create one explicit VehicleRentalBooking per distinct physical vehicle allocated
+          const itemAllocs = invCheck.vehicleAllocations.filter((va) => va.cartItemId === item.id);
+          const perVehicleSubtotal = itemAllocs.length > 0 ? Math.round(item.subtotalVnd / itemAllocs.length) : item.subtotalVnd;
+          const perVehicleDeposit = itemAllocs.length > 0 ? Math.round(item.depositVnd / itemAllocs.length) : item.depositVnd;
+          const perVehicleDelivery = itemAllocs.length > 0 ? Math.round(item.deliveryFeeVnd / itemAllocs.length) : item.deliveryFeeVnd;
+          for (const alloc of itemAllocs) {
+            const rentalBooking: VehicleRentalBooking = {
+              id: `vrb-${subId}-${alloc.vehicleId}-${item.id}`,
+              vehicleId: alloc.vehicleId,
+              partnerId,
+              orderId,
+              subOrderId: subId,
+              pickupAt: alloc.pickupAt,
+              returnAt: alloc.returnAt,
+              billingMode: item.billingMode ?? 'PER_24H',
+              deliveryRequested: item.deliveryFeeVnd > 0,
+              deliveryAddress: item.deliveryAddress,
+              rentalSubtotalVnd: perVehicleSubtotal,
+              deliveryFeeVnd: perVehicleDelivery,
+              discountVnd: 0,
+              status: 'RESERVED',
+              depositVnd: perVehicleDeposit,
+            };
+            newVehicleRentals.unshift(rentalBooking);
+          }
         }
       }
-
-      const distReq = createDistributionRequest({
-        id: `dist-${subId}`,
-        requestNumber: `DR-${String(Date.now()).slice(-5)}${idx + 1}`,
-        orderId,
-        subOrderId: subId,
-        customerId: get().activeCustomerId,
-        customerName: customer.name,
-        category: primaryItem.category,
-        destinationId: partner?.destinationId ?? mkt.destinations[0].id,
-        title: primaryItem.title,
-        startDate: primaryItem.startDate.slice(0, 10),
-        endDate: primaryItem.endDate.slice(0, 10),
-        quantity: primaryItem.quantity,
-        budgetVnd: subSubtotal,
-        requestedMode: primaryItem.distributionMode,
-        preferredPartnerId: partnerId,
-        autoAssignConsent: Boolean(primaryItem.autoAssignConsent),
-        partners: mkt.partners,
-        nowIso,
-      });
-      newDistributions.unshift(distReq);
 
       const provisionalSub: PartnerSubOrder = {
         id: subId,
@@ -726,10 +809,8 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
         commissionAmountVnd: 0,
         netPartnerPayoutVnd: subSubtotal - subDiscount,
         fulfillmentStatus: 'WAITING_PARTNER',
-        distributionRequestId: distReq.id,
         linkedReservationId: linkedReservationIds[0],
         linkedReservationIds,
-        responseDeadlineAt: distReq.currentDeadlineAt,
         bookingSource,
         version: 1,
         createdAt: nowIso,
@@ -753,8 +834,25 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
         totalDiscountVnd: subDiscount,
         platformRatePercent: provisionalSub.commissionRatePercent,
         reservationIdsByItemId,
+        vehicleAllocations: invCheck.vehicleAllocations,
         nowIso,
       });
+
+      // PHASE A CRITICAL FIX: Independent DistributionRequest per FulfillmentGroup (never primaryItem = items[0])
+      const groupDistributions = createDistributionsForFulfillmentGroups({
+        orderId,
+        subOrderId: subId,
+        customerId: get().activeCustomerId,
+        customerName: customer.name,
+        items,
+        groups: fulfillmentGroups,
+        mkt,
+        nowIso,
+      });
+      newDistributions.unshift(...groupDistributions);
+
+      provisionalSub.distributionRequestId = groupDistributions[0]?.id;
+      provisionalSub.responseDeadlineAt = groupDistributions[0]?.currentDeadlineAt;
 
       const allGroupsConfirmed = fulfillmentGroups.length > 0 && fulfillmentGroups.every((fg) => fg.fulfillmentStatus === 'CONFIRMED');
       const someGroupsConfirmed = fulfillmentGroups.some((fg) => fg.fulfillmentStatus === 'CONFIRMED');
@@ -1917,5 +2015,507 @@ export const useMarketplaceStore = create<MarketplaceUiState>((set, get) => ({
       };
     });
     return { ok: true, message: `Đã tạo ${created.length} gợi ý dịch vụ mô phỏng theo hành trình khách.` };
+  },
+
+  runFulfillmentGroupAction: (params) => {
+    const mkt = useAppStore.getState().db?.marketplace;
+    if (!mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const actor = get().getActorContext();
+    const targetPartnerId = params.partnerId ?? get().activePartnerId;
+    const basePayload = {
+      actor,
+      orderId: params.orderId,
+      subOrderId: params.subOrderId,
+      fulfillmentGroupId: params.fulfillmentGroupId,
+      partnerId: targetPartnerId,
+      serviceUnitId: params.serviceUnitId,
+      expectedVersion: params.expectedVersion,
+      idempotencyKey: params.idempotencyKey,
+      orders: mkt.orders,
+      distributions: mkt.distributionRequests,
+      newPartnerId: params.newPartnerId,
+      refundAmountVnd: params.refundAmountVnd,
+    };
+
+    const res =
+      params.action === 'ACCEPT' ? acceptFulfillmentGroup(basePayload)
+      : params.action === 'REJECT' ? rejectFulfillmentGroup(basePayload)
+      : params.action === 'ASSIGN' ? assignFulfillmentGroup(basePayload)
+      : params.action === 'COMPLETE' ? completeFulfillmentGroup(basePayload)
+      : params.action === 'CANCEL' ? cancelFulfillmentGroup(basePayload)
+      : refundFulfillmentGroup(basePayload);
+
+    if (!res.ok) return { ok: false, errorCode: res.code, message: res.message };
+    if (!res.idempotent) {
+      mutateDb((db, currMkt) => ({
+        ...db,
+        marketplace: {
+          ...currMkt,
+          orders: res.updatedOrders,
+          distributionRequests: res.updatedDistributions,
+        },
+      }));
+    }
+    return { ok: true, message: res.message };
+  },
+
+  addProductToCart: (input) => {
+    const db = useAppStore.getState().db;
+    const mkt = db?.marketplace;
+    if (!db || !mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
+    const product = v13.products.find((p) => p.id === input.productId);
+    if (!product) return { ok: false, message: 'Không tìm thấy sản phẩm/dịch vụ.' };
+    const priced = calculateConfiguredProductPrice({
+      product,
+      optionGroups: v13.optionGroups,
+      selectedValueIdsByGroup: input.selectedValueIdsByGroup,
+      quantity: input.quantity,
+    });
+    if (!priced.ok) {
+      return { ok: false, errorCode: priced.errorCode, message: priced.message ?? 'Cấu hình tùy chọn chưa hợp lệ.' };
+    }
+
+    const unit = v13.serviceUnits.find((u) => u.id === product.serviceUnitId);
+    const partnerId = unit?.partnerId ?? mkt.partners[0].id;
+    const nowIso = new Date().toISOString();
+    const cartItem: CartItem = {
+      id: `ci-v13-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      listingId: product.id,
+      partnerId,
+      venueId: product.venueId,
+      serviceUnitId: product.serviceUnitId,
+      productId: product.id,
+      tableId: input.tableId,
+      resourceId: input.resourceId,
+      selectedOptions: priced.snapshots,
+      category: product.category,
+      title: priced.snapshots.length > 0
+        ? `${product.name} (${priced.snapshots.map((s) => s.labels.join(', ')).join(' · ')})`
+        : product.name,
+      imageUrl: product.imageUrl,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      quantity: input.quantity,
+      adults: input.quantity,
+      children: 0,
+      unitPriceVnd: priced.unitPriceVnd,
+      subtotalVnd: priced.lineTotalVnd,
+      depositVnd: 0,
+      deliveryFeeVnd: 0,
+      discountVnd: 0,
+      distributionMode: 'DIRECT_BOOKING',
+      bookingSource: 'PARTNER_DIRECT_WEBSITE',
+    };
+
+    mutateDb((curr, currMkt) => {
+      const currV13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      const nextTickets = [...currV13.kitchenTickets];
+      if (input.createKdsTicket && product.kitchenStation) {
+        const servingIso = input.requestedServingAt ?? new Date(Date.now() + product.prepMinutes * 60000).toISOString();
+        const isScheduled = new Date(servingIso).getTime() - Date.now() > 45 * 60000;
+        nextTickets.unshift({
+          id: `kds-${Date.now()}`,
+          orderNumber: `QR-${String(Date.now()).slice(-5)}`,
+          venueId: product.venueId,
+          serviceUnitId: product.serviceUnitId,
+          station: product.kitchenStation,
+          orderMode: input.orderMode ?? (input.tableId ? 'DINE_IN' : 'TAKEAWAY'),
+          tableRef: input.tableId ? `Bàn ${input.tableId}` : undefined,
+          productName: product.name,
+          quantity: input.quantity,
+          optionsSummary: priced.snapshots.map((s) => s.labels.join(', ')).join(' · ') || 'Tiêu chuẩn',
+          notes: input.notes,
+          requestedServingAt: servingIso,
+          leadTimeMinutes: product.prepMinutes,
+          status: isScheduled ? 'SCHEDULED' : 'RECEIVED',
+          priority: 'NORMAL',
+          createdAt: nowIso,
+        });
+      }
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          cart: {
+            ...currMkt.cart,
+            items: [...currMkt.cart.items, cartItem],
+            updatedAt: nowIso,
+          },
+          v13: {
+            ...currV13,
+            kitchenTickets: nextTickets,
+          },
+        },
+      };
+    });
+    return { ok: true, message: `Đã thêm "${product.name}" (${priced.lineTotalVnd.toLocaleString('vi-VN')}₫).`, id: cartItem.id };
+  },
+
+  createKitchenTicket: (ticket) => {
+    const id = `kds-${Date.now()}`;
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            kitchenTickets: [{ ...ticket, id, createdAt: new Date().toISOString() }, ...v13.kitchenTickets],
+          },
+        },
+      };
+    });
+    return { ok: true, message: 'Đã chuyển ticket tới KDS.', id };
+  },
+
+  updateKitchenTicketStatus: (ticketId, status) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            kitchenTickets: v13.kitchenTickets.map((t) => (t.id === ticketId ? { ...t, status } : t)),
+          },
+        },
+      };
+    });
+    return { ok: true, message: `Đã cập nhật trạng thái bếp: ${status}.` };
+  },
+
+  toggleProductSoldOut: (productId, soldOut) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            products: v13.products.map((p) => (p.id === productId ? { ...p, soldOut } : p)),
+          },
+        },
+      };
+    });
+    return { ok: true, message: soldOut ? 'Đã đánh dấu hết món.' : 'Đã mở bán trở lại.' };
+  },
+
+  upsertProduct: (product) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      const exists = v13.products.some((p) => p.id === product.id);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            products: exists ? v13.products.map((p) => (p.id === product.id ? product : p)) : [product, ...v13.products],
+          },
+        },
+      };
+    });
+    return { ok: true, message: `Đã lưu sản phẩm "${product.name}".`, id: product.id };
+  },
+
+  bulkUpdateProductPrices: (serviceUnitId, percentDelta) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            products: v13.products.map((p) =>
+              p.serviceUnitId === serviceUnitId
+                ? { ...p, retailPriceVnd: Math.max(1000, Math.round((p.retailPriceVnd * (100 + percentDelta)) / 100 / 1000) * 1000) }
+                : p,
+            ),
+          },
+        },
+      };
+    });
+    return { ok: true, message: `Đã điều chỉnh giá hàng loạt (${percentDelta >= 0 ? '+' : ''}${percentDelta}%).` };
+  },
+
+  updateTableStatus: (tableId, status) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            restaurantTables: v13.restaurantTables.map((tb) => (tb.id === tableId ? { ...tb, status } : tb)),
+          },
+        },
+      };
+    });
+    return { ok: true, message: `Đã cập nhật trạng thái bàn: ${status}.` };
+  },
+
+  allocateSharedResourceAction: (input) => {
+    const db = useAppStore.getState().db;
+    const mkt = db?.marketplace;
+    if (!db || !mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
+    const resource = v13.sharedResources.find((r) => r.id === input.resourceId);
+    const check = checkSharedResourceAvailability({
+      resource,
+      allocations: v13.resourceAllocations,
+      date: input.date,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      unitsRequested: input.unitsRequested,
+    });
+    if (!check.ok || !resource) {
+      return { ok: false, errorCode: check.code, message: check.message ?? 'Không thể đặt tài nguyên.' };
+    }
+    const rec = buildResourceAllocationRecord({
+      id: `ra-${Date.now()}`,
+      resource,
+      serviceUnitId: input.serviceUnitId,
+      orderId: `ord-res-${Date.now()}`,
+      fulfillmentGroupId: `fg-res-${Date.now()}`,
+      date: input.date,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      unitsReserved: input.unitsRequested,
+      note: input.note,
+    });
+    mutateDb((curr, currMkt) => {
+      const currV13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: { ...currV13, resourceAllocations: [rec, ...currV13.resourceAllocations] },
+        },
+      };
+    });
+    return { ok: true, message: `Đã giữ "${resource.name}" (${input.startTime}–${input.endTime}, dọn đến ${rec.bufferEndTime}).`, id: rec.id };
+  },
+
+  bookWorkshopSession: (sessionId, participants, customerName) => {
+    const db = useAppStore.getState().db;
+    const mkt = db?.marketplace;
+    if (!db || !mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
+    const session = v13.workshopSessions.find((w) => w.id === sessionId);
+    if (!session) return { ok: false, message: 'Không tìm thấy buổi workshop.' };
+    if (session.status !== 'OPEN' || session.bookedCount + participants > session.capacity) {
+      return { ok: false, errorCode: 'CAPACITY_EXCEEDED', message: `Lớp chỉ còn ${Math.max(0, session.capacity - session.bookedCount)} chỗ trống.` };
+    }
+    mutateDb((curr, currMkt) => {
+      const currV13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...currV13,
+            workshopSessions: currV13.workshopSessions.map((w) => {
+              if (w.id !== sessionId) return w;
+              const nextBooked = w.bookedCount + participants;
+              return { ...w, bookedCount: nextBooked, status: nextBooked >= w.capacity ? 'FULL' : 'OPEN' };
+            }),
+          },
+        },
+      };
+    });
+    return { ok: true, message: `Đã giữ ${participants} chỗ Workshop "${session.title}" cho ${customerName}.` };
+  },
+
+  issueLoyaltyForOrder: (orderId, scopeEntityId = 'ntrip-pro') => {
+    const db = useAppStore.getState().db;
+    const mkt = db?.marketplace;
+    if (!db || !mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const order = mkt.orders.find((o) => o.id === orderId);
+    if (!order) return { ok: false, message: 'Không tìm thấy đơn hàng.' };
+    const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
+    const account = v13.loyaltyAccounts.find((a) => a.customerId === order.customerId && a.scopeEntityId === scopeEntityId) ?? v13.loyaltyAccounts[0];
+    if (!account) return { ok: false, message: 'Không tìm thấy ví điểm thành viên.' };
+    const res = issueLoyaltyPoints(account, order.id, order.subtotalVnd - order.discountVnd);
+    if (!res.ok) {
+      return { ok: false, errorCode: 'DUPLICATE_LOYALTY', message: 'Đơn hàng này đã được tích điểm trước đó.' };
+    }
+    mutateDb((curr, currMkt) => {
+      const currV13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...currV13,
+            loyaltyAccounts: currV13.loyaltyAccounts.map((a) => (a.id === account.id ? res.updated : a)),
+          },
+        },
+      };
+    });
+    return { ok: true, message: `Đã cộng +${res.pointsAdded} điểm cho đơn ${order.orderNumber}.` };
+  },
+
+  toggleRecurringBooking: (ruleId, active) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            recurringBookings: v13.recurringBookings.map((r) => (r.id === ruleId ? { ...r, active } : r)),
+          },
+        },
+      };
+    });
+    return { ok: true, message: active ? 'Đã bật lịch lặp lại.' : 'Đã tạm dừng lịch lặp lại.' };
+  },
+
+  saveTripItinerary: (itinerary) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      const exists = v13.itineraries.some((it) => it.id === itinerary.id);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            itineraries: exists
+              ? v13.itineraries.map((it) => (it.id === itinerary.id ? itinerary : it))
+              : [itinerary, ...v13.itineraries],
+          },
+        },
+      };
+    });
+    return { ok: true, message: `Đã lưu hành trình "${itinerary.title}".`, id: itinerary.id };
+  },
+
+  saveCustomerPreference: (pref) => {
+    const id = `pref-${Date.now()}`;
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            savedPreferences: [{ ...pref, id, updatedAt: new Date().toISOString() }, ...v13.savedPreferences],
+          },
+        },
+      };
+    });
+    return { ok: true, message: 'Đã lưu tùy chọn yêu thích.', id };
+  },
+
+  quickReorderPreference: (preferenceId, confirmedNewPrice = false) => {
+    const db = useAppStore.getState().db;
+    const mkt = db?.marketplace;
+    if (!db || !mkt) return { ok: false, message: 'Chưa tải dữ liệu.' };
+    const v13 = mkt.v13 ?? generateV13Seed(db, mkt);
+    const pref = v13.savedPreferences.find((p) => p.id === preferenceId);
+    if (!pref || !pref.productId) return { ok: false, message: 'Không tìm thấy mục đặt lại.' };
+    const product = v13.products.find((p) => p.id === pref.productId);
+    const prevUnitPrice = (product?.retailPriceVnd ?? 0) + pref.selectedOptions.reduce((s, o) => s + o.priceDeltaVnd, 0);
+    const check = validateQuickReorder({
+      previousUnitPriceVnd: prevUnitPrice,
+      product,
+      optionGroups: v13.optionGroups,
+      savedSnapshots: pref.selectedOptions,
+      quantity: 1,
+    });
+    if (check.requiresRenewedConfirmation && !confirmedNewPrice) {
+      return { ok: false, errorCode: 'PRICE_OR_OPTION_CHANGED', message: check.changes.join(' ') };
+    }
+    const selMap: Record<string, string[]> = {};
+    pref.selectedOptions.forEach((s: OptionSelectionSnapshot) => {
+      selMap[s.groupId] = s.valueIds;
+    });
+    return get().addProductToCart({
+      productId: pref.productId,
+      quantity: 1,
+      selectedValueIdsByGroup: selMap,
+      startDate: todayIso(),
+      endDate: todayIso(),
+      notes: pref.notes,
+      createKdsTicket: product?.productType === 'DRINK' || product?.productType === 'FOOD',
+    });
+  },
+
+  createSharedExpenseAllocation: (input) => {
+    const rec = allocateSharedExpense({
+      id: `exp-alloc-${Date.now()}`,
+      expenseTitle: input.expenseTitle,
+      totalAmountVnd: input.totalAmountVnd,
+      method: input.method,
+      targets: input.targets,
+      periodLabel: input.periodLabel,
+    });
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: { ...v13, sharedExpenses: [rec, ...v13.sharedExpenses] },
+        },
+      };
+    });
+    return { ok: true, message: `Đã phân bổ chi phí "${rec.expenseTitle}".`, id: rec.id };
+  },
+
+  saveVenueStorefrontConfig: (input) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            venues: v13.venues.map((v) =>
+              v.id === input.venueId
+                ? {
+                    ...v,
+                    themeId: input.themeId,
+                    primaryColor: input.primaryColor,
+                    accentColor: input.accentColor,
+                    blocks: input.blocks,
+                    published: input.published,
+                    version: v.version + 1,
+                    updatedAt: new Date().toISOString(),
+                  }
+                : v,
+            ),
+          },
+        },
+      };
+    });
+    return { ok: true, message: input.published ? 'Đã xuất bản giao diện cửa hàng.' : 'Đã lưu bản nháp cửa hàng.' };
+  },
+
+  updateIndustryConfig: (configId, patch) => {
+    mutateDb((curr, currMkt) => {
+      const v13 = currMkt.v13 ?? generateV13Seed(curr, currMkt);
+      return {
+        ...curr,
+        marketplace: {
+          ...currMkt,
+          v13: {
+            ...v13,
+            industryConfigs: v13.industryConfigs.map((c) => (c.id === configId ? { ...c, ...patch } : c)),
+          },
+        },
+      };
+    });
+    return { ok: true, message: 'Đã cập nhật cấu hình ngành hàng.' };
   },
 }));

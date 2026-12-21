@@ -7,10 +7,14 @@ import {
   Car,
   Coffee,
   Compass,
+  LocateFixed,
+  MapPin,
   Package,
   Plane,
+  Route,
   Search,
   Sparkles,
+  Store,
   Ticket,
   Users,
   Utensils,
@@ -35,10 +39,13 @@ const SEARCH_TABS = [
 export function MarketplaceHomePage() {
   const { locale, t } = useI18n();
   const navigate = useNavigate();
-  const { db } = useAppStore();
+  const { db, pushToast } = useAppStore();
   const mkt = db?.marketplace;
 
   const [tab, setTab] = useState<string>('stays');
+  const [discoveryMode, setDiscoveryMode] = useState<'NEARBY' | 'DESTINATION'>('DESTINATION');
+  const [selectedCity, setSelectedCity] = useState<string>('Tất cả');
+  const [geoStatus, setGeoStatus] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [startDate, setStartDate] = useState(addDaysIso(todayIso(), 3));
   const [endDate, setEndDate] = useState(addDaysIso(todayIso(), 5));
@@ -47,6 +54,8 @@ export function MarketplaceHomePage() {
   if (!mkt) return null;
 
   const published = mkt.listings.filter((l) => l.status === 'PUBLISHED');
+  const venues = mkt.v13?.venues.filter((v) => v.published) ?? [];
+  const filteredVenues = selectedCity === 'Tất cả' ? venues : venues.filter((v) => v.city === selectedCity);
   const popularDests = mkt.destinations.filter((d) => d.popular).slice(0, 8);
   const featuredStays = published.filter((l) => l.category === 'STAY').slice(0, 4);
   const dealListings = published.filter((l) => l.isDeal).slice(0, 4);
@@ -61,10 +70,32 @@ export function MarketplaceHomePage() {
   const isSectionEnabled = (key: string) =>
     mkt.homepageSections.find((s) => s.key === key)?.enabled ?? true;
 
+  const handleRequestLocation = () => {
+    setDiscoveryMode('NEARBY');
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setSelectedCity('Đà Lạt');
+      setGeoStatus('Trình duyệt không hỗ trợ định vị — đã chọn khu vực mẫu Đà Lạt.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      () => {
+        setSelectedCity('Đà Lạt');
+        setGeoStatus('Đã nhận vị trí gần bạn (mô phỏng khu vực Đà Lạt).');
+        pushToast('info', 'Đã bật chế độ khám phá gần bạn.');
+      },
+      () => {
+        setSelectedCity('Đà Lạt');
+        setGeoStatus('Chưa cấp quyền vị trí — bạn có thể chọn thành phố thủ công bên cạnh.');
+      },
+      { timeout: 4000 },
+    );
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const params = new URLSearchParams();
     if (query.trim()) params.set('q', query.trim());
+    else if (selectedCity !== 'Tất cả') params.set('q', selectedCity);
     if (startDate) params.set('start', startDate);
     if (endDate) params.set('end', endDate);
     params.set('guests', String(guests));
@@ -73,7 +104,7 @@ export function MarketplaceHomePage() {
 
   return (
     <MarketplaceLayout>
-      {/* Hero with Full-Bleed Local Photography & Search Console */}
+      {/* Hero with Full-Bleed Local Photography & One-Tap Lifestyle Search Console */}
       <section className="relative bg-[#10233F] overflow-hidden">
         <img
           src={HERO_ASSETS.marketplaceHero}
@@ -81,20 +112,67 @@ export function MarketplaceHomePage() {
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover opacity-65"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#10233F]/90 via-[#10233F]/45 to-[#10233F]/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#10233F]/92 via-[#10233F]/48 to-[#10233F]/30" />
 
-        <div className="relative max-w-7xl mx-auto px-4 py-16 lg:py-24">
-          <div className="max-w-2xl">
-            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.15]">
-              {t('mkt_hero_title')}
-            </h1>
-            <p className="mt-4 text-base sm:text-lg text-slate-200 leading-relaxed">
-              {t('mkt_hero_subtitle')}
-            </p>
+        <div className="relative max-w-7xl mx-auto px-4 py-14 lg:py-22">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-2xl">
+              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#00B8A9] mb-3">
+                NTrip Pro · v1.3 Multi-Service Ecosystem
+              </div>
+              <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.12]">
+                Một chạm. Vạn trải nghiệm.
+              </h1>
+              <p className="mt-3 text-base sm:text-lg text-slate-200 leading-relaxed">
+                Hôm nay bạn muốn trải nghiệm gì? Đặt phòng, cà phê, nhà hàng, spa, workshop, thể thao, thuê xe và hành trình trọn gói trên cùng một nền tảng.
+              </p>
+            </div>
+
+            {/* Discovery Mode Switcher */}
+            <div className="flex flex-wrap items-center gap-2 bg-white/10 backdrop-blur border border-white/15 p-1.5 rounded-xl self-start lg:self-end">
+              <button
+                type="button"
+                onClick={handleRequestLocation}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  discoveryMode === 'NEARBY' ? 'bg-white text-[#10233F]' : 'text-white hover:bg-white/10'
+                }`}
+              >
+                <LocateFixed className="w-3.5 h-3.5" /> Gần bạn
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscoveryMode('DESTINATION');
+                  setGeoStatus(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  discoveryMode === 'DESTINATION' ? 'bg-white text-[#10233F]' : 'text-white hover:bg-white/10'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5" /> Điểm đến
+              </button>
+              <select
+                value={selectedCity}
+                onChange={(e) => setSelectedCity(e.target.value)}
+                aria-label="Chọn thành phố"
+                className="h-8 px-2.5 rounded-lg bg-white/95 text-[#10233F] text-xs font-semibold outline-none"
+              >
+                <option value="Tất cả">Toàn quốc</option>
+                <option value="Đà Lạt">Đà Lạt</option>
+                <option value="Nha Trang">Nha Trang</option>
+                <option value="Hội An">Hội An</option>
+                <option value="Phú Quốc">Phú Quốc</option>
+                <option value="Đà Nẵng">Đà Nẵng</option>
+              </select>
+            </div>
           </div>
 
+          {geoStatus && (
+            <div className="mt-3 text-xs text-slate-200/90">{geoStatus}</div>
+          )}
+
           {/* Search Bar Card */}
-          <div className="mt-10 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-4 sm:p-5 border border-slate-200/70 dark:border-slate-800">
+          <div className="mt-8 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-4 sm:p-5 border border-slate-200/70 dark:border-slate-800">
             <div className="flex items-center gap-1 overflow-x-auto pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
               {SEARCH_TABS.map((item) => {
                 const Icon = item.icon;
@@ -115,6 +193,12 @@ export function MarketplaceHomePage() {
                   </button>
                 );
               })}
+              <Link
+                to={`/${locale}/build-your-trip`}
+                className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-[#FF681F] hover:bg-orange-50 dark:hover:bg-orange-950/30 whitespace-nowrap shrink-0"
+              >
+                <Route className="w-4 h-4" /> Tự thiết kế chuyến đi
+              </Link>
             </div>
 
             <form onSubmit={handleSearch} className="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -179,31 +263,77 @@ export function MarketplaceHomePage() {
 
       <div className="max-w-7xl mx-auto px-4 space-y-16 mt-12">
         {/* Quick Category Strip */}
-        <section className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+        <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
           {[
+            { to: `/${locale}/p/roar-farm/coffee`, icon: Coffee, title: 'Cà phê', sub: 'ROAR Farm' },
+            { to: `/${locale}/p/roar-farm/restaurant`, icon: Utensils, title: 'Nhà hàng', sub: 'Đặt bàn' },
+            { to: `/${locale}/p/roar-farm/spa`, icon: Sparkles, title: 'Spa', sub: 'Trị liệu' },
+            { to: `/${locale}/p/roar-farm/workshop`, icon: Store, title: 'Workshop', sub: '15 lớp học' },
             { to: `/${locale}/stays`, icon: Building2, title: 'Lưu trú', sub: '100 chỗ ở' },
-            { to: `/${locale}/tours`, icon: Compass, title: 'Tour', sub: '60 hành trình' },
-            { to: `/${locale}/vehicles?cat=MOTORBIKE`, icon: Bike, title: 'Xe máy', sub: '100 xe' },
-            { to: `/${locale}/vehicles?cat=CAR`, icon: Car, title: 'Ô tô', sub: '50 xe' },
-            { to: `/${locale}/restaurants`, icon: Utensils, title: 'Ẩm thực', sub: 'Nhà hàng' },
-            { to: `/${locale}/coffee`, icon: Coffee, title: 'Cà phê', sub: 'ROAR & Local' },
+            { to: `/${locale}/p/azure-bay-retreat/sports`, icon: Compass, title: 'Thể thao', sub: 'Pickleball' },
+            { to: `/${locale}/vehicles?cat=MOTORBIKE`, icon: Bike, title: 'Thuê xe', sub: '150 xe' },
+            { to: `/${locale}/build-your-trip`, icon: Route, title: 'Hành trình', sub: '3N2Đ mẫu' },
           ].map((c) => {
             const Icon = c.icon;
             return (
               <Link
                 key={c.title}
                 to={c.to}
-                className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-[#0066FF] transition-colors bg-white dark:bg-slate-900"
+                className="flex flex-col gap-1.5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-[#0066FF] transition-colors bg-white dark:bg-slate-900"
               >
-                <Icon className="w-5 h-5 text-[#0066FF] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold truncate">{c.title}</div>
-                  <div className="text-[11px] text-slate-500 truncate">{c.sub}</div>
-                </div>
+                <Icon className="w-4 h-4 text-[#0066FF] shrink-0" />
+                <div className="text-xs font-semibold truncate">{c.title}</div>
+                <div className="text-[11px] text-slate-500 truncate">{c.sub}</div>
               </Link>
             );
           })}
         </section>
+
+        {/* Multi-Service Venues Flagship Showcase (v1.3.0) */}
+        {filteredVenues.length > 0 && (
+          <section>
+            <div className="flex items-end justify-between mb-6 gap-4">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight">Tổ hợp đa dịch vụ (Dynamic Storefronts)</h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Một điểm đến — nhiều bộ phận dịch vụ đặt chỗ tức thì với giao diện thương hiệu riêng ({selectedCity})
+                </p>
+              </div>
+              <Link to={`/${locale}/p/roar-farm`} className="text-sm font-semibold text-[#0066FF] hover:underline inline-flex items-center gap-1 whitespace-nowrap">
+                Mở ROAR Farm <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredVenues.slice(0, 6).map((v) => {
+                const unitCount = mkt.v13?.serviceUnits.filter((u) => u.venueId === v.id).length ?? 0;
+                return (
+                  <Link
+                    key={v.id}
+                    to={`/${locale}/p/${v.slug}`}
+                    className="group rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900 hover:border-[#0066FF] transition-colors flex flex-col"
+                  >
+                    <div className="relative aspect-[16/10] bg-slate-900 overflow-hidden">
+                      <img src={v.coverImage} alt={v.name} loading="lazy" referrerPolicy="no-referrer" className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-500" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+                      <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white text-xs">
+                        <span className="font-semibold">{v.city}</span>
+                        <span className="tabular-nums">{unitCount} bộ phận dịch vụ</span>
+                      </div>
+                    </div>
+                    <div className="p-4 flex-1 flex flex-col">
+                      <h3 className="font-bold text-base group-hover:text-[#0066FF] transition-colors">{v.name}</h3>
+                      <p className="mt-1 text-xs text-slate-500 line-clamp-2">{v.localizedDescription[locale] ?? v.description}</p>
+                      <div className="mt-auto pt-3 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800">
+                        <span>{v.operatingSchedule.openTime}–{v.operatingSchedule.closeTime}</span>
+                        <span className="text-[#0066FF] inline-flex items-center gap-1">Khám phá <ArrowRight className="w-3.5 h-3.5" /></span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Popular Destinations */}
         {isSectionEnabled('destinations') && (
@@ -260,6 +390,35 @@ export function MarketplaceHomePage() {
           </section>
         )}
 
+        {/* Build Your Trip + Deals Callout */}
+        <section className="rounded-2xl bg-[#10233F] text-white p-8 lg:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="max-w-xl">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#00B8A9] uppercase tracking-wider mb-3">
+              <Route className="w-4 h-4" /> Build Your Trip · Tự kiểm tra trùng giờ
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              Lên lịch Đà Lạt 3N2Đ — tự tách lưu trú xuyên đêm và lịch hẹn theo giờ
+            </h2>
+            <p className="mt-3 text-sm text-slate-300 leading-relaxed">
+              Phát hiện chồng lấn thời gian, cảnh báo khoảng cách di chuyển, ước tính tổng ngân sách và đẩy các dịch vụ phù hợp vào giỏ hàng một lần.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              to={`/${locale}/build-your-trip`}
+              className="inline-flex items-center gap-2 h-12 px-6 rounded-xl bg-[#FF681F] hover:bg-[#e55915] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              Mở trình lên lịch <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              to={`/${locale}/request-quote`}
+              className="inline-flex items-center gap-2 h-12 px-5 rounded-xl border border-white/25 hover:bg-white/10 text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Users className="w-4 h-4" /> {t('mkt_nav_rfq')}
+            </Link>
+          </div>
+        </section>
+
         {/* Deals & Packages */}
         {isSectionEnabled('deals') && (
           <section>
@@ -296,13 +455,13 @@ export function MarketplaceHomePage() {
           </section>
         )}
 
-        {/* Mobility (Motorbike, Car, Transfer) */}
+        {/* Mobility */}
         {isSectionEnabled('mobility') && (
           <section>
             <div className="flex items-end justify-between mb-6">
               <div>
                 <h2 className="text-2xl font-bold tracking-tight">Thuê xe máy, ô tô & Đưa đón sân bay</h2>
-                <p className="text-sm text-slate-500 mt-1">Điều phối thông minh, tiền cọc hoàn lại tách biệt khỏi hoa hồng</p>
+                <p className="text-sm text-slate-500 mt-1">Kiểm tra trùng lịch từng xe vật lý và tách tiền cọc khỏi hoa hồng</p>
               </div>
               <Link to={`/${locale}/vehicles`} className="text-sm font-semibold text-[#0066FF] hover:underline inline-flex items-center gap-1">
                 {t('mkt_view_all')} <ArrowRight className="w-4 h-4" />
@@ -314,29 +473,7 @@ export function MarketplaceHomePage() {
           </section>
         )}
 
-        {/* Group RFQ Callout */}
-        <section className="rounded-2xl bg-[#10233F] text-white p-8 lg:p-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="max-w-xl">
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#00B8A9] uppercase tracking-wider mb-3">
-              <Users className="w-4 h-4" /> Đoàn khách & Doanh nghiệp
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Cần lịch trình riêng hoặc đặt dịch vụ cho đoàn 20–200 người?
-            </h2>
-            <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-              Gửi yêu cầu một lần để nhận báo giá cạnh tranh từ nhiều đơn vị lữ hành, khách sạn và nhà xe đã xác minh — so sánh trực quan và chuyển thẳng thành đơn hàng.
-            </p>
-          </div>
-          <Link
-            to={`/${locale}/request-quote`}
-            className="inline-flex items-center gap-2 h-12 px-6 rounded-xl bg-[#FF681F] hover:bg-[#e55915] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
-          >
-            {t('mkt_nav_rfq')}
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </section>
-
-        {/* Lifestyle: Restaurants, Coffee, Spa */}
+        {/* Lifestyle */}
         {isSectionEnabled('lifestyle') && (
           <section>
             <div className="flex items-end justify-between mb-6">
@@ -380,21 +517,21 @@ export function MarketplaceHomePage() {
           </section>
         )}
 
-        {/* Become a Partner + NTrip Pro Software CTA */}
+        {/* Become a Partner + SaaS */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
-            <h3 className="text-xl font-bold">Mở bán dịch vụ trên NTrip Pro</h3>
+            <h3 className="text-xl font-bold">Mở bán đa dịch vụ trên NTrip Pro</h3>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              Dành cho khách sạn, homestay, tour operator, nhà xe, quán cà phê và spa. Tặng website đặt trực tiếp 0% hoa hồng sàn.
+              Dành cho khách sạn, tổ hợp café–farm, nhà hàng, spa, workshop, sân thể thao và nhà xe. Tặng storefront riêng 10 giao diện, 0% hoa hồng đơn trực tiếp.
             </p>
             <Link to={`/${locale}/partner/register`} className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0066FF] hover:underline">
               {t('mkt_become_partner')} <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
           <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
-            <h3 className="text-xl font-bold">Bạn đang vận hành khách sạn hoặc chuỗi lưu trú?</h3>
+            <h3 className="text-xl font-bold">Bạn đang vận hành khách sạn hoặc chuỗi dịch vụ?</h3>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              Khám phá phần mềm PMS, lịch phòng, buồng phòng, kế toán, quản lý chủ sở hữu và AI Navi Pro tích hợp sẵn.
+              Khám phá PMS, KDS bếp/bar, lịch tài nguyên dùng chung, kế toán theo bộ phận, quản lý chủ sở hữu và AI Navi Pro tích hợp sẵn.
             </p>
             <Link to={`/${locale}/business`} className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0066FF] hover:underline">
               {t('mkt_partner_software')} <ArrowRight className="w-4 h-4" />

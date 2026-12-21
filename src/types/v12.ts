@@ -76,6 +76,9 @@ export interface FulfillmentGroup {
   subOrderId: string;
   partnerId: string;
   partnerName: string;
+  venueId?: string;
+  serviceUnitId?: string;
+  distributionRequestId?: string;
   category: MarketplaceCategory;
   inventorySource: 'PMS' | 'TOUR' | 'VEHICLE' | 'TRANSFER' | 'TICKET' | 'LOCAL_SERVICE' | 'PACKAGE';
   serviceDateStart: string;
@@ -85,6 +88,8 @@ export interface FulfillmentGroup {
   fulfillmentStatus: AssignmentStatus;
   itemIds: string[];
   allocations: InventoryAllocation[];
+  vehicleAllocations?: import('./v13').VehicleAllocationRecord[];
+  selectedOptions?: import('./v13').OptionSelectionSnapshot[];
   reservationRefs: ServiceReservationRef[];
   priceSnapshotVnd: number;
   discountSnapshotVnd: number;

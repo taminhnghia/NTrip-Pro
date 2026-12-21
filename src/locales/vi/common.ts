@@ -268,6 +268,25 @@ export const vi = {
   err_capacity_exceeded: 'Số lượng vượt quá tồn kho khả dụng.',
   err_vehicle_conflict: 'Xe không khả dụng trong khung giờ đã chọn.',
   err_partnership_suspended: 'Quan hệ hợp tác đang bị tạm ngưng.',
+
+  // v1.3.0 Multi-Service Marketplace & Universal Booking Engine
+  nav_group_multiservice: 'Đa dịch vụ (v1.3)',
+  nav_venues: 'Tổ hợp & Bộ phận',
+  nav_catalog: 'Danh mục & Menu',
+  nav_kitchen: 'Bếp & Pha chế (KDS)',
+  nav_resources: 'Tài nguyên dùng chung',
+  nav_tables: 'Sơ đồ bàn',
+  nav_workshops: 'Lịch Workshop',
+  nav_staff_schedule: 'Lịch Chuyên viên',
+  nav_qr_menus: 'Mã QR điểm chạm',
+  nav_loyalty: 'Thành viên & Ví điểm',
+  nav_dept_revenue: 'Doanh thu bộ phận',
+  v13_hero_title: 'Một chạm. Vạn trải nghiệm.',
+  v13_hero_subtitle: 'Hôm nay bạn muốn trải nghiệm gì?',
+  v13_build_your_trip: 'Tự thiết kế chuyến đi',
+  v13_quick_reorder: 'Đặt lại 1 chạm',
+  v13_nearby: 'Gần bạn',
+  v13_destination: 'Điểm đến',
 } as const;
 
 export type TranslationKey = keyof typeof vi;

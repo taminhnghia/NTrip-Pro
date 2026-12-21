@@ -352,6 +352,14 @@ export interface CartItem {
   roomTypeId?: string;
   departureId?: string;
   vehicleId?: string;
+  vehicleRequestMode?: import('./v13').VehicleRequestMode;
+  turnaroundMinutes?: number;
+  venueId?: string;
+  serviceUnitId?: string;
+  productId?: string;
+  tableId?: string;
+  resourceId?: string;
+  selectedOptions?: import('./v13').OptionSelectionSnapshot[];
   billingMode?: 'HOURLY' | 'CALENDAR_DAY' | 'PER_24H';
   deliveryRequested?: boolean;
   deliveryAddress?: string;
@@ -773,4 +781,5 @@ export interface MarketplaceDatabase {
   homepageSections: HomepageSectionConfig[];
   ntripExternalEnabled: boolean;
   b2b?: import('./v12').B2BNetworkDatabase;
+  v13?: import('./v13').MarketplaceV13Database;
 }

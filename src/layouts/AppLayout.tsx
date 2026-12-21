@@ -84,6 +84,22 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: 'multiservice',
+    labelKey: 'nav_group_multiservice',
+    items: [
+      { key: 'nav_venues', path: 'venues', icon: <Building2 className="w-4 h-4" /> },
+      { key: 'nav_catalog', path: 'catalog', icon: <Package className="w-4 h-4" /> },
+      { key: 'nav_kitchen', path: 'kitchen', icon: <ListChecks className="w-4 h-4" /> },
+      { key: 'nav_resources', path: 'resources', icon: <CalendarDays className="w-4 h-4" /> },
+      { key: 'nav_tables', path: 'tables', icon: <LayoutGrid className="w-4 h-4" /> },
+      { key: 'nav_workshops', path: 'workshops', icon: <Sparkles className="w-4 h-4" /> },
+      { key: 'nav_staff_schedule', path: 'staff-schedule', icon: <Users className="w-4 h-4" /> },
+      { key: 'nav_qr_menus', path: 'qr-menus', icon: <Globe className="w-4 h-4" /> },
+      { key: 'nav_loyalty', path: 'loyalty', icon: <Wallet className="w-4 h-4" /> },
+      { key: 'nav_dept_revenue', path: 'department-revenue', icon: <BarChart3 className="w-4 h-4" /> },
+    ],
+  },
+  {
     id: 'reservations',
     labelKey: 'nav_group_reservations',
     requiresModule: 'PMS',

@@ -46,17 +46,23 @@ import { CustomerAccountPage } from './pages/marketplace/CustomerAccountPage';
 import { BusinessMarketingPage } from './pages/business/BusinessMarketingPage';
 import { PartnerRegisterPage } from './pages/partner-auth/PartnerRegisterPage';
 import { PartnerWebsitePage } from './pages/partner-site/PartnerWebsitePage';
+import { DynamicStorefrontPage } from './pages/partner-site/DynamicStorefrontPage';
 import { GuestPortalPage } from './pages/guest/GuestPortalPage';
+import { BuildYourTripPage } from './pages/marketplace/BuildYourTripPage';
 
-// v1.1.0 BE01 Partner Upgrades & BE02 Platform Admin
+// v1.1.0–v1.3.0 BE01 Partner Upgrades & BE02 Platform Admin
 import { PartnerInboxPage } from './pages/partner/PartnerInboxPage';
 import { PartnerFleetPage } from './pages/partner/PartnerFleetPage';
 import { PartnerNetworkPage } from './pages/partner/PartnerNetworkPage';
 import { RevenueOpportunitiesPage } from './pages/partner/RevenueOpportunitiesPage';
 import { WebsiteBuilderPage } from './pages/partner/WebsiteBuilderPage';
 import { PartnerCommissionsPage } from './pages/partner/PartnerCommissionsPage';
+import { KitchenDisplayPage } from './pages/partner/KitchenDisplayPage';
+import { ServiceCatalogPage } from './pages/partner/ServiceCatalogPage';
+import { MultiServiceOpsPage } from './pages/partner/MultiServiceOpsPage';
 import { AdminPortalPage } from './pages/admin/AdminPortalPage';
 import { DistributionCenterPage } from './pages/admin/DistributionCenterPage';
+import { AdminConfigCenterPage } from './pages/admin/AdminConfigCenterPage';
 import { AccessDeniedCard } from './components/common/AccessDeniedCard';
 import { isPartnerPortalActor, isPlatformAdminActor } from './services/authorizationService';
 
@@ -203,6 +209,7 @@ export default function App() {
           <Route path="/:locale/map" element={<LocaleSync><SearchCatalogPage mode="MAP" /></LocaleSync>} />
           <Route path="/:locale/listing/:id" element={<LocaleSync><ListingDetailPage /></LocaleSync>} />
           <Route path="/:locale/request-quote" element={<LocaleSync><RequestQuotePage /></LocaleSync>} />
+          <Route path="/:locale/build-your-trip" element={<LocaleSync><BuildYourTripPage /></LocaleSync>} />
           <Route path="/:locale/cart" element={<LocaleSync><CartCheckoutPage /></LocaleSync>} />
           <Route path="/:locale/account" element={<LocaleSync><CustomerAccountPage /></LocaleSync>} />
 
@@ -212,9 +219,18 @@ export default function App() {
           <Route path="/:locale/partner/register" element={<LocaleSync><PartnerRegisterPage /></LocaleSync>} />
           <Route path="/:locale/login" element={<LocaleSync><LoginPage /></LocaleSync>} />
 
-          {/* FE03: Partner Dynamic Property/Service Website */}
-          <Route path="/:locale/p/:partnerSlug" element={<LocaleSync><PartnerWebsitePage /></LocaleSync>} />
-          <Route path="/:locale/p/:partnerSlug/*" element={<LocaleSync><PartnerWebsitePage /></LocaleSync>} />
+          {/* FE03: Dynamic Multi-Service Storefront (falls back to legacy PartnerWebsitePage) */}
+          <Route path="/:locale/p/:partnerSlug" element={<LocaleSync><DynamicStorefrontPage /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/coffee" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="coffee" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/restaurant" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="restaurant" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/spa" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="spa" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/workshop" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="workshop" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/stay" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="stay" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/shop" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="shop" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/sports" element={<LocaleSync><DynamicStorefrontPage defaultUnitSlug="sports" /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/s/:serviceUnitSlug" element={<LocaleSync><DynamicStorefrontPage /></LocaleSync>} />
+          <Route path="/:locale/p/:partnerSlug/*" element={<LocaleSync><DynamicStorefrontPage /></LocaleSync>} />
+          <Route path="/:locale/legacy-site/:partnerSlug" element={<LocaleSync><PartnerWebsitePage /></LocaleSync>} />
 
           {/* FE04: Guest Portal QR */}
           <Route path="/:locale/guest/:propertySlug" element={<LocaleSync><GuestPortalPage /></LocaleSync>} />
@@ -241,6 +257,13 @@ export default function App() {
               </LocaleSync>
             }
           />
+          <Route path="/:locale/admin/industries" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="INDUSTRIES" /></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/service-categories" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="INDUSTRIES" /></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/booking-methods" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="BOOKING_METHODS" /></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/storefront-templates" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="TEMPLATES" /></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/product-fields" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="INDUSTRIES" /></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/resource-types" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="RESOURCES" /></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/service-rules" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="RULES" /></PlatformAdminGuard></LocaleSync>} />
 
           {/* BE01: Partner Management Platform (Protected by PartnerGuard) */}
           <Route
@@ -268,6 +291,21 @@ export default function App() {
             <Route path="network/performance" element={<PartnerNetworkPage initialTab="PERFORMANCE" />} />
             <Route path="revenue-opportunities" element={<RevenueOpportunitiesPage />} />
             <Route path="website" element={<WebsiteBuilderPage />} />
+            <Route path="kitchen" element={<KitchenDisplayPage />} />
+            <Route path="catalog" element={<ServiceCatalogPage />} />
+            <Route path="menus" element={<ServiceCatalogPage />} />
+            <Route path="products" element={<ServiceCatalogPage />} />
+            <Route path="service-offerings" element={<ServiceCatalogPage />} />
+            <Route path="product-options" element={<ServiceCatalogPage defaultSection="OPTIONS" />} />
+            <Route path="venues" element={<MultiServiceOpsPage section="VENUES" />} />
+            <Route path="resources" element={<MultiServiceOpsPage section="RESOURCES" />} />
+            <Route path="tables" element={<MultiServiceOpsPage section="TABLES" />} />
+            <Route path="workshops" element={<MultiServiceOpsPage section="WORKSHOPS" />} />
+            <Route path="staff-schedule" element={<MultiServiceOpsPage section="STAFF" />} />
+            <Route path="qr-menus" element={<MultiServiceOpsPage section="QR" />} />
+            <Route path="loyalty" element={<MultiServiceOpsPage section="LOYALTY" />} />
+            <Route path="department-revenue" element={<MultiServiceOpsPage section="FINANCE" />} />
+            <Route path="service-wizard" element={<MultiServiceOpsPage section="WIZARD" />} />
             <Route path="commissions" element={<PartnerCommissionsPage />} />
             <Route path="operations" element={<OperationsPage />} />
             <Route path="onboarding" element={<OnboardingPage />} />

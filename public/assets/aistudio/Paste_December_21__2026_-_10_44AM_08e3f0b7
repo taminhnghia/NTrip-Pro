@@ -1,0 +1,2737 @@
+PROJECT: NTrip Pro
+TARGET VERSION: 1.3.0
+CURRENT BASELINE: V1.2.0
+
+UPGRADE NAME:
+MULTI-SERVICE MARKETPLACE,
+LIFESTYLE COMMERCE,
+DYNAMIC STOREFRONT,
+UNIVERSAL BOOKING ENGINE,
+ONE TAP CUSTOMER EXPERIENCE.
+
+==================================================
+00. MASTER EXECUTION INSTRUCTION
+==================================================
+
+You are upgrading an existing application named
+NTrip Pro.
+
+Act as:
+
+- Chief Technology Officer
+- Enterprise SaaS Product Architect
+- Senior Full-Stack Engineer
+- Marketplace Business Architect
+- Hospitality Technology Specialist
+- Restaurant Management Specialist
+- Service Booking Specialist
+- Omnichannel Commerce Specialist
+- Senior UX/UI Designer
+- Data Architect
+- Quality Assurance Engineer
+
+Implement actual working source code.
+
+Do not return only documentation,
+recommendations, specifications or wireframes.
+
+This is an incremental upgrade.
+
+Do not rebuild the entire application from scratch.
+
+Do not delete existing operational features.
+
+Preserve:
+
+- Existing PMS functionality
+- Existing Marketplace
+- Existing customer accounts
+- Existing partner accounts
+- Existing inventory engine
+- Existing pricing engine
+- Existing transaction engine
+- Existing commission engine
+- Existing partner distribution
+- Existing B2B network
+- Existing Guest Portal
+- Existing partner websites
+- Existing demo data
+- Existing translation dictionaries
+- Existing working automated tests
+
+Maintain compatibility with the current codebase.
+
+Inspect existing implementations before creating
+replacement services.
+
+Prefer extending existing reusable modules.
+
+Prevent duplicate business logic.
+
+The application must continue operating immediately
+in DEMO mode without paid services or credentials.
+
+==================================================
+01. OFFICIAL PRODUCT STRATEGY
+==================================================
+
+NTrip Pro is an independent:
+
+TRAVEL AND LIFESTYLE BOOKING PLATFORM
+
+Combined with:
+
+- Multi-vendor marketplace
+- Hospitality management SaaS
+- Local business management SaaS
+- Restaurant and coffee management
+- Appointment and resource booking
+- Local experience marketplace
+- Commerce and pre-order management
+- Business-to-business supplier network
+- Customer loyalty platform
+
+NTrip Pro is independent from NTrip.
+
+Maintain independent:
+
+- Authentication
+- Customer accounts
+- Partner accounts
+- Booking operations
+- Marketplace
+- Business database
+- Financial records
+- Deployment
+- Brand configuration
+
+NTrip is only an optional future external integration.
+
+Do not require NTrip to operate NTrip Pro.
+
+==================================================
+02. CORE PRODUCT PRINCIPLES
+==================================================
+
+Implement the following fundamental business rules.
+
+RULE 01:
+
+Any person can create a customer account.
+
+Customers do not need an accommodation reservation
+to use local services.
+
+RULE 02:
+
+One customer account can book all supported services.
+
+RULE 03:
+
+One organization may own multiple companies.
+
+RULE 04:
+
+One company may operate multiple brands and branches.
+
+RULE 05:
+
+One business venue may provide multiple
+independent service categories.
+
+RULE 06:
+
+One service unit may offer multiple products
+and multiple booking methods.
+
+RULE 07:
+
+Different service units may share staff,
+equipment, rooms and other resources.
+
+RULE 08:
+
+One customer order may contain multiple services
+from one or multiple partners.
+
+RULE 09:
+
+Each service must preserve its independent
+inventory, fulfillment, price and cancellation rules.
+
+RULE 10:
+
+The customer must be able to complete one
+coordinated checkout for compatible services.
+
+RULE 11:
+
+Partners may offer their own services
+and authorized third-party services.
+
+RULE 12:
+
+Each business may customize its customer-facing
+storefront and supported booking workflow.
+
+==================================================
+03. EXISTING SOURCE REVIEW AND CRITICAL REPAIRS
+==================================================
+
+Inspect the existing implementation, including:
+
+src/App.tsx
+src/stores/useAppStore.ts
+src/stores/useMarketplaceStore.ts
+src/services/transactionEngine.ts
+src/services/authorizationService.ts
+src/services/financialAllocationService.ts
+src/services/guestJourneyService.ts
+src/services/guestSessionService.ts
+src/services/marketplaceInventoryService.ts
+src/services/inventoryService.ts
+src/types/domain.ts
+src/types/marketplace.ts
+src/types/v12.ts
+src/tests/v12.integrity.test.ts
+
+Review all related modules before upgrading.
+
+The previous independent source review identified
+the following business logic problems.
+
+Repair them before expanding the application.
+
+==================================================
+04. CRITICAL FIX - VEHICLE CART CONFLICTS
+==================================================
+
+The existing validateCartInventoryAtomic implementation
+has accepted these invalid scenarios:
+
+1. Two cart items reserving the same physical vehicle
+   during overlapping rental periods.
+
+2. One cart item requesting quantity 2 while referencing
+   only one specific physical vehicle.
+
+Repair vehicle inventory validation.
+
+Distinguish:
+
+SPECIFIC_VEHICLE
+VEHICLE_CATEGORY
+FLEET_ALLOCATION
+
+For a specific physical vehicle:
+
+- Require quantity 1.
+- Validate all requested rental intervals.
+- Check existing reservations.
+- Check active holds.
+- Check maintenance blocks.
+- Check other pending cart items.
+- Respect turnaround time.
+
+For category-based vehicle requests:
+
+- Allow quantity greater than one.
+- Allocate the required number of distinct vehicles.
+- Validate each vehicle.
+- Store explicit vehicle allocation records.
+- Reject insufficient inventory.
+
+Use the same allocation plan for validation
+and final confirmation.
+
+Maintain an in-memory provisional allocation ledger
+while checking the entire cart.
+
+Prevent duplicate vehicle allocations.
+
+Do not create a single vehicle booking that
+silently represents multiple physical vehicles.
+
+Add regression tests for both previously
+reproduced failures.
+
+==================================================
+05. CRITICAL FIX - FULFILLMENT GROUP INDEPENDENCE
+==================================================
+
+The existing partner acceptance workflow may
+confirm multiple waiting fulfillment groups
+when one suborder is accepted.
+
+Refactor service fulfillment actions.
+
+Support:
+
+acceptFulfillmentGroup()
+rejectFulfillmentGroup()
+assignFulfillmentGroup()
+completeFulfillmentGroup()
+cancelFulfillmentGroup()
+refundFulfillmentGroup()
+
+Each action must identify:
+
+- Order ID
+- Suborder ID
+- Fulfillment group ID
+- Assigned partner ID
+- Service unit ID
+- Authorized actor
+- Expected version
+- Idempotency key
+
+An accommodation reservation must not
+automatically confirm a tour.
+
+A vehicle confirmation must not
+automatically confirm a workshop.
+
+A coffee order completion must not
+automatically complete a spa appointment.
+
+Bulk confirmation must be an explicit action
+with clearly selected eligible groups.
+
+Recalculate parent order status after each
+successful transition.
+
+==================================================
+06. CRITICAL FIX - DISTRIBUTION PER SERVICE
+==================================================
+
+Review all uses of:
+
+const primaryItem = items[0]
+
+Do not derive all service distribution requirements
+from the first cart item.
+
+Create independent distribution requests
+for each necessary fulfillment group.
+
+Each request must preserve:
+
+- Actual service category
+- Service unit
+- Supplier
+- Quantity
+- Requested time
+- Inventory requirements
+- Resource requirements
+- Distribution method
+- Customer consent
+- Confirmation method
+- Response deadline
+
+Allow a customer to use different assignment
+methods for different items in the same cart.
+
+Preserve a traceable connection between:
+
+Customer order
+Partner suborder
+Fulfillment group
+Distribution request
+Operational reservation
+Financial allocation
+
+==================================================
+07. MULTI-SERVICE VENUE ARCHITECTURE
+==================================================
+
+Create or extend the following entities:
+
+Organization
+Company
+Brand
+Branch
+Venue
+ServiceUnit
+ServiceCategory
+ServiceOffering
+ServiceOperator
+Product
+ProductVariant
+OptionGroup
+OptionValue
+Menu
+MenuSection
+BookingMethod
+BookingRule
+OperatingSchedule
+Resource
+ResourcePool
+Staff
+StaffAssignment
+AvailabilitySlot
+CapacityAllocation
+CostCenter
+RevenueCenter
+SupplierAgreement
+FulfillmentGroup
+ServiceOrder
+CustomerOrder
+FinancialAllocation
+
+Required relationships:
+
+One organization can contain multiple companies.
+
+One company can operate multiple brands.
+
+One brand can operate multiple branches.
+
+One branch can manage one or more venues.
+
+One venue can manage multiple service units.
+
+Each service unit can have multiple offerings.
+
+Each offering can support one or more booking methods.
+
+Multiple service units can reference shared resources.
+
+A service unit may be operated by:
+
+- The venue owner
+- The venue management company
+- An independent operator
+- An external contracted supplier
+- A franchise operator
+- A revenue-sharing partner
+
+Avoid restricting a property or venue to one
+business category.
+
+Preserve existing Property entities.
+
+Implement backward-compatible mapping from existing
+hospitality properties into the Venue model.
+
+Do not duplicate existing accommodation inventories.
+
+==================================================
+08. MULTI-SERVICE VENUE EXAMPLE
+==================================================
+
+Create a fictional multi-service demonstration venue:
+
+ROAR Coffee & Experience Farm
+
+Location:
+Da Lat, Vietnam
+
+Clearly label this as a demonstration concept.
+
+Create the following service units under
+the same venue:
+
+UNIT01 Coffee House
+UNIT02 Restaurant
+UNIT03 Coffee Farm
+UNIT04 Coffee Workshop
+UNIT05 Spa and Wellness
+UNIT06 Yoga Garden
+UNIT07 Homestay
+UNIT08 Camping
+UNIT09 Retail Shop
+UNIT10 Event Space
+UNIT11 Photography Studio
+UNIT12 Motorbike Rental
+
+Each service unit must have independent:
+
+- Name
+- Description
+- Images
+- Operating hours
+- Menu
+- Products
+- Services
+- Pricing
+- Capacity
+- Booking rules
+- Employees
+- Resource assignments
+- Promotions
+- Cancellation terms
+- Revenue reporting
+- Expense reporting
+- QR entry point
+
+Allow shared:
+
+- Customer database
+- Venue identity
+- Shopping cart
+- Authorized loyalty account
+- Shared resources
+- Consolidated reporting
+- Venue-wide promotions
+
+Do not require every venue to use every service unit.
+
+A small coffee shop must remain simple to configure.
+
+==================================================
+09. SERVICE ACTIVATION WIZARD
+==================================================
+
+Create a configurable onboarding wizard.
+
+Allow partners to choose multiple business types.
+
+Supported options:
+
+- Accommodation
+- Coffee and Beverage
+- Restaurant
+- Bakery
+- Spa
+- Massage
+- Salon
+- Nail
+- Wellness
+- Fitness
+- Yoga
+- Sports
+- Entertainment
+- Karaoke
+- Tour
+- Transportation
+- Motorbike Rental
+- Car Rental
+- Workshop
+- Craft Village
+- Farm Experience
+- Attraction
+- Photography
+- Event Space
+- Retail
+- Local Specialty Products
+- Other Services
+
+After business type selection, recommend relevant:
+
+- Storefront templates
+- Booking methods
+- Menu structures
+- Required fields
+- Resource types
+- Operating policies
+- Staff roles
+- Reports
+
+Allow partners to override suggested settings.
+
+The partner can activate additional service units
+after initial registration.
+
+Do not require a new account or new company
+for each additional service.
+
+==================================================
+10. UNIVERSAL BOOKING ENGINE
+==================================================
+
+Create a reusable booking-method registry.
+
+Support twelve booking methods.
+
+BM01 NIGHT_BASED
+Accommodation and overnight stays.
+
+BM02 DURATION_BASED
+Hourly rentals, karaoke and equipment.
+
+BM03 TIME_SLOT
+Spa, salon and scheduled services.
+
+BM04 SEAT_BASED
+Tours, workshops and group activities.
+
+BM05 TABLE_BASED
+Restaurants and coffee shops.
+
+BM06 TICKET_BASED
+Attractions and entertainment.
+
+BM07 QUANTITY_BASED
+Food, beverages and retail products.
+
+BM08 RESOURCE_BASED
+Sports courts, equipment and rooms.
+
+BM09 APPOINTMENT_BASED
+Specialists, photographers and consultants.
+
+BM10 MULTI_SESSION
+Courses and multi-visit service packages.
+
+BM11 PACKAGE_BASED
+Combination products and travel packages.
+
+BM12 REQUEST_QUOTE
+Events, group bookings and custom services.
+
+Each booking method must define:
+
+- Required inputs
+- Validation rules
+- Availability provider
+- Price calculator
+- Resource requirements
+- Inventory allocation
+- Confirmation policy
+- Cancellation policy
+- Refund policy
+- Fulfillment workflow
+- Customer-facing action label
+
+Avoid one oversized conditional function.
+
+Use typed strategy interfaces or equivalent
+modular architecture.
+
+Allow a service offering to combine multiple methods
+when required.
+
+Examples:
+
+Restaurant:
+TABLE_BASED plus QUANTITY_BASED
+
+Coffee shop:
+QUANTITY_BASED plus TABLE_BASED
+
+Spa:
+APPOINTMENT_BASED plus RESOURCE_BASED
+
+Workshop:
+SEAT_BASED plus MULTI_SESSION
+
+Sports:
+RESOURCE_BASED plus DURATION_BASED
+
+==================================================
+11. DYNAMIC STOREFRONT ENGINE
+==================================================
+
+Create a configurable public storefront engine.
+
+Each venue must have:
+
+1. Main public venue page.
+2. Individual service unit pages.
+3. Individual product detail pages.
+4. Individual service booking pages.
+5. Combined venue shopping cart.
+6. Related service recommendations.
+
+Suggested routes:
+
+/[locale]/p/[venueSlug]
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]/menu
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]/book
+
+/[locale]/p/[venueSlug]/s/[serviceUnitSlug]/[itemSlug]
+
+Support friendly aliases where appropriate.
+
+Examples:
+
+/vi/p/roar-farm
+/vi/p/roar-farm/coffee
+/vi/p/roar-farm/restaurant
+/vi/p/roar-farm/spa
+/vi/p/roar-farm/workshop
+/vi/p/roar-farm/stay
+/vi/p/roar-farm/shop
+
+Preserve existing partner website links.
+
+The main venue page must display:
+
+- Business cover image
+- Logo
+- Business description
+- Location
+- Opening hours
+- Contact options
+- Gallery
+- Available service categories
+- Featured products
+- Promotions
+- Combined packages
+- Reviews
+- Directions
+- Wishlist
+- Share
+- Booking actions
+
+Each service unit has a specialized page layout
+based on its industry configuration.
+
+Do not use one generic product detail layout
+for all industries.
+
+==================================================
+12. STOREFRONT COMPONENT BUILDER
+==================================================
+
+Create reusable configurable storefront blocks.
+
+BL01 Hero Banner
+BL02 Business Profile
+BL03 Photo Gallery
+BL04 Video Gallery
+BL05 Product Menu
+BL06 Service Catalog
+BL07 Booking Calendar
+BL08 Resource Map
+BL09 Staff Selection
+BL10 Price List
+BL11 Featured Products
+BL12 Combo and Packages
+BL13 Promotions
+BL14 Membership
+BL15 Reviews
+BL16 Location
+BL17 Branches
+BL18 Related Services
+BL19 FAQ
+BL20 Contact
+BL21 Opening Hours
+BL22 Booking Policies
+BL23 Featured Experiences
+BL24 Instructor Profiles
+BL25 Upcoming Sessions
+BL26 Digital Menu
+BL27 Customer Testimonials
+BL28 Custom Content
+BL29 Social Links
+BL30 Quick Booking
+
+Partner controls:
+
+- Enable block
+- Disable block
+- Drag and reorder
+- Edit localized content
+- Select display style
+- Select featured items
+- Configure CTA
+- Preview desktop
+- Preview mobile
+- Save draft
+- Publish
+- Restore previous version
+
+Use safe schema-based configuration.
+
+Do not allow arbitrary executable scripts
+inside partner content.
+
+==================================================
+13. TEN INDUSTRY WEBSITE THEMES
+==================================================
+
+Create ten configurable website theme presets.
+
+T01 ROYAL
+Luxury hotel and premium resort.
+
+T02 PINE
+Mountain homestay and nature retreat.
+
+T03 OCEAN
+Beach resort and coastal experience.
+
+T04 URBAN
+City hotel and modern service business.
+
+T05 HERITAGE
+Cultural tourism and traditional craft village.
+
+T06 TROPICAL
+Villa, farm and outdoor experience.
+
+T07 ADVENTURE
+Tours, camping and exploration.
+
+T08 MOBILITY
+Vehicle rental and transportation.
+
+T09 RETREAT
+Spa, wellness and personal services.
+
+T10 LOCAL
+Coffee, restaurant and lifestyle business.
+
+Each theme must provide distinctive:
+
+- Hero composition
+- Typography hierarchy
+- Content sections
+- Navigation style
+- Card presentation
+- Booking experience
+- Mobile presentation
+
+Use reusable design tokens.
+
+Allow custom partner branding.
+
+Allow the venue to have a primary theme
+and individual service unit variations.
+
+Use reliable authorized media assets.
+
+Provide elegant media fallbacks.
+
+==================================================
+14. PREMIUM MARKETPLACE HOMEPAGE
+==================================================
+
+Upgrade the public NTrip Pro homepage.
+
+Brand positioning:
+
+Một chạm. Vạn trải nghiệm.
+
+English:
+
+One Tap. Endless Experiences.
+
+Provide two discovery modes:
+
+01. Quanh tôi
+02. Khám phá điểm đến
+
+NEARBY MODE:
+
+Designed for local daily activities.
+
+Include:
+
+- Coffee
+- Restaurant
+- Spa
+- Salon
+- Nail
+- Massage
+- Pickleball
+- Badminton
+- Fitness
+- Yoga
+- Entertainment
+- Karaoke
+- Workshops
+- Local experiences
+- Retail products
+
+DESTINATION MODE:
+
+Designed for travel.
+
+Include:
+
+- Hotels
+- Homestays
+- Villas
+- Resorts
+- Tours
+- Motorbike rental
+- Car rental
+- Airport transfers
+- Attraction tickets
+- Experiences
+- Travel packages
+
+The marketplace must be accessible without
+an existing hotel reservation.
+
+Allow customers to choose their location manually.
+
+Request device location only after user action.
+
+Provide useful fallback content when location
+permission is unavailable.
+
+==================================================
+15. HOMEPAGE LAYOUT
+==================================================
+
+Create a premium mobile-first customer homepage.
+
+Header:
+
+- NTrip Pro logo
+- Location selector
+- Universal search
+- Language
+- Currency
+- Favorites
+- Shopping cart
+- Account
+- Become a partner
+
+Main headline:
+
+Hôm nay bạn muốn trải nghiệm gì?
+
+Supporting text:
+
+Tìm địa điểm, đặt dịch vụ và tận hưởng
+những trải nghiệm theo cách của bạn.
+
+Create configurable homepage sections:
+
+01. Hero Search
+02. Nearby and Destination Mode
+03. Quick Service Categories
+04. Available Now
+05. Book Again
+06. Featured Offers
+07. Nearby Coffee Shops
+08. Restaurants and Dining
+09. Spa and Wellness
+10. Sports and Fitness
+11. Entertainment
+12. Workshops and Craft Villages
+13. Hotels and Homestays
+14. Motorbikes and Cars
+15. Local Tours
+16. Attraction Tickets
+17. Weekend Experiences
+18. Multi-service Venues
+19. Build Your Trip
+20. Personalized Recommendations
+21. Featured Local Partners
+22. Video Discovery
+23. Travel and Lifestyle Guides
+24. Business Partner Registration
+25. SaaS Software Introduction
+
+Only display sections with relevant data.
+
+Adapt section order based on discovery mode.
+
+Avoid excessive homepage length through
+progressive disclosure and lazy loading.
+
+==================================================
+16. CUSTOMER ACCOUNT AND ONE TAP BOOKING
+==================================================
+
+Create a unified NTrip Pro customer identity.
+
+Any individual may create an account.
+
+Create:
+
+- Customer profile
+- Preferred language
+- Preferred currency
+- Saved addresses
+- Saved preferences
+- Favorite venues
+- Favorite products
+- Favorite service providers
+- Previous orders
+- Saved booking configurations
+- Personal calendar
+- Membership overview
+- Voucher wallet
+- Notification preferences
+- Privacy settings
+
+Provide demo authentication.
+
+Prepare adapters for:
+
+- Email
+- Phone OTP
+- Google
+- Apple
+- Zalo
+- Facebook
+- Passkeys
+
+Keep external authentication optional until configured.
+
+Implement Quick Reorder.
+
+When a customer selects a previous order:
+
+- Load previous product configuration.
+- Validate the current product.
+- Validate current branch.
+- Validate current availability.
+- Recalculate current prices.
+- Check selected options.
+- Check current cancellation rules.
+- Recalculate discounts.
+- Display material changes.
+
+Allow a single explicit confirmation for
+eligible unchanged orders.
+
+Require renewed confirmation for:
+
+- Price increases
+- Changed products
+- Different suppliers
+- Changed dates
+- Unavailable options
+- New deposits
+- Changed cancellation conditions
+
+Do not charge a customer automatically
+without appropriate prior authorization.
+
+==================================================
+17. PRODUCT MENU AND SERVICE BUILDER
+==================================================
+
+Create a powerful partner-facing menu builder.
+
+Routes:
+
+/[locale]/app/catalog
+/[locale]/app/menus
+/[locale]/app/products
+/[locale]/app/service-offerings
+/[locale]/app/product-options
+
+Product master fields:
+
+- Product ID
+- SKU
+- Barcode when applicable
+- Venue
+- Service unit
+- Category
+- Localized name
+- Localized description
+- Product type
+- Unit
+- Images
+- Video
+- Ingredients
+- Allergen information when applicable
+- Cost price
+- Retail price
+- Promotional price
+- Reseller price
+- Tax configuration
+- Inventory tracking
+- Preparation time
+- Minimum order
+- Maximum order
+- Operating schedule
+- Available channels
+- Active status
+
+Support menu sections.
+
+Support:
+
+- Product creation
+- Product duplication
+- Product editing
+- Bulk price updates
+- Category ordering
+- Featured products
+- Product availability toggle
+- Temporary sold-out status
+- Scheduled availability
+- Seasonal menu
+- Menu preview
+- Menu publishing
+
+Create CSV import and export where practical.
+
+Validate imported data before saving.
+
+==================================================
+18. PRODUCT VARIANTS AND ADD-ONS
+==================================================
+
+Create configurable product option groups.
+
+Option group fields:
+
+- Group name
+- Required or optional
+- Single or multiple selection
+- Minimum selections
+- Maximum selections
+- Default option
+- Additional price
+- Inventory reference
+- Availability
+- Conditional visibility
+- Display order
+
+Support:
+
+- Size
+- Temperature
+- Sugar level
+- Ice level
+- Coffee strength
+- Brewing method
+- Milk type
+- Toppings
+- Extra espresso
+- Food portions
+- Cooking preferences
+- Additional ingredients
+- Service duration
+- Staff preference
+- Materials
+- Equipment rental
+- Delivery choice
+
+Example demonstration product:
+
+ROAR Vietnamese Iced Milk Coffee
+
+Base price:
+35000 VND
+
+Brewing method:
+
+- Traditional Phin
+- Espresso
+
+Coffee strength:
+
+- Light
+- Medium
+- Bold
+
+Sweetness:
+
+- 0%
+- 30%
+- 50%
+- 70%
+- 100%
+
+Ice:
+
+- No ice
+- Less ice
+- Regular ice
+- Extra ice
+
+Size:
+
+- S
+- M
+- L with 10000 VND surcharge
+
+Extra espresso:
+
+15000 VND
+
+Allow customers to save preferred configurations.
+
+Persist immutable option snapshots in orders.
+
+Correctly calculate optional additions,
+quantity and price adjustments.
+
+==================================================
+19. COFFEE AND BEVERAGE STOREFRONT
+==================================================
+
+Build a specialized coffee shop experience.
+
+Public tabs:
+
+- Tổng quan
+- Thực đơn
+- Đặt chỗ
+- Workshop
+- Sản phẩm
+- Ưu đãi
+- Đánh giá
+
+Menu categories:
+
+- Vietnamese Coffee
+- Espresso
+- Cold Brew
+- Milk Coffee
+- Tea
+- Fruit Drinks
+- Signature Drinks
+- Cakes
+- Snacks
+- Combos
+- Packaged Coffee
+- Brewing Equipment
+
+Order modes:
+
+DINE_IN
+TAKEAWAY
+SCHEDULED_PICKUP
+DELIVERY
+TABLE_PREORDER
+
+Allow:
+
+- Select products
+- Customize drinks
+- Select pickup time
+- Select seating area
+- Reserve a table
+- Add preparation notes
+- Save favorite recipe
+- Reorder previous drinks
+- Purchase related retail products
+- Register for coffee workshops
+
+Keep coffee demonstration pricing configurable.
+
+==================================================
+20. RESTAURANT AND FOOD PRE-ORDER
+==================================================
+
+Create a specialized restaurant experience.
+
+Public tabs:
+
+- Overview
+- Menu
+- Set Menu
+- Table Map
+- VIP Rooms
+- Events
+- Promotions
+- Reviews
+
+Support:
+
+- Table-only reservation
+- Table reservation with pre-order
+- Food pickup
+- Delivery when enabled
+- Group dining
+- Private room
+- Event dining
+- Set menu per person
+- Catering quotation
+
+Create table management.
+
+Fields:
+
+- Table ID
+- Table number
+- Area
+- Floor
+- Minimum guests
+- Maximum guests
+- Table type
+- Availability
+- Joinable tables
+- Booking deposit
+- Minimum spending
+- Turnaround time
+
+Create an interactive table map.
+
+Show:
+
+- Available
+- Reserved
+- Occupied
+- Cleaning
+- Blocked
+
+Support:
+
+- Indoor area
+- Outdoor area
+- Window seats
+- Private room
+- Garden
+- Rooftop
+- Premium seats
+
+Allow advance food selection.
+
+Include:
+
+- Course order
+- Quantity
+- Serving time
+- Preparation time
+- Allergy notes
+- Vegetarian preferences
+- Special requests
+
+Variable-weight and market-price products
+must clearly disclose estimated prices.
+
+Require customer approval when the final
+price changes beyond the agreed conditions.
+
+Validate kitchen preparation capacity.
+
+==================================================
+21. KITCHEN DISPLAY SYSTEM FOUNDATION
+==================================================
+
+Create a basic KDS workspace.
+
+Route:
+
+/[locale]/app/kitchen
+
+Order statuses:
+
+RECEIVED
+ACCEPTED
+SCHEDULED
+PREPARING
+READY
+SERVED
+COMPLETED
+CANCELLED
+
+Support kitchen stations:
+
+- Coffee Bar
+- Beverage Bar
+- Hot Kitchen
+- Cold Kitchen
+- Bakery
+- Dessert
+- Other
+
+Allow products to be assigned to preparation stations.
+
+Display:
+
+- Order number
+- Table or pickup reference
+- Requested serving time
+- Preparation instructions
+- Product options
+- Quantity
+- Service priority
+- Elapsed preparation time
+
+Scheduled orders must enter preparation
+according to configured lead times.
+
+Do not send orders scheduled for tomorrow
+to immediate preparation today.
+
+==================================================
+22. SPA, SALON AND WELLNESS
+==================================================
+
+Create specialized appointment booking interfaces.
+
+Support:
+
+- Spa
+- Massage
+- Nail
+- Hair salon
+- Makeup
+- Wellness
+- Yoga consultation
+- Personal care services
+
+Each service supports:
+
+- Duration
+- Preparation time
+- Cleanup time
+- Qualified employees
+- Required room
+- Required equipment
+- Concurrent capacity
+- Service price
+- Additional products
+- Deposit
+- Cancellation conditions
+
+Customer workflow:
+
+1. Select service.
+2. Select duration.
+3. Select optional add-ons.
+4. Select preferred employee or any eligible employee.
+5. Select date.
+6. Display available time slots.
+7. Review final price.
+8. Confirm booking.
+
+Validate staff availability and resource availability
+at the same time.
+
+Support multiple services in a single visit.
+
+Support sequential service scheduling.
+
+Support couple services requiring multiple
+simultaneous resources.
+
+Create service packages:
+
+- Single visit
+- Five sessions
+- Ten sessions
+- Monthly membership
+
+Track usage balance and expiration.
+
+Do not create unsupported medical treatment claims.
+
+==================================================
+23. WORKSHOP AND CRAFT VILLAGE
+==================================================
+
+Create specialized experiences for:
+
+- Pottery
+- Traditional weaving
+- Bamboo craft
+- Lantern making
+- Painting
+- Traditional cooking
+- Coffee roasting
+- Coffee cupping
+- Tea preparation
+- Farm harvesting
+- Flower arrangement
+- Candle making
+- Local culture
+- Traditional handmade products
+
+Each experience includes:
+
+- Localized title
+- Story
+- Artisan profile
+- Instructor
+- Location
+- Gallery
+- Video
+- Learning outcomes
+- Detailed program
+- Required skill level
+- Duration
+- Supported languages
+- Participant capacity
+- Minimum participants
+- Suitable age range
+- Included materials
+- Optional materials
+- Included products
+- Take-home products
+- Product delivery options
+- Weather policy
+- Cancellation policy
+- Available sessions
+
+Booking options:
+
+- Individual registration
+- Group registration
+- Private class
+- Multi-session course
+- Corporate workshop
+- Request quotation
+
+Support:
+
+- Participant roster
+- Attendance
+- Material requirements
+- Instructor assignment
+- Waitlist
+- Session rescheduling
+- Completion history
+
+Prevent simultaneous booking conflicts
+for the same instructor or workspace.
+
+==================================================
+24. SPORTS AND ENTERTAINMENT BOOKING
+==================================================
+
+Support specialized booking for:
+
+- Pickleball
+- Badminton
+- Tennis
+- Football
+- Golf
+- Swimming
+- Billiards
+- Bowling
+- Karaoke
+- Fitness classes
+- Entertainment rooms
+
+Create resource availability matrix.
+
+Rows:
+
+Courts, rooms or equipment.
+
+Columns:
+
+Time slots.
+
+Support:
+
+- Hourly pricing
+- Flexible duration
+- Peak pricing
+- Off-peak pricing
+- Consecutive slots
+- Recurring reservations
+- Equipment rental
+- Coach booking
+- Additional food and beverages
+- Membership benefits
+- Group cost sharing
+
+Allow customer selection of specific courts.
+
+Validate all requested consecutive slots.
+
+Prevent overlapping resource reservations.
+
+==================================================
+25. RETAIL AND LOCAL SPECIALTY PRODUCTS
+==================================================
+
+Create local shop functionality.
+
+Support:
+
+- Coffee products
+- Tea
+- Local food products
+- Handicrafts
+- Souvenirs
+- Gifts
+- Clothing
+- Workshop products
+- Travel accessories
+
+Fulfillment modes:
+
+- Store pickup
+- Hotel delivery
+- Scheduled pickup
+- Delivery to customer address
+- Collect after experience completion
+
+Support:
+
+- Product variants
+- Stock levels
+- Quantity
+- Shipping fee simulation
+- Pickup schedule
+- Gift wrapping
+- Customer notes
+
+Do not oversell tracked inventory.
+
+==================================================
+26. SHARED RESOURCE MANAGEMENT
+==================================================
+
+Create a reusable resource management system.
+
+Resource types:
+
+- Physical room
+- Table
+- Seat
+- Court
+- Spa bed
+- Treatment room
+- Workshop classroom
+- Instructor
+- Employee
+- Driver
+- Vehicle
+- Equipment
+- Projector
+- Kitchen station
+- Event space
+- Outdoor area
+- Other
+
+Resources may be assigned to multiple service units.
+
+Example:
+
+A multifunction room is available to:
+
+- Workshop
+- Yoga class
+- Corporate meeting
+- Private dining
+
+When a workshop reserves the room from
+09:00 to 11:00, incompatible activities must not
+reserve that room during the same interval.
+
+Support:
+
+- Exclusive resources
+- Capacity-based resource pools
+- Shared equipment
+- Employee skill requirements
+- Preparation periods
+- Cleanup periods
+- Maintenance blocks
+- Staff leave
+- Working hours
+- Holiday closures
+
+Use an authoritative common resource calendar.
+
+Validate all requested resources together.
+
+Commit resource allocations atomically.
+
+Avoid double allocation across separate service units.
+
+==================================================
+27. MULTI-SERVICE SCHEDULING
+==================================================
+
+Create scheduleConflictService.ts.
+
+Validate conflicts between:
+
+- Accommodation check-in appointments
+- Tours
+- Vehicle pickup
+- Spa appointments
+- Workshop sessions
+- Dining reservations
+- Transportation
+- Event reservations
+
+Understand the difference between:
+
+Passive reservations:
+Accommodation nights and continuously rented vehicles.
+
+Active appointments:
+Tours, dining, classes and treatments.
+
+An overnight hotel reservation must not prevent
+the customer from booking a spa session.
+
+An active tour must warn against an overlapping
+workshop for the same participant.
+
+Allow different participants in the same group
+to attend different activities.
+
+Support configurable travel time buffers.
+
+When reliable routing data is unavailable,
+label travel time as a user-configurable estimate.
+
+Provide alternative available appointment slots.
+
+Do not silently change customer selections.
+
+==================================================
+28. BUILD YOUR TRIP
+==================================================
+
+Create a visual self-service itinerary
+and service package builder.
+
+Route:
+
+/[locale]/build-your-trip
+
+Workflow:
+
+1. Select destination.
+2. Select dates.
+3. Select participants.
+4. Enter optional budget.
+5. Choose accommodation.
+6. Choose transportation.
+7. Choose restaurants and coffee shops.
+8. Choose tours.
+9. Choose workshops.
+10. Choose wellness services.
+11. Add retail products.
+12. Review schedule.
+13. Review total costs.
+14. Confirm compatible bookings.
+
+Provide:
+
+- Day-by-day itinerary
+- Drag and reorder
+- Daily budget
+- Total budget
+- Per-person cost
+- Availability warnings
+- Travel time warnings
+- Alternative recommendations
+- Editable service selections
+- Save itinerary
+- Duplicate itinerary
+- Print-friendly summary
+- Add to cart
+
+Example demonstration:
+
+Da Lat
+3 days and 2 nights
+2 participants
+
+Hotel accommodation
+Motorbike rental
+Restaurant reservation
+Coffee pre-order
+Coffee workshop
+Farm experience
+Couple spa
+Airport transfer
+
+Use actual seeded service availability and prices.
+
+==================================================
+29. MULTI-SERVICE CART AND CHECKOUT
+==================================================
+
+Upgrade the existing shopping cart.
+
+Support simultaneous ordering of:
+
+- Accommodation
+- Coffee
+- Restaurant reservations
+- Food pre-orders
+- Spa appointments
+- Workshops
+- Tours
+- Vehicle rentals
+- Sports reservations
+- Retail products
+- Event services
+
+Provide a customer-friendly order summary.
+
+Group visually by:
+
+- Date
+- Venue
+- Supplier
+- Service unit
+
+Each item must display:
+
+- Chosen service
+- Service date and time
+- Product variants
+- Customer options
+- Quantity
+- Participants
+- Selected staff
+- Selected resources
+- Price
+- Discount
+- Tax
+- Service fee
+- Deposit
+- Amount due now
+- Amount due later
+- Cancellation terms
+
+Before final confirmation:
+
+- Validate all prices.
+- Validate listings.
+- Validate selected product options.
+- Validate partner eligibility.
+- Validate reseller permissions.
+- Validate inventory.
+- Validate staff.
+- Validate resources.
+- Validate appointment conflicts.
+- Validate promotion eligibility.
+
+Create explicit fulfillment groups.
+
+Maintain one customer-facing order reference.
+
+Provide individual service status tracking.
+
+Support partial cancellation and appropriate refunds.
+
+Never represent pending partner confirmation
+as a completely confirmed trip.
+
+==================================================
+30. SERVICE UNIT ORDER ROUTING
+==================================================
+
+Automatically route each fulfillment group
+to its responsible service unit.
+
+Examples:
+
+Coffee order:
+Coffee Bar preparation queue.
+
+Restaurant pre-order:
+Kitchen and restaurant booking calendar.
+
+Spa:
+Therapist and treatment room schedule.
+
+Workshop:
+Instructor and class participant list.
+
+Motorbike rental:
+Fleet calendar.
+
+Hotel booking:
+PMS reservation and reception calendar.
+
+Tour:
+Departure capacity and participant manifest.
+
+Retail product:
+Stock picking and delivery queue.
+
+Provide separate operational notifications.
+
+Allow service unit managers to view their own orders.
+
+Allow authorized general managers to view
+consolidated venue performance.
+
+==================================================
+31. CROSS-SELLING AND PARTNER SERVICE NETWORK
+==================================================
+
+Extend the existing B2B partner network.
+
+A venue may sell:
+
+1. Services operated directly by the venue.
+2. Services operated by another department.
+3. Services operated by an on-site tenant.
+4. Services supplied by an external local partner.
+5. Authorized reseller products.
+6. Referral-only services.
+
+Display service provider information transparently.
+
+Preserve:
+
+- Selling venue
+- Original supplier
+- Service operator
+- Payment collector
+- Referral source
+- Commission recipient
+- Settlement agreement
+
+Example:
+
+A hotel displays:
+
+Motorbike rental from Partner A.
+Coffee from its own coffee unit.
+Spa from an independent on-site operator.
+Tour from Partner B.
+Workshop from Partner C.
+
+Use the authoritative inventory of the
+actual service operator.
+
+Validate active reseller agreements.
+
+When a supplier relationship is suspended:
+
+- Prevent new unauthorized sales.
+- Remove unavailable reseller offers.
+- Preserve historical bookings.
+- Flag existing service commitments for review.
+- Preserve commission and settlement records.
+
+Add meaningful tests that attempt actual new orders
+through suspended partnerships.
+
+Do not merely test a status string.
+
+==================================================
+32. DIGITAL MENU AND QR BOOKING
+==================================================
+
+Create configurable QR entry points.
+
+QR types:
+
+VENUE_QR
+SERVICE_UNIT_QR
+TABLE_QR
+ROOM_QR
+PRODUCT_QR
+MENU_QR
+WORKSHOP_QR
+EMPLOYEE_REFERRAL_QR
+CREATOR_REFERRAL_QR
+PROMOTION_QR
+
+Allow partners to generate demonstration QR codes
+linking to appropriate public pages.
+
+Routes must preserve:
+
+- Venue identity
+- Service unit
+- Relevant menu
+- Table context where appropriate
+- Referral attribution
+- Campaign source
+
+A public QR must not expose private
+customer or financial information.
+
+Require appropriate guest session verification
+before allowing charge-to-room actions.
+
+Support print-friendly QR layouts.
+
+==================================================
+33. CUSTOMER FAVORITES AND PERSONALIZATION
+==================================================
+
+Create saved customer preferences.
+
+Examples:
+
+Coffee preferences:
+Traditional phin
+Medium sweetness
+Medium strength
+Extra ice
+
+Restaurant preferences:
+Outdoor seating
+Vegetarian options
+Preferred dining time
+
+Spa preferences:
+Preferred service
+Preferred therapist
+Preferred duration
+
+Workshop preferences:
+Language
+Skill level
+Preferred class size
+
+Travel preferences:
+Accommodation type
+Budget
+Destination interests
+Transportation style
+
+Allow customers to:
+
+- Save preferences
+- Edit preferences
+- Delete preferences
+- Save favorite products
+- Save favorite providers
+- Create named collections
+- Reorder previous selections
+
+Use preferences to assist product configuration.
+
+Never assume preferences override current availability.
+
+==================================================
+34. RECURRING BOOKINGS
+==================================================
+
+Create recurring booking foundations.
+
+Examples:
+
+- Coffee every working morning
+- Weekly pickleball session
+- Monthly spa appointment
+- Weekly yoga class
+- Saturday restaurant reservation
+- Multi-session workshop
+
+Supported recurrence patterns:
+
+DAILY
+WEEKLY
+MONTHLY
+CUSTOM
+
+Support:
+
+- Start date
+- End date
+- Maximum occurrences
+- Preferred time
+- Preferred staff
+- Preferred resource
+- Spending limit
+- Advance booking window
+- Reminder-only mode
+- Approval-required mode
+
+Default to reminder-only or customer confirmation.
+
+Check each occurrence independently.
+
+Do not silently create unavailable bookings.
+
+Do not automatically charge real payments
+in demonstration mode.
+
+==================================================
+35. MEMBERSHIP AND LOYALTY FOUNDATION
+==================================================
+
+Create independent membership scopes:
+
+PLATFORM_MEMBERSHIP
+BRAND_MEMBERSHIP
+VENUE_MEMBERSHIP
+SERVICE_UNIT_MEMBERSHIP
+
+Support:
+
+- Points earning
+- Point redemption
+- Membership tiers
+- Stored visit packages
+- Remaining service sessions
+- Expiration dates
+- Customer vouchers
+- Referral rewards
+- Birthday benefits
+
+Suggested configurable demonstration tiers:
+
+Member
+Silver
+Gold
+Platinum
+Diamond
+Elite
+
+Keep loyalty liabilities and point balances
+separate from cash balances.
+
+Prevent duplicate point issuance.
+
+Reverse eligible rewards following refunds.
+
+Do not allow accidental use of unrelated
+partner-specific points across other partners.
+
+==================================================
+36. DEPARTMENT REVENUE AND PROFIT CENTERS
+==================================================
+
+Create independent reporting dimensions:
+
+Organization
+Company
+Brand
+Branch
+Venue
+Service unit
+Service category
+Product
+Employee
+Resource
+Supplier
+Distribution channel
+
+Each service unit may have:
+
+- Revenue center
+- Cost center
+- Sales target
+- Expense budget
+- Employee assignments
+- Commission policy
+- Settlement policy
+
+Create consolidated and department-level reports.
+
+Metrics:
+
+- Gross service sales
+- Recognized revenue
+- Direct costs
+- Allocated shared expenses
+- Estimated gross profit
+- Estimated operating profit
+- Number of orders
+- Customer count
+- Average order value
+- Revenue per customer
+- Resource utilization
+- Service attachment rate
+- Cross-selling conversion
+- Partner commission
+- Repeat booking rate
+
+Support shared expense allocation methods:
+
+- Equal allocation
+- Revenue share
+- Floor area allocation
+- Employee headcount
+- Custom percentage
+
+Validate allocation totals.
+
+Prevent duplicate expense recognition.
+
+Keep third-party pass-through funds separate
+from internally recognized venue revenue.
+
+==================================================
+37. CUSTOMER AND VENUE VISUAL EXPERIENCE
+==================================================
+
+Create distinct responsive detail layouts for:
+
+- Accommodation
+- Restaurant
+- Coffee
+- Spa
+- Salon
+- Workshop
+- Craft village
+- Sports venue
+- Entertainment
+- Vehicle rental
+- Retail
+- Multi-service venue
+
+Use a sticky mobile action bar with appropriate
+localized actions.
+
+Examples:
+
+Đặt phòng
+Đặt bàn
+Chọn món
+Đặt lịch
+Chọn chuyên viên
+Đăng ký lớp
+Mua vé
+Đặt sân
+Thuê xe
+Mua ngay
+Nhận báo giá
+Thêm vào chuyến đi
+
+Provide relevant contextual actions.
+
+Do not display hotel check-in date fields
+on coffee product pages.
+
+Do not display food quantity selection
+on unrelated spa appointments.
+
+Do not display room reservation controls
+on retail product pages.
+
+Each layout must prioritize the correct
+customer conversion workflow.
+
+==================================================
+38. PARTNER MANAGEMENT NAVIGATION
+==================================================
+
+Add new navigation groups to the existing
+management platform.
+
+01. Cơ sở kinh doanh
+02. Bộ phận dịch vụ
+03. Gian hàng trực tuyến
+04. Thiết kế website
+05. Thực đơn
+06. Sản phẩm
+07. Dịch vụ
+08. Biến thể và tùy chọn
+09. Tài nguyên
+10. Lịch hoạt động
+11. Lịch đặt dịch vụ
+12. Sơ đồ bàn và khu vực
+13. Lớp học và workshop
+14. Lịch chuyên viên
+15. Đơn đặt trước
+16. Bếp và quầy pha chế
+17. QR và menu điện tử
+18. Gói dịch vụ
+19. Thẻ thành viên
+20. Dịch vụ liên kết
+21. Doanh thu bộ phận
+22. Phân bổ chi phí
+
+Dynamically display relevant navigation
+according to activated service units.
+
+Provide a service unit selector.
+
+Support consolidated venue mode.
+
+Preserve existing PMS navigation.
+
+==================================================
+39. PLATFORM ADMIN CONFIGURATION CENTER
+==================================================
+
+Create centralized industry configuration.
+
+Routes:
+
+/[locale]/admin/industries
+/[locale]/admin/service-categories
+/[locale]/admin/booking-methods
+/[locale]/admin/storefront-templates
+/[locale]/admin/product-fields
+/[locale]/admin/resource-types
+/[locale]/admin/service-rules
+
+Allow authorized administrators to:
+
+- Create service categories.
+- Create subcategories.
+- Assign supported booking methods.
+- Configure public detail page blocks.
+- Configure required fields.
+- Configure optional fields.
+- Define category icons.
+- Define translations.
+- Configure default commission.
+- Configure approval requirements.
+- Configure supported resource types.
+
+Use validated configuration schemas.
+
+Allow new categories using existing supported
+booking strategies without code changes.
+
+New industry-specific business logic may require
+an additional reviewed booking strategy.
+
+Do not allow arbitrary executable code from CMS input.
+
+==================================================
+40. DEMO DATA EXPANSION
+==================================================
+
+Preserve existing V1.2 demonstration data.
+
+Add realistic fictional demonstration scenarios.
+
+Include at least:
+
+5 multi-service venues.
+
+1 Coffee + Spa + Workshop venue.
+1 Resort + Restaurant + Spa venue.
+1 Farm + Coffee + Experience venue.
+1 Sports + Coffee + Equipment Rental venue.
+1 Hotel + Restaurant + Tour + Vehicle venue.
+
+Create:
+
+- At least 20 service units
+- At least 80 menu products
+- At least 20 product option groups
+- At least 15 spa offerings
+- At least 15 workshop sessions
+- At least 10 sports resources
+- At least 20 restaurant tables
+- At least 10 bookable staff resources
+- At least 10 multi-service packages
+- At least 20 authorized reseller offerings
+- At least 30 mixed service orders
+- At least 10 shared resources
+- At least 10 configurable storefront presets
+
+Generate rolling availability relative
+to the current business date.
+
+Use deterministic seed data.
+
+Provide meaningful localized descriptions.
+
+Clearly identify demonstration content.
+
+Avoid unrelated duplicate photographs.
+
+Do not impersonate genuine operating businesses.
+
+==================================================
+41. LANGUAGE AND CURRENCY SUPPORT
+==================================================
+
+Maintain complete four-language support.
+
+Vietnamese: vi-VN
+English: en-US
+Simplified Chinese: zh-CN
+Japanese: ja-JP
+
+Maintain independent currency support:
+
+VND
+USD
+CNY
+JPY
+
+Translate:
+
+- Industry names
+- Service units
+- Booking methods
+- Product option names
+- Menu items
+- Add-ons
+- Public storefronts
+- Service descriptions
+- Booking status
+- Resource availability
+- Validation messages
+- Checkout
+- Business management
+- Customer notifications
+- Reports
+
+Maintain centralized dictionaries.
+
+Check translation key parity.
+
+Preserve active customer cart and booking state
+when switching language.
+
+Keep monetary calculations in the appropriate
+authoritative base currency.
+
+==================================================
+42. PERFORMANCE AND MOBILE REQUIREMENTS
+==================================================
+
+Validate:
+
+360px
+390px
+430px
+768px
+1024px
+1440px
+1920px
+
+Optimize:
+
+- Marketplace homepage
+- Image loading
+- Service menus
+- Large product catalogs
+- Appointment calendars
+- Resource calendars
+- Shopping cart updates
+- Multi-service checkout
+- Management tables
+- Website builder preview
+
+Use:
+
+- Lazy loading
+- Route code splitting
+- Accessible modal dialogs
+- Mobile bottom sheets
+- Virtualization where appropriate
+- Stable loading states
+- Error recovery
+- Keyboard navigation
+- Reduced motion support
+
+Keep primary booking actions visible.
+
+Prevent overlapping sticky action bars
+and mobile navigation.
+
+==================================================
+43. MANDATORY END-TO-END DEMONSTRATION
+==================================================
+
+SCENARIO A:
+LOCAL COFFEE CUSTOMER
+
+1. Open NTrip Pro without hotel reservation.
+2. Select nearby discovery.
+3. Open a coffee shop.
+4. Select Vietnamese iced milk coffee.
+5. Customize sweetness and ice.
+6. Select scheduled pickup.
+7. Confirm demonstration order.
+8. Verify coffee bar receives preparation ticket.
+9. Complete order.
+10. Save configuration and reorder.
+
+SCENARIO B:
+MULTI-SERVICE VENUE
+
+1. Open ROAR Coffee & Experience Farm.
+2. Reserve breakfast table.
+3. Select drinks.
+4. Register for coffee workshop.
+5. Book a spa appointment.
+6. Add packaged coffee products.
+7. Review one combined cart.
+8. Validate availability.
+9. Complete simulated checkout.
+10. Verify independent service unit orders.
+11. Complete only the coffee order.
+12. Verify remaining services are unaffected.
+
+SCENARIO C:
+SHARED RESOURCE CONFLICT
+
+1. Book a multifunction room for a workshop.
+2. Attempt an overlapping yoga session
+   using the same room.
+3. Reject the conflict.
+4. Suggest a valid alternative time.
+5. Release the original booking.
+6. Verify availability is restored.
+
+SCENARIO D:
+PARTNER STOREFRONT
+
+1. Login as venue owner.
+2. Activate Coffee, Spa and Workshop.
+3. Configure their separate menus.
+4. Configure operating hours.
+5. Assign employees and resources.
+6. Select storefront theme.
+7. Preview mobile layout.
+8. Publish demonstration storefront.
+9. Open public venue page.
+10. Verify three independent service experiences.
+
+SCENARIO E:
+CROSS-PARTNER SERVICE
+
+1. Hotel connects a motorbike supplier.
+2. Supplier authorizes reseller listing.
+3. Hotel publishes the service.
+4. Customer books motorbike through hotel website.
+5. Supplier receives fulfillment request.
+6. Supplier confirms vehicle.
+7. Complete rental.
+8. Generate financial allocation.
+9. Verify supplier and hotel settlement.
+
+SCENARIO F:
+BUILD YOUR TRIP
+
+1. Select Da Lat.
+2. Add two nights of accommodation.
+3. Add motorbike rental.
+4. Add coffee workshop.
+5. Add restaurant pre-order.
+6. Add spa appointment.
+7. Detect schedule conflicts.
+8. Resolve conflicting time slots.
+9. Calculate final trip budget.
+10. Confirm all eligible service groups.
+11. Display individual confirmation statuses.
+
+==================================================
+44. MANDATORY REGRESSION TESTS
+==================================================
+
+Preserve all existing meaningful tests.
+
+Add at least 50 meaningful regression scenarios.
+
+Include:
+
+01. Duplicate vehicle in same cart.
+02. Specific vehicle quantity greater than one.
+03. Multiple physical vehicle allocation.
+04. Overlapping vehicle intervals.
+05. Independent fulfillment acceptance.
+06. Independent fulfillment rejection.
+07. Independent fulfillment cancellation.
+08. Correct service distribution routing.
+09. Different distribution methods in one cart.
+10. Invalid partner membership.
+11. Suspended reseller agreement.
+12. Multi-service venue creation.
+13. Multiple active service units.
+14. Shared resource conflict.
+15. Staff double booking.
+16. Resource cleanup buffer.
+17. Resource capacity limits.
+18. Closed service unit.
+19. Booking outside operating hours.
+20. Required product options.
+21. Invalid option combination.
+22. Add-on price calculation.
+23. Quantity and variant pricing.
+24. Restaurant table capacity.
+25. Table reservation overlap.
+26. Scheduled food preparation time.
+27. Sold-out menu product.
+28. Spa employee availability.
+29. Spa room availability.
+30. Couple treatment resource requirement.
+31. Workshop seat allocation.
+32. Workshop instructor conflict.
+33. Multi-session course balance.
+34. Sports consecutive time slots.
+35. Equipment rental capacity.
+36. Retail stock reservation.
+37. Customer without accommodation reservation.
+38. Quick reorder price change.
+39. Unavailable saved configuration.
+40. Multi-service cart totals.
+41. Independent service refunds.
+42. Partial order completion.
+43. Cross-selling commission.
+44. Shared expense allocation.
+45. Duplicate loyalty point prevention.
+46. Guest QR access scope.
+47. Venue department data isolation.
+48. Four-language translation parity.
+49. Existing V1.2 data migration.
+50. Existing PMS regression.
+
+Add browser-level end-to-end tests where supported.
+
+Do not weaken previously passing assertions.
+
+==================================================
+45. DOCUMENTATION
+==================================================
+
+Create or update:
+
+README.md
+CHANGELOG.md
+ARCHITECTURE.md
+DATA_MODEL.md
+FEATURE_MATRIX.md
+MASTER_DATA.md
+MULTI_SERVICE_VENUE.md
+SERVICE_UNIT_MANAGEMENT.md
+UNIVERSAL_BOOKING_ENGINE.md
+BOOKING_METHODS.md
+DYNAMIC_STOREFRONT.md
+WEBSITE_BUILDER.md
+INDUSTRY_TEMPLATES.md
+MENU_BUILDER.md
+PRODUCT_OPTIONS.md
+PREORDER_ENGINE.md
+RESOURCE_MANAGEMENT.md
+SHARED_RESOURCE_CALENDAR.md
+MULTI_SERVICE_CHECKOUT.md
+BUILD_YOUR_TRIP.md
+ONE_TAP_BOOKING.md
+CUSTOMER_PREFERENCES.md
+KITCHEN_DISPLAY.md
+QR_SERVICE_GUIDE.md
+SERVICE_REVENUE_CENTER.md
+PARTNER_NETWORK.md
+DEMO_ACCOUNTS.md
+TESTING.md
+KNOWN_LIMITATIONS.md
+PRODUCTION_CHECKLIST.md
+
+Update package version to 1.3.0 after the
+core V1.3 acceptance requirements are met.
+
+Document all implemented and unfinished features.
+
+==================================================
+46. IMPLEMENTATION PRIORITY
+==================================================
+
+Execute in controlled phases.
+
+PHASE A - CRITICAL REPAIRS
+
+1. Vehicle cart conflicts.
+2. Independent fulfillment groups.
+3. Distribution per service.
+4. Transaction regression tests.
+
+PHASE B - MULTI-SERVICE FOUNDATION
+
+5. Venue model.
+6. Service unit model.
+7. Booking method registry.
+8. Shared resources.
+9. Service-specific permissions.
+10. Existing data migration.
+
+PHASE C - CUSTOMER EXPERIENCE
+
+11. Premium marketplace homepage.
+12. Nearby discovery.
+13. Customer profile.
+14. One Tap Booking.
+15. Dynamic venue storefront.
+16. Multi-service navigation.
+
+PHASE D - PRIORITY INDUSTRIES
+
+17. Coffee menu and ordering.
+18. Restaurant table reservation.
+19. Restaurant food pre-order.
+20. Spa appointment booking.
+21. Workshop registration.
+22. Shared resource scheduling.
+
+PHASE E - COMMERCIAL WORKFLOWS
+
+23. Multi-service cart.
+24. Service unit routing.
+25. Partner cross-selling.
+26. Digital menu QR.
+27. Build Your Trip.
+28. Partner website builder.
+
+PHASE F - EXTENDED CAPABILITIES
+
+29. Sports and entertainment.
+30. Retail.
+31. Membership.
+32. Recurring booking.
+33. Department revenue reports.
+34. Advanced theme presets.
+35. Administration configuration.
+
+If environment generation limits are reached,
+complete the earlier phases before expanding
+secondary capabilities.
+
+Do not create misleading non-functional controls.
+
+Preserve completed work.
+
+Maintain a release progress document so remaining
+work can be resumed without rebuilding the project.
+
+==================================================
+47. FINAL VERIFICATION
+==================================================
+
+Run all available verification commands:
+
+npm install
+npm run lint
+npm run check:i18n
+npm run test:run
+npm run build
+
+Check:
+
+- Existing workflows remain operational.
+- Public homepage is accessible.
+- Customers can order without hotel reservations.
+- One venue supports multiple independent services.
+- Product options calculate correctly.
+- Shared resources cannot be double-booked.
+- Vehicle inventory conflicts are rejected.
+- Service groups are independently confirmed.
+- Marketplace orders reach the correct service unit.
+- Customer cart remains consistent.
+- Four languages remain available.
+- Demo persistence survives refresh.
+- No mandatory external paid services are introduced.
+
+Fix discovered errors.
+
+==================================================
+48. FINAL DELIVERY
+==================================================
+
+Implement the source code changes directly.
+
+Provide a concise completion report containing:
+
+1. Actual implementation version.
+2. Completed phases.
+3. Files created.
+4. Files modified.
+5. Existing bugs resolved.
+6. New functional modules.
+7. Actual demonstration data counts.
+8. Demo account instructions.
+9. Automated tests executed.
+10. Build results.
+11. Translation coverage.
+12. Browser verification results.
+13. Incomplete capabilities.
+14. Known limitations.
+15. Production dependencies.
+16. Recommended next implementation priorities.
+
+Do not claim unexecuted tests as passed.
+
+Do not claim simulated integrations are real.
+
+Do not claim an unfinished version is complete.
+
+Keep NTrip Pro fully independent from NTrip.
+
+Start implementation immediately.
+
+PROJECT: NTrip Pro
+TARGET VERSION: 1.3.0
+
+ONE ACCOUNT.
+ONE VENUE, MULTIPLE SERVICES.
+ONE CART, MULTIPLE FULFILLMENT WORKFLOWS.
+ONE TAP, ENDLESS EXPERIENCES.
