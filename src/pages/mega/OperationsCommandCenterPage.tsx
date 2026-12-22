@@ -24,6 +24,11 @@ import {
   findCalendarConflictsAndExpiredHolds,
   releaseExpiredCalendarHolds,
 } from '../../services/universalResourceCalendar';
+import {
+  generatePreparationTasksFromLines,
+  transitionPreparationTaskStatus,
+  type PreparationTaskStatus,
+} from '../../services/operationsAndVisitServiceV6';
 import { saveDemoDatabase } from '../../repositories/demoDb';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMultiServiceStore } from '../../stores/useMultiServiceStore';
@@ -46,6 +51,7 @@ export default function OperationsCommandCenterPage() {
   const [selectedUnitId, setSelectedUnitId] = useState<string>('ALL');
   const [operatorRole, setOperatorRole] = useState<PermissionActorRole>('MANAGER');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [taskStatusOverrides, setTaskStatusOverrides] = useState<Record<string, { status: PreparationTaskStatus; updatedAt: string }>>({});
 
   useEffect(() => {
     void hydrate();
@@ -617,6 +623,87 @@ export default function OperationsCommandCenterPage() {
           )}
         </section>
       </div>
+
+      {/* Release 06 Preparation Tasks Queue by Station */}
+      {(() => {
+        const prepTasks = generatePreparationTasksFromLines(
+          'ops-live',
+          allOrderLines
+            .filter(({ line }) => line.status === 'CONFIRMED' || line.status === 'HELD')
+            .slice(0, 12)
+            .map(({ supplierOrder, line }) => ({
+              lineId: line.id,
+              venueId: supplierOrder.venueId,
+              itemType: line.itemType,
+              title: line.title,
+              dueAt: line.scheduledStartAt ?? new Date().toISOString(),
+            }))
+        ).map((t) => {
+          const ov = taskStatusOverrides[t.lineId];
+          return ov ? { ...t, status: ov.status, updatedAt: ov.updatedAt } : t;
+        });
+        const nextFor = (s: PreparationTaskStatus): PreparationTaskStatus | null =>
+          s === 'PENDING' ? 'ASSIGNED' : s === 'ASSIGNED' ? 'IN_PROGRESS' : s === 'IN_PROGRESS' ? 'READY' : s === 'READY' ? 'DELIVERED' : null;
+        return (
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-sm text-[#10233F] dark:text-white">
+                  Service Preparation Tasks Queue ({prepTasks.length})
+                </h3>
+                <p className="text-slate-500">
+                  Workflow: PENDING → ASSIGNED → IN_PROGRESS → READY → DELIVERED / CANCELLED across coffee bar, kitchen, treatment rooms, vehicle/equipment handover, and tours.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 font-mono-num text-[11px]">
+                {(['COFFEE_BAR', 'KITCHEN', 'TREATMENT_ROOM', 'VEHICLE_HANDOVER', 'EQUIPMENT_HANDOVER', 'TOUR_DEPARTURE'] as const).map((st) => (
+                  <span key={st} className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                    {st}: {prepTasks.filter((t) => t.station === st).length}
+                  </span>
+                ))}
+              </div>
+            </div>
+            {prepTasks.length === 0 ? (
+              <p className="text-slate-500">No active preparation tasks. Confirm a booking to generate operational station tasks.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {prepTasks.map((task) => {
+                  const nextStatus = nextFor(task.status);
+                  return (
+                    <div key={task.lineId} className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#0066FF]">{task.station}</span>
+                        <span className="font-mono-num text-[10px] font-semibold">{task.status}</span>
+                      </div>
+                      <div className="font-semibold text-[#10233F] dark:text-white truncate">{task.title}</div>
+                      {nextStatus && operatorRole !== 'CUSTOMER' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = transitionPreparationTaskStatus(task, nextStatus, operatorRole);
+                            if (res.ok) {
+                              setTaskStatusOverrides((prev) => ({
+                                ...prev,
+                                [task.lineId]: { status: res.task.status, updatedAt: res.task.updatedAt },
+                              }));
+                              showNotice(true, `Preparation task moved to ${res.task.status}.`);
+                            } else {
+                              showNotice(false, res.error ?? 'Transition blocked.');
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded bg-[#0066FF] hover:bg-[#0052CC] text-white font-semibold text-[11px]"
+                        >
+                          Mark {nextStatus}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })()}
     </div>
   );
 }

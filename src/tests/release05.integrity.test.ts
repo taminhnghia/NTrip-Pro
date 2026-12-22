@@ -536,7 +536,7 @@ describe('Release 05 — Phase 04: Universal Resource Calendar (13 Kinds)', () =
       expect(alloc.ok).toBe(true);
       db = alloc.db;
 
-      // Duplicate allocation guard
+      // Duplicate allocation guard (checked while hold is still active)
       const dup = allocateResourceHoldOrBooking(db, {
         resourceId: `res-${kind.toLowerCase()}`,
         resourceKind: kind,
@@ -550,6 +550,7 @@ describe('Release 05 — Phase 04: Universal Resource Calendar (13 Kinds)', () =
         sourceTxnType: 'SCHEDULED_SERVICE',
         sourceTxnId: `txn-${kind}`,
         sourceLineId: 'ln-1',
+        nowIso: '2026-12-22T08:05:00.000Z',
       });
       expect(dup.duplicate).toBe(true);
     }
@@ -681,9 +682,11 @@ describe('Release 05 — Migration 800, PWA Hardening, Vercel SPA & CI Integrity
     }
 
     const ci = fs.readFileSync(path.resolve('.github/workflows/ci.yml'), 'utf8');
+    expect(ci).toContain('oven-sh/setup-bun@v2');
+    expect(ci).toContain('bun install --frozen-lockfile');
     expect(ci).toContain("node-version: '22'");
-    expect(ci).toContain('npx playwright install --with-deps chromium');
-    expect(ci).toContain('npm run test:e2e');
+    expect(ci).toContain('bunx playwright install --with-deps chromium');
+    expect(ci).toContain('bun run test:e2e');
     expect(ci).toContain('actions/upload-artifact@v4');
   });
 

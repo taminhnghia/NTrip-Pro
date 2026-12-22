@@ -1260,7 +1260,13 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
             },
           },
         };
-        return { nextDb: transitionAdapterRecordsForLineV4(updatedRoot, orderId, lineId, 'FULFILL'), result: { ok: true } };
+        return {
+          nextDb: transitionAdapterRecordsForLineV4(updatedRoot, orderId, lineId, 'FULFILL', undefined, {
+            role: 'EMPLOYEE',
+            id: actorName,
+          }),
+          result: { ok: true },
+        };
       });
       if (tx.ok) {
         const refreshed = await loadDemoDatabase();
@@ -1307,7 +1313,10 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
           },
         };
         return {
-          nextDb: transitionAdapterRecordsForLineV4(updatedRoot, input.orderId, input.lineId, 'REFUND'),
+          nextDb: transitionAdapterRecordsForLineV4(updatedRoot, input.orderId, input.lineId, 'REFUND', undefined, {
+            role: 'FINANCE',
+            id: input.actorName ?? 'finance-ops',
+          }),
           result: { ok: true },
         };
       });
@@ -1387,7 +1396,13 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
             },
           },
         };
-        return { nextDb: transitionAdapterRecordsForLineV4(updatedRoot, orderId, lineId, 'CANCEL'), result: { ok: true } };
+        return {
+          nextDb: transitionAdapterRecordsForLineV4(updatedRoot, orderId, lineId, 'CANCEL', undefined, {
+            role: 'MANAGER',
+            id: actorName,
+          }),
+          result: { ok: true },
+        };
       });
       if (tx.ok) {
         const refreshed = await loadDemoDatabase();
@@ -1502,7 +1517,13 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
             },
           },
         };
-        return { nextDb: transitionAdapterRecordsForLineV4(updatedRoot, req.orderId, req.lineId, 'REFUND', now), result: { ok: true } };
+        return {
+          nextDb: transitionAdapterRecordsForLineV4(updatedRoot, req.orderId, req.lineId, 'REFUND', now, {
+            role: 'FINANCE',
+            id: actorName,
+          }),
+          result: { ok: true },
+        };
       });
       if (tx.ok) {
         const refreshed = await loadDemoDatabase();

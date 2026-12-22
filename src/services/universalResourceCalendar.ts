@@ -1,10 +1,16 @@
 // ============================================================================
-// NTRIP PRO — MEGA RELEASE 05 · PHASE 04
+// NTRIP PRO — MEGA RELEASE 06 · PHASE 02
 // Universal Resource Calendar (All 13 Resource Kinds)
 //
-// Unified interval availability, prep/cleanup buffers, explicit timezone,
-// atomic full-quantity allocation within supplier, safe expired-hold release,
-// idempotent release (prevents double release), and conflict detection.
+// Upgrades over Release 05:
+// - Sweep-line peak concurrent usage over half-open intervals [start, end),
+//   processing end events (-qty) before start events (+qty) at identical timestamps.
+// - Authoritative server/canonical capacity lookup (never trusts inflated client caps).
+// - Explicit IANA timezone validation and strict interval/integer-quantity checks.
+// - Explicit HELD -> CONFIRMED transition (rejects expired holds, no double-alloc).
+// - Safe atomic reschedule (validates new interval BEFORE releasing original).
+// - Conflicting idempotency / allocation key reuse rejection.
+// - Deduplicated accommodation counts across db.reservations and calendarEntries.
 // ============================================================================
 
 import type { DemoDatabase } from '../types/domain';
@@ -34,6 +40,186 @@ export const ALL_RESOURCE_KINDS_13: ResourceKind13[] = [
 ];
 
 const MINUTE_MS = 60 * 1000;
+
+const DEFAULT_FALLBACK_CAPS: Record<ResourceKind13, number> = {
+  ROOM: 1,
+  TABLE: 20,
+  EMPLOYEE: 1,
+  SPA_BED: 1,
+  TREATMENT_ROOM: 1,
+  VEHICLE: 1,
+  EQUIPMENT: 15,
+  SPORTS_COURT: 8,
+  EVENT_SPACE: 3,
+  WORKSHOP_SEAT: 1,
+  TOUR_DEPARTURE: 1,
+  INVENTORY: 1,
+  PREP_CAPACITY: 10,
+};
+
+export interface SweepLineInterval {
+  startMs: number;
+  endMs: number;
+  quantity: number;
+  id?: string;
+}
+
+export interface SweepLinePeakResult {
+  peakConcurrentQty: number;
+  peakAtMs: number | null;
+  peakEntryIds: string[];
+}
+
+/**
+ * Validates an IANA timezone string (e.g. 'Asia/Ho_Chi_Minh', 'UTC', 'Asia/Tokyo').
+ */
+export function isValidIanaTimeZone(tz: string): boolean {
+  if (!tz || typeof tz !== 'string' || !tz.trim()) return false;
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz.trim() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Computes peak concurrent resource usage over the half-open query window
+ * [queryStartMs, queryEndMs) using a sweep-line algorithm.
+ *
+ * Tie-breaking rule: at identical timestamps, END events (-qty) are processed
+ * strictly BEFORE START events (+qty), so adjacent bookings [09:00,10:00) and
+ * [10:00,11:00) have peak concurrent usage of 1, not 2.
+ */
+export function computePeakConcurrentUsage(
+  intervals: SweepLineInterval[],
+  queryStartMs: number,
+  queryEndMs: number
+): SweepLinePeakResult {
+  if (!Number.isFinite(queryStartMs) || !Number.isFinite(queryEndMs) || queryEndMs <= queryStartMs) {
+    return { peakConcurrentQty: 0, peakAtMs: null, peakEntryIds: [] };
+  }
+
+  type Event = { time: number; delta: number; id?: string };
+  const events: Event[] = [];
+
+  for (const iv of intervals) {
+    if (!Number.isFinite(iv.startMs) || !Number.isFinite(iv.endMs) || iv.endMs <= iv.startMs) continue;
+    if (!Number.isFinite(iv.quantity) || iv.quantity <= 0) continue;
+    const clampedStart = Math.max(iv.startMs, queryStartMs);
+    const clampedEnd = Math.min(iv.endMs, queryEndMs);
+    // Strict half-open overlap check: clampedEnd > clampedStart
+    if (clampedEnd <= clampedStart) continue;
+    events.push({ time: clampedStart, delta: iv.quantity, id: iv.id });
+    events.push({ time: clampedEnd, delta: -iv.quantity, id: iv.id });
+  }
+
+  if (events.length === 0) {
+    return { peakConcurrentQty: 0, peakAtMs: null, peakEntryIds: [] };
+  }
+
+  // Sort by timestamp ascending; END (-qty) before START (+qty) at identical timestamps
+  events.sort((a, b) => {
+    if (a.time !== b.time) return a.time - b.time;
+    if (a.delta < 0 && b.delta >= 0) return -1;
+    if (b.delta < 0 && a.delta >= 0) return 1;
+    return 0;
+  });
+
+  let current = 0;
+  let peak = 0;
+  let peakAtMs: number | null = null;
+  const activeIds = new Set<string>();
+  let peakEntryIds: string[] = [];
+
+  let i = 0;
+  while (i < events.length) {
+    const t = events[i].time;
+    // Process ALL events at timestamp t together before evaluating peak so
+    // end-before-start releases complete atomically at instant t.
+    while (i < events.length && events[i].time === t) {
+      const ev = events[i];
+      current += ev.delta;
+      if (ev.id) {
+        if (ev.delta > 0) activeIds.add(ev.id);
+        else activeIds.delete(ev.id);
+      }
+      i += 1;
+    }
+    if (current > peak) {
+      peak = current;
+      peakAtMs = t;
+      peakEntryIds = Array.from(activeIds);
+    }
+  }
+
+  return { peakConcurrentQty: Math.max(0, peak), peakAtMs, peakEntryIds };
+}
+
+/**
+ * Resolves authoritative resource capacity from canonical DB records so client
+ * metadata cannot inflate capacity above real physical/operational limits.
+ */
+export function resolveAuthoritativeCapacity(
+  db: DemoDatabase,
+  params: {
+    resourceId: string;
+    resourceKind: ResourceKind13;
+    clientSuppliedCapacity?: number;
+  }
+): { capacity: number; source: 'CANONICAL_DB' | 'SERIALIZED_UNIT' | 'DEFAULT_CONFIG' } {
+  const { resourceId, resourceKind, clientSuppliedCapacity } = params;
+
+  // Serialized single-unit assets ALWAYS have capacity 1
+  if (
+    resourceKind === 'VEHICLE' ||
+    resourceKind === 'EMPLOYEE' ||
+    resourceKind === 'SPA_BED' ||
+    resourceKind === 'TREATMENT_ROOM'
+  ) {
+    return { capacity: 1, source: 'SERIALIZED_UNIT' };
+  }
+
+  // Canonical multi-service resource record
+  const msRes = db.multiService?.resources?.find((r) => r.id === resourceId);
+  if (msRes && Number.isFinite(msRes.capacity) && msRes.capacity > 0) {
+    return { capacity: Math.floor(msRes.capacity), source: 'CANONICAL_DB' };
+  }
+
+  // Canonical physical room
+  const physRoom = db.physicalRooms?.find((r) => r.id === resourceId);
+  if (physRoom) {
+    return { capacity: 1, source: 'CANONICAL_DB' };
+  }
+
+  // Canonical workshop session
+  const wsSession = db.marketplace?.v13?.workshopSessions?.find((s) => s.id === resourceId);
+  if (wsSession && Number.isFinite(wsSession.capacity) && wsSession.capacity > 0) {
+    return { capacity: Math.floor(wsSession.capacity), source: 'CANONICAL_DB' };
+  }
+
+  // Canonical tour departure
+  const tourDep = db.mega?.departures?.find((d) => d.id === resourceId);
+  if (tourDep && Number.isFinite(tourDep.capacity) && tourDep.capacity > 0) {
+    return { capacity: Math.floor(tourDep.capacity), source: 'CANONICAL_DB' };
+  }
+
+  // Canonical sports/court/venue fallback cap — never let client metadata exceed safe default
+  const defaultCap = DEFAULT_FALLBACK_CAPS[resourceKind] ?? 1;
+  if (
+    typeof clientSuppliedCapacity === 'number' &&
+    Number.isInteger(clientSuppliedCapacity) &&
+    clientSuppliedCapacity > 0
+  ) {
+    // Allow narrowing capacity (more restrictive), never inflating above defaultCap
+    return {
+      capacity: Math.min(clientSuppliedCapacity, defaultCap),
+      source: 'DEFAULT_CONFIG',
+    };
+  }
+
+  return { capacity: defaultCap, source: 'DEFAULT_CONFIG' };
+}
 
 export function intervalsOverlap(aStartIso: string, aEndIso: string, bStartIso: string, bEndIso: string): boolean {
   const aS = Date.parse(aStartIso);
@@ -76,7 +262,12 @@ function saveSlice(db: DemoDatabase, next: Release05DatabaseSlice): DemoDatabase
 }
 
 function isBlockingEntry(entry: ResourceCalendarEntry, nowMs: number): boolean {
-  if (entry.status === 'RELEASED' || entry.status === 'CANCELLED' || entry.status === 'EXPIRED' || entry.status === 'COMPLETED') {
+  if (
+    entry.status === 'RELEASED' ||
+    entry.status === 'CANCELLED' ||
+    entry.status === 'EXPIRED' ||
+    entry.status === 'COMPLETED'
+  ) {
     return false;
   }
   if (entry.status === 'HELD' && entry.holdExpiresAt) {
@@ -87,7 +278,8 @@ function isBlockingEntry(entry: ResourceCalendarEntry, nowMs: number): boolean {
 }
 
 /**
- * Checks interval availability for a single resource or pooled quantity-based resource.
+ * Checks interval availability using sweep-line peak concurrent usage over
+ * half-open intervals [start, end) with end-before-start tie-breaking.
  */
 export function checkResourceIntervalAvailability(
   db: DemoDatabase,
@@ -101,17 +293,64 @@ export function checkResourceIntervalAvailability(
     cleanMinutes?: number;
     quantity: number;
     capacity: number;
+    enforceAuthoritativeCapacity?: boolean;
     excludeSourceTxnId?: string;
+    excludeSourceLineId?: string;
     nowIso?: string;
   }
 ): ResourceConflictResult {
   const nowMs = Date.parse(params.nowIso ?? new Date().toISOString());
+  const effectiveCapacity = params.enforceAuthoritativeCapacity
+    ? resolveAuthoritativeCapacity(db, {
+        resourceId: params.resourceId,
+        resourceKind: params.resourceKind,
+        clientSuppliedCapacity: params.capacity,
+      }).capacity
+    : params.capacity;
+
+  const sMs = Date.parse(params.startAt);
+  const eMs = Date.parse(params.endAt);
+  if (!Number.isFinite(sMs) || !Number.isFinite(eMs) || eMs <= sMs) {
+    return {
+      hasConflict: true,
+      resourceId: params.resourceId,
+      resourceKind: params.resourceKind,
+      requestedQty: params.quantity,
+      capacity: effectiveCapacity,
+      usedQty: effectiveCapacity,
+      availableQty: 0,
+      conflictingEntryIds: [],
+      reason: 'Invalid interval: endAt must be strictly after startAt.',
+    };
+  }
+  if (!Number.isInteger(params.quantity) || params.quantity <= 0) {
+    return {
+      hasConflict: true,
+      resourceId: params.resourceId,
+      resourceKind: params.resourceKind,
+      requestedQty: params.quantity,
+      capacity: effectiveCapacity,
+      usedQty: 0,
+      availableQty: effectiveCapacity,
+      conflictingEntryIds: [],
+      reason: 'Allocation quantity must be a positive integer.',
+    };
+  }
+
   const slice = getSlice(db);
   const win = withPrepCleanWindow(params.startAt, params.endAt, params.prepMinutes, params.cleanMinutes);
+  const qStartMs = Date.parse(win.prepStartAt);
+  const qEndMs = Date.parse(win.cleanEndAt);
 
   const overlapping = slice.calendarEntries.filter((e) => {
     if (e.resourceId !== params.resourceId) return false;
-    if (params.excludeSourceTxnId && e.sourceTxnId === params.excludeSourceTxnId) return false;
+    if (
+      params.excludeSourceTxnId &&
+      e.sourceTxnId === params.excludeSourceTxnId &&
+      (!params.excludeSourceLineId || e.sourceLineId === params.excludeSourceLineId)
+    ) {
+      return false;
+    }
     if (!isBlockingEntry(e, nowMs)) return false;
     const eStart = e.prepStartAt ?? e.startAt;
     const eEnd = e.cleanEndAt ?? e.endAt;
@@ -126,16 +365,28 @@ export function checkResourceIntervalAvailability(
       resourceId: params.resourceId,
       resourceKind: params.resourceKind,
       requestedQty: params.quantity,
-      capacity: params.capacity,
-      usedQty: params.capacity,
+      capacity: effectiveCapacity,
+      usedQty: effectiveCapacity,
       availableQty: 0,
       conflictingEntryIds: [crossSupplier.id],
       reason: `Resource "${params.resourceId}" is owned/occupied by another supplier (${crossSupplier.supplierId}).`,
     };
   }
 
-  const usedQty = overlapping.reduce((sum, e) => sum + e.quantity, 0);
-  const availableQty = Math.max(0, params.capacity - usedQty);
+  // Sweep-line peak concurrent usage over [qStartMs, qEndMs)
+  const sweep = computePeakConcurrentUsage(
+    overlapping.map((e) => ({
+      id: e.id,
+      startMs: Date.parse(e.prepStartAt ?? e.startAt),
+      endMs: Date.parse(e.cleanEndAt ?? e.endAt),
+      quantity: e.quantity,
+    })),
+    qStartMs,
+    qEndMs
+  );
+
+  const usedQty = sweep.peakConcurrentQty;
+  const availableQty = Math.max(0, effectiveCapacity - usedQty);
   const hasConflict = availableQty < params.quantity;
 
   return {
@@ -143,19 +394,20 @@ export function checkResourceIntervalAvailability(
     resourceId: params.resourceId,
     resourceKind: params.resourceKind,
     requestedQty: params.quantity,
-    capacity: params.capacity,
+    capacity: effectiveCapacity,
     usedQty,
     availableQty,
-    conflictingEntryIds: overlapping.map((e) => e.id),
+    conflictingEntryIds: hasConflict ? sweep.peakEntryIds : [],
     reason: hasConflict
-      ? `Insufficient capacity for ${params.resourceKind} "${params.resourceId}": requested ${params.quantity}, available ${availableQty}/${params.capacity}.`
+      ? `Insufficient peak concurrent capacity for ${params.resourceKind} "${params.resourceId}": requested ${params.quantity}, peak used ${usedQty}, available ${availableQty}/${effectiveCapacity}.`
       : undefined,
   };
 }
 
 /**
  * Atomic full-quantity allocation inside the universal resource calendar.
- * Prevents duplicate allocation for the same (sourceTxnId, sourceLineId, resourceId).
+ * Prevents duplicate allocation for equivalent payload and REJECTS conflicting
+ * key reuse (different interval or quantity for the same active txn/line/resource).
  */
 export function allocateResourceHoldOrBooking(
   db: DemoDatabase,
@@ -172,6 +424,7 @@ export function allocateResourceHoldOrBooking(
     timeZone?: string;
     quantity: number;
     capacity: number;
+    enforceAuthoritativeCapacity?: boolean;
     mode: 'HOLD' | 'CONFIRM' | 'BLOCK';
     holdExpiresAt?: string;
     sourceTxnType: ResourceCalendarEntry['sourceTxnType'];
@@ -180,30 +433,65 @@ export function allocateResourceHoldOrBooking(
     notes?: string;
     nowIso?: string;
   }
-): { ok: boolean; db: DemoDatabase; entry?: ResourceCalendarEntry; conflict?: ResourceConflictResult; duplicate?: boolean; error?: string } {
+): {
+  ok: boolean;
+  db: DemoDatabase;
+  entry?: ResourceCalendarEntry;
+  conflict?: ResourceConflictResult;
+  duplicate?: boolean;
+  error?: string;
+} {
   const nowIso = params.nowIso ?? new Date().toISOString();
-  if (!Number.isFinite(params.quantity) || params.quantity <= 0) {
-    return { ok: false, db, error: 'Allocation quantity must be positive.' };
+  const nowMs = Date.parse(nowIso);
+  if (!Number.isInteger(params.quantity) || params.quantity <= 0) {
+    return { ok: false, db, error: 'Allocation quantity must be a positive integer.' };
   }
   const sMs = Date.parse(params.startAt);
   const eMs = Date.parse(params.endAt);
   if (!Number.isFinite(sMs) || !Number.isFinite(eMs) || eMs <= sMs) {
     return { ok: false, db, error: 'Allocation endAt must be strictly after startAt.' };
   }
+  const timeZone = params.timeZone ?? 'Asia/Ho_Chi_Minh';
+  if (!isValidIanaTimeZone(timeZone)) {
+    return { ok: false, db, error: `Invalid IANA timezone "${params.timeZone}".` };
+  }
+
+  const effectiveCapacity = params.enforceAuthoritativeCapacity
+    ? resolveAuthoritativeCapacity(db, {
+        resourceId: params.resourceId,
+        resourceKind: params.resourceKind,
+        clientSuppliedCapacity: params.capacity,
+      }).capacity
+    : params.capacity;
 
   const slice = getSlice(db);
-  // Idempotency / duplicate allocation guard
+  // Idempotency / duplicate allocation guard (ignores expired/completed/released/cancelled)
   const existing = slice.calendarEntries.find(
     (e) =>
       e.resourceId === params.resourceId &&
       e.sourceTxnId === params.sourceTxnId &&
       (e.sourceLineId ?? '') === (params.sourceLineId ?? '') &&
-      e.status !== 'RELEASED' &&
-      e.status !== 'CANCELLED' &&
-      e.status !== 'EXPIRED'
+      isBlockingEntry(e, nowMs)
   );
   if (existing) {
+    const sameInterval =
+      Date.parse(existing.startAt) === sMs && Date.parse(existing.endAt) === eMs;
+    const sameQty = existing.quantity === params.quantity;
+    if (!sameInterval || !sameQty) {
+      return {
+        ok: false,
+        db,
+        error: `Conflicting idempotency key reuse for (${params.sourceTxnId}, ${params.sourceLineId ?? ''}, ${params.resourceId}): existing interval/quantity does not match.`,
+      };
+    }
     return { ok: true, db, entry: existing, duplicate: true };
+  }
+
+  if (params.mode === 'HOLD' && params.holdExpiresAt) {
+    const expMs = Date.parse(params.holdExpiresAt);
+    if (!Number.isFinite(expMs) || expMs <= nowMs) {
+      return { ok: false, db, error: 'Hold expiration timestamp must be strictly in the future.' };
+    }
   }
 
   const conflict = checkResourceIntervalAvailability(db, {
@@ -215,7 +503,7 @@ export function allocateResourceHoldOrBooking(
     prepMinutes: params.prepMinutes,
     cleanMinutes: params.cleanMinutes,
     quantity: params.quantity,
-    capacity: params.capacity,
+    capacity: effectiveCapacity,
     nowIso,
   });
 
@@ -235,9 +523,9 @@ export function allocateResourceHoldOrBooking(
     endAt: win.endAt,
     prepStartAt: win.prepStartAt,
     cleanEndAt: win.cleanEndAt,
-    timeZone: params.timeZone || 'Asia/Ho_Chi_Minh',
+    timeZone,
     quantity: params.quantity,
-    capacity: params.capacity,
+    capacity: effectiveCapacity,
     holdExpiresAt: params.mode === 'HOLD' ? params.holdExpiresAt : undefined,
     status: params.mode === 'HOLD' ? 'HELD' : params.mode === 'BLOCK' ? 'BLOCKED' : 'CONFIRMED',
     sourceTxnType: params.sourceTxnType,
@@ -256,6 +544,207 @@ export function allocateResourceHoldOrBooking(
       calendarEntries: [entry, ...slice.calendarEntries],
     }),
     entry,
+  };
+}
+
+/**
+ * Explicit HELD -> CONFIRMED transition.
+ * Rejects expired holds and never double-allocates capacity.
+ */
+export function confirmHeldAllocation(
+  db: DemoDatabase,
+  params: {
+    sourceTxnId: string;
+    sourceLineId?: string;
+    resourceId?: string;
+    nowIso?: string;
+  }
+): {
+  ok: boolean;
+  db: DemoDatabase;
+  confirmedCount: number;
+  entries: ResourceCalendarEntry[];
+  error?: string;
+} {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const nowMs = Date.parse(nowIso);
+  const slice = getSlice(db);
+
+  const targets = slice.calendarEntries.filter(
+    (e) =>
+      e.sourceTxnId === params.sourceTxnId &&
+      (!params.sourceLineId || e.sourceLineId === params.sourceLineId) &&
+      (!params.resourceId || e.resourceId === params.resourceId) &&
+      (e.status === 'HELD' || e.status === 'CONFIRMED' || e.status === 'EXPIRED')
+  );
+
+  if (targets.length === 0) {
+    return {
+      ok: false,
+      db,
+      confirmedCount: 0,
+      entries: [],
+      error: `No held allocation found for transaction "${params.sourceTxnId}".`,
+    };
+  }
+
+  for (const t of targets) {
+    if (t.status === 'EXPIRED') {
+      return {
+        ok: false,
+        db,
+        confirmedCount: 0,
+        entries: [],
+        error: `Cannot confirm expired hold "${t.id}".`,
+      };
+    }
+    if (t.status === 'HELD' && t.holdExpiresAt && Date.parse(t.holdExpiresAt) <= nowMs) {
+      return {
+        ok: false,
+        db,
+        confirmedCount: 0,
+        entries: [],
+        error: `Hold "${t.id}" expired at ${t.holdExpiresAt} and cannot be confirmed.`,
+      };
+    }
+  }
+
+  // Re-verify peak concurrent capacity excluding the transaction's own hold
+  for (const t of targets) {
+    if (t.status !== 'HELD') continue;
+    const conflict = checkResourceIntervalAvailability(db, {
+      resourceId: t.resourceId,
+      resourceKind: t.resourceKind,
+      supplierId: t.supplierId,
+      startAt: t.startAt,
+      endAt: t.endAt,
+      quantity: t.quantity,
+      capacity: t.capacity,
+      excludeSourceTxnId: t.sourceTxnId,
+      excludeSourceLineId: t.sourceLineId,
+      nowIso,
+    });
+    if (conflict.hasConflict) {
+      return { ok: false, db, confirmedCount: 0, entries: [], error: conflict.reason };
+    }
+  }
+
+  const targetIds = new Set(targets.map((t) => t.id));
+  let confirmedCount = 0;
+  const updatedEntries: ResourceCalendarEntry[] = [];
+
+  const nextEntries = slice.calendarEntries.map((e) => {
+    if (!targetIds.has(e.id)) return e;
+    if (e.status === 'CONFIRMED') {
+      updatedEntries.push(e);
+      return e;
+    }
+    confirmedCount += 1;
+    const next: ResourceCalendarEntry = {
+      ...e,
+      status: 'CONFIRMED',
+      holdExpiresAt: undefined,
+      revision: e.revision + 1,
+      updatedAt: nowIso,
+    };
+    updatedEntries.push(next);
+    return next;
+  });
+
+  return {
+    ok: true,
+    db: saveSlice(db, { ...slice, calendarEntries: nextEntries }),
+    confirmedCount,
+    entries: updatedEntries,
+  };
+}
+
+/**
+ * Safely reschedules a calendar allocation by validating the NEW interval
+ * availability BEFORE mutating/releasing the existing allocation.
+ * Failed reschedules leave the original booking untouched.
+ */
+export function rescheduleCalendarAllocation(
+  db: DemoDatabase,
+  params: {
+    sourceTxnId: string;
+    sourceLineId?: string;
+    resourceId: string;
+    newStartAt: string;
+    newEndAt: string;
+    prepMinutes?: number;
+    cleanMinutes?: number;
+    timeZone?: string;
+    nowIso?: string;
+  }
+): {
+  ok: boolean;
+  db: DemoDatabase;
+  entry?: ResourceCalendarEntry;
+  error?: string;
+} {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const sMs = Date.parse(params.newStartAt);
+  const eMs = Date.parse(params.newEndAt);
+  if (!Number.isFinite(sMs) || !Number.isFinite(eMs) || eMs <= sMs) {
+    return { ok: false, db, error: 'Reschedule endAt must be strictly after startAt.' };
+  }
+  if (params.timeZone && !isValidIanaTimeZone(params.timeZone)) {
+    return { ok: false, db, error: `Invalid IANA timezone "${params.timeZone}".` };
+  }
+
+  const slice = getSlice(db);
+  const existing = slice.calendarEntries.find(
+    (e) =>
+      e.sourceTxnId === params.sourceTxnId &&
+      (!params.sourceLineId || e.sourceLineId === params.sourceLineId) &&
+      e.resourceId === params.resourceId &&
+      (e.status === 'HELD' || e.status === 'CONFIRMED' || e.status === 'ACTIVE')
+  );
+  if (!existing) {
+    return { ok: false, db, error: 'Active allocation to reschedule was not found.' };
+  }
+
+  // STEP 1: Validate new interval availability BEFORE touching the original record
+  const conflict = checkResourceIntervalAvailability(db, {
+    resourceId: existing.resourceId,
+    resourceKind: existing.resourceKind,
+    supplierId: existing.supplierId,
+    startAt: params.newStartAt,
+    endAt: params.newEndAt,
+    prepMinutes: params.prepMinutes,
+    cleanMinutes: params.cleanMinutes,
+    quantity: existing.quantity,
+    capacity: existing.capacity,
+    excludeSourceTxnId: existing.sourceTxnId,
+    excludeSourceLineId: existing.sourceLineId,
+    nowIso,
+  });
+
+  if (conflict.hasConflict) {
+    return { ok: false, db, error: conflict.reason };
+  }
+
+  // STEP 2: Atomically replace interval on the original entry
+  const win = withPrepCleanWindow(params.newStartAt, params.newEndAt, params.prepMinutes, params.cleanMinutes);
+  const updated: ResourceCalendarEntry = {
+    ...existing,
+    startAt: win.startAt,
+    endAt: win.endAt,
+    prepStartAt: win.prepStartAt,
+    cleanEndAt: win.cleanEndAt,
+    timeZone: params.timeZone ?? existing.timeZone,
+    revision: existing.revision + 1,
+    updatedAt: nowIso,
+  };
+
+  return {
+    ok: true,
+    db: saveSlice(db, {
+      ...slice,
+      calendarEntries: slice.calendarEntries.map((e) => (e.id === existing.id ? updated : e)),
+    }),
+    entry: updated,
   };
 }
 
@@ -355,12 +844,8 @@ export function releaseAllocationIdempotent(
 
 /**
  * Checks whether a specific date range [arrivalDate, departureDate) has enough
- * accommodation rooms available for exact property + roomType, accounting for:
- * - active physical rooms matching propertyId & roomTypeId (excluding OOS/MAINTENANCE)
- * - existing non-cancelled, non-expired-hold reservations overlapping the range
- * - active inventory blocks overlapping the range
- * - open maintenance tickets overlapping the range
- * - universal calendar entries overlapping the range
+ * accommodation rooms available for exact property + roomType.
+ * Deduplicates reservations that also have mirrored universal calendar entries.
  */
 export function checkAccommodationDateRangeAvailability(
   db: DemoDatabase,
@@ -389,8 +874,28 @@ export function checkAccommodationDateRangeAvailability(
   const endMs = Date.parse(`${endDay}T00:00:00Z`);
 
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-    return { ok: false, totalRooms: 0, blockedRooms: 0, reservedRooms: 0, availableRooms: 0, nights: 0, reason: 'Check-out date must be after check-in date.' };
+    return {
+      ok: false,
+      totalRooms: 0,
+      blockedRooms: 0,
+      reservedRooms: 0,
+      availableRooms: 0,
+      nights: 0,
+      reason: 'Check-out date must be after check-in date.',
+    };
   }
+  if (!Number.isInteger(params.quantity) || params.quantity <= 0) {
+    return {
+      ok: false,
+      totalRooms: 0,
+      blockedRooms: 0,
+      reservedRooms: 0,
+      availableRooms: 0,
+      nights: 0,
+      reason: 'Room quantity must be a positive integer.',
+    };
+  }
+
   const nights = Math.max(1, Math.round((endMs - startMs) / 86400000));
 
   const roomsOfType = db.physicalRooms.filter(
@@ -425,28 +930,51 @@ export function checkAccommodationDateRangeAvailability(
     }
   }
 
-  // Reservations overlapping [startDay, endDay) for this exact property & roomType
-  let reservedRooms = 0;
+  // Build sweep-line intervals across reservations, holds, and NON-DUPLICATED calendar entries
+  const intervals: SweepLineInterval[] = [];
+  const countedReservationIds = new Set<string>();
+
   for (const res of db.reservations ?? []) {
     if (params.excludeReservationId && res.id === params.excludeReservationId) continue;
     if (res.propertyId !== params.propertyId || res.roomTypeId !== params.roomTypeId) continue;
     if (res.status === 'CANCELLED' || res.status === 'NO_SHOW' || res.status === 'COMPLETED' || res.status === 'CHECKED_OUT') continue;
     if (res.status === 'HELD' && res.holdExpiresAt && Date.parse(res.holdExpiresAt) <= nowMs) continue;
-    if (startDay < res.departureDate.slice(0, 10) && res.arrivalDate.slice(0, 10) < endDay) {
-      reservedRooms += 1;
+    const rStart = Date.parse(`${res.arrivalDate.slice(0, 10)}T00:00:00Z`);
+    const rEnd = Date.parse(`${res.departureDate.slice(0, 10)}T00:00:00Z`);
+    if (Number.isFinite(rStart) && Number.isFinite(rEnd) && rEnd > rStart) {
+      intervals.push({ id: res.id, startMs: rStart, endMs: rEnd, quantity: 1 });
+      countedReservationIds.add(res.id);
     }
   }
 
-  // Active holds in db.holds overlapping [startDay, endDay)
   for (const h of db.holds ?? []) {
     if (h.status !== 'ACTIVE') continue;
     if (h.propertyId !== params.propertyId || h.roomTypeId !== params.roomTypeId) continue;
     if (Date.parse(h.expiresAt) <= nowMs) continue;
-    if (startDay < h.departureDate.slice(0, 10) && h.arrivalDate.slice(0, 10) < endDay) {
-      reservedRooms += 1;
+    const hStart = Date.parse(`${h.arrivalDate.slice(0, 10)}T00:00:00Z`);
+    const hEnd = Date.parse(`${h.departureDate.slice(0, 10)}T00:00:00Z`);
+    if (Number.isFinite(hStart) && Number.isFinite(hEnd) && hEnd > hStart) {
+      intervals.push({ id: h.id, startMs: hStart, endMs: hEnd, quantity: 1 });
+      countedReservationIds.add(h.id);
     }
   }
 
+  // Include calendar entries for this property/roomType ONLY if not already mirrored from db.reservations
+  const slice = getSlice(db);
+  for (const ce of slice.calendarEntries) {
+    if (ce.resourceKind !== 'ROOM' || ce.propertyId !== params.propertyId) continue;
+    if (ce.resourceId !== params.roomTypeId && !roomsOfType.some((r) => r.id === ce.resourceId)) continue;
+    if (!isBlockingEntry(ce, nowMs)) continue;
+    if (countedReservationIds.has(ce.sourceTxnId)) continue;
+    const cStart = Date.parse(`${ce.startAt.slice(0, 10)}T00:00:00Z`);
+    const cEnd = Date.parse(`${ce.endAt.slice(0, 10)}T00:00:00Z`);
+    if (Number.isFinite(cStart) && Number.isFinite(cEnd) && cEnd > cStart) {
+      intervals.push({ id: ce.id, startMs: cStart, endMs: cEnd, quantity: ce.quantity });
+    }
+  }
+
+  const peak = computePeakConcurrentUsage(intervals, startMs, endMs);
+  const reservedRooms = peak.peakConcurrentQty;
   const blockedRooms = blockedRoomIds.size;
   const availableRooms = Math.max(0, totalRooms - blockedRooms - reservedRooms);
 
@@ -458,7 +986,7 @@ export function checkAccommodationDateRangeAvailability(
       reservedRooms,
       availableRooms,
       nights,
-      reason: `Only ${availableRooms} room(s) available for ${startDay} → ${endDay} (${totalRooms} total, ${blockedRooms} blocked/OOS, ${reservedRooms} reserved/held).`,
+      reason: `Only ${availableRooms} room(s) available for ${startDay} → ${endDay} (${totalRooms} total, ${blockedRooms} blocked/OOS, ${reservedRooms} peak reserved/held).`,
     };
   }
   return { ok: true, totalRooms, blockedRooms, reservedRooms, availableRooms, nights };
@@ -479,10 +1007,25 @@ export function checkVehicleIntervalAvailability(
     nowIso?: string;
   }
 ): { ok: boolean; reason?: string; conflictingRentalId?: string } {
+  const sMs = Date.parse(params.pickupAt);
+  const eMs = Date.parse(params.returnAt);
+  if (!Number.isFinite(sMs) || !Number.isFinite(eMs) || eMs <= sMs) {
+    return { ok: false, reason: 'Rental returnAt must be strictly after pickupAt.' };
+  }
+
   const vehicle = db.v14?.fleetVehicles.find((v) => v.id === params.vehicleId);
   if (!vehicle) return { ok: false, reason: `Vehicle "${params.vehicleId}" not found.` };
-  if (!vehicle.active || vehicle.operationalStatus === 'OUT_OF_SERVICE' || vehicle.operationalStatus === 'MAINTENANCE' || vehicle.operationalStatus === 'DAMAGED' || vehicle.operationalStatus === 'INACTIVE') {
-    return { ok: false, reason: `Vehicle "${vehicle.registrationPlate}" is unavailable (${vehicle.operationalStatus}).` };
+  if (
+    !vehicle.active ||
+    vehicle.operationalStatus === 'OUT_OF_SERVICE' ||
+    vehicle.operationalStatus === 'MAINTENANCE' ||
+    vehicle.operationalStatus === 'DAMAGED' ||
+    vehicle.operationalStatus === 'INACTIVE'
+  ) {
+    return {
+      ok: false,
+      reason: `Vehicle "${vehicle.registrationPlate}" is unavailable (${vehicle.operationalStatus}).`,
+    };
   }
 
   const prep = params.prepMinutes ?? 30;
@@ -492,7 +1035,16 @@ export function checkVehicleIntervalAvailability(
     if (params.excludeRentalId && r.id === params.excludeRentalId) continue;
     if (r.vehicleId !== params.vehicleId) continue;
     const st = String(r.status);
-    if (st === 'CANCELLED' || st === 'COMPLETED' || st === 'REJECTED' || st === 'NO_SHOW' || st === 'RETURNED' || st === 'SETTLED') continue;
+    if (
+      st === 'CANCELLED' ||
+      st === 'COMPLETED' ||
+      st === 'REJECTED' ||
+      st === 'NO_SHOW' ||
+      st === 'RETURNED' ||
+      st === 'SETTLED'
+    ) {
+      continue;
+    }
     if (intervalsOverlap(win.prepStartAt, win.cleanEndAt, r.pickupAt, r.returnAt)) {
       return {
         ok: false,
@@ -523,15 +1075,22 @@ export function checkVehicleIntervalAvailability(
 }
 
 /**
- * Finds all active overlapping conflicts and expired holds across the universal calendar
- * (optionally scoped to a specific venueId or supplierId).
+ * Finds all active over-allocated resources using sweep-line peak concurrency
+ * (not naive pairwise sums) and all expired holds across the universal calendar.
  */
 export function findCalendarConflictsAndExpiredHolds(
   db: DemoDatabase,
   scope?: { venueId?: string; supplierId?: string },
   nowIso = new Date().toISOString()
 ): {
-  conflicts: Array<{ resourceId: string; resourceKind: ResourceKind13; entryAId: string; entryBId: string; venueId: string; reason: string }>;
+  conflicts: Array<{
+    resourceId: string;
+    resourceKind: ResourceKind13;
+    entryAId: string;
+    entryBId: string;
+    venueId: string;
+    reason: string;
+  }>;
   expiredHolds: ResourceCalendarEntry[];
 } {
   const nowMs = Date.parse(nowIso);
@@ -546,27 +1105,48 @@ export function findCalendarConflictsAndExpiredHolds(
   );
 
   const active = entries.filter((e) => isBlockingEntry(e, nowMs));
-  const conflicts: Array<{ resourceId: string; resourceKind: ResourceKind13; entryAId: string; entryBId: string; venueId: string; reason: string }> = [];
+  const byResource = new Map<string, ResourceCalendarEntry[]>();
+  for (const e of active) {
+    const arr = byResource.get(e.resourceId) ?? [];
+    arr.push(e);
+    byResource.set(e.resourceId, arr);
+  }
 
-  for (let i = 0; i < active.length; i++) {
-    for (let j = i + 1; j < active.length; j++) {
-      const a = active[i];
-      const b = active[j];
-      if (a.resourceId !== b.resourceId) continue;
-      const aS = a.prepStartAt ?? a.startAt;
-      const aE = a.cleanEndAt ?? a.endAt;
-      const bS = b.prepStartAt ?? b.startAt;
-      const bE = b.cleanEndAt ?? b.endAt;
-      if (intervalsOverlap(aS, aE, bS, bE) && a.quantity + b.quantity > Math.min(a.capacity, b.capacity)) {
-        conflicts.push({
-          resourceId: a.resourceId,
-          resourceKind: a.resourceKind,
-          entryAId: a.id,
-          entryBId: b.id,
-          venueId: a.venueId,
-          reason: `Over-allocated ${a.resourceKind} (${a.quantity + b.quantity}/${Math.min(a.capacity, b.capacity)})`,
-        });
-      }
+  const conflicts: Array<{
+    resourceId: string;
+    resourceKind: ResourceKind13;
+    entryAId: string;
+    entryBId: string;
+    venueId: string;
+    reason: string;
+  }> = [];
+
+  for (const [resourceId, group] of byResource.entries()) {
+    if (group.length < 2) continue;
+    const minStart = Math.min(...group.map((e) => Date.parse(e.prepStartAt ?? e.startAt)));
+    const maxEnd = Math.max(...group.map((e) => Date.parse(e.cleanEndAt ?? e.endAt)));
+    const minCap = Math.min(...group.map((e) => e.capacity));
+    const peak = computePeakConcurrentUsage(
+      group.map((e) => ({
+        id: e.id,
+        startMs: Date.parse(e.prepStartAt ?? e.startAt),
+        endMs: Date.parse(e.cleanEndAt ?? e.endAt),
+        quantity: e.quantity,
+      })),
+      minStart,
+      maxEnd
+    );
+    if (peak.peakConcurrentQty > minCap) {
+      const aId = peak.peakEntryIds[0] ?? group[0].id;
+      const bId = peak.peakEntryIds[1] ?? group[1].id;
+      conflicts.push({
+        resourceId,
+        resourceKind: group[0].resourceKind,
+        entryAId: aId,
+        entryBId: bId,
+        venueId: group[0].venueId,
+        reason: `Over-allocated ${group[0].resourceKind} peak ${peak.peakConcurrentQty}/${minCap} at ${peak.peakAtMs ? new Date(peak.peakAtMs).toISOString() : 'unknown'}`,
+      });
     }
   }
 

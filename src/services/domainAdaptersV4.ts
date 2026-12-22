@@ -166,15 +166,21 @@ function guardTransition(params: {
   actorRole?: PermissionActorRole;
   actorId?: string;
   actorVenueId?: string;
+  requireExplicitActor?: boolean;
 }) {
   const check = validateDomainTransitionV5({
     itemType: params.record.itemType,
     currentStatus: params.record.status,
     action: params.action,
     actorRole: params.actorRole,
+    requireExplicitActor: params.requireExplicitActor ?? false,
     recordVenueId: params.record.venueId,
     actorVenueId: params.actorVenueId,
   });
+
+  // Never silently escalate an omitted actor to ADMIN in audit records
+  const auditActorRole: PermissionActorRole = params.actorRole ?? 'CUSTOMER';
+  const auditActorId = params.actorId ?? 'unauthenticated';
 
   const auditedDb = appendDomainTransitionAudit(
     params.db,
@@ -186,12 +192,12 @@ function guardTransition(params: {
       action: params.action,
       fromStatus: check.fromStatus,
       toStatus: check.toStatus,
-      actorRole: params.actorRole ?? 'ADMIN',
-      actorId: params.actorId ?? 'system',
+      actorRole: auditActorRole,
+      actorId: auditActorId,
       supplierId: params.record.venueId,
       venueId: params.record.venueId,
       allowed: check.ok,
-      reason: check.reason,
+      reason: params.actorRole ? check.reason : (check.reason ?? 'Actor role omitted (no ADMIN escalation applied).'),
     },
     params.nowIso
   );
@@ -199,12 +205,150 @@ function guardTransition(params: {
   return { check, db: auditedDb };
 }
 
-function resolveInterval(line: { scheduledStartAt?: string; scheduledEndAt?: string }, nowIso: string, defaultHours = 24) {
-  const startMs = line.scheduledStartAt ? Date.parse(line.scheduledStartAt) : Date.parse(nowIso);
-  const safeStartMs = Number.isFinite(startMs) ? startMs : Date.parse(nowIso);
-  const endMs = line.scheduledEndAt ? Date.parse(line.scheduledEndAt) : safeStartMs + defaultHours * 3600 * 1000;
-  const safeEndMs = Number.isFinite(endMs) && endMs > safeStartMs ? endMs : safeStartMs + defaultHours * 3600 * 1000;
-  return { startAt: new Date(safeStartMs).toISOString(), endAt: new Date(safeEndMs).toISOString() };
+export interface StrictIntervalValidationResult {
+  ok: boolean;
+  startAt?: string;
+  endAt?: string;
+  timeZone?: string;
+  code?: 'INVALID_START_DATE' | 'INVALID_END_DATE' | 'INVALID_INTERVAL' | 'INVALID_TIMEZONE' | 'INVALID_QUANTITY' | 'PAST_BOOKING';
+  reason?: string;
+}
+
+/**
+ * Strict date, time, timezone, and integer quantity validator for Release 06.
+ * Unlike legacy resolveInterval, this NEVER substitutes nowIso for a malformed
+ * date string and NEVER substitutes a 24h duration when end <= start.
+ */
+export function validateAndResolveStrictInterval(
+  input: {
+    scheduledStartAt?: string;
+    scheduledEndAt?: string;
+    quantity?: number;
+    timeZone?: string;
+  },
+  options?: {
+    requireExplicitStart?: boolean;
+    requireExplicitEnd?: boolean;
+    nowIso?: string;
+    allowPast?: boolean;
+    defaultDurationHours?: number;
+    requireIntegerQuantity?: boolean;
+  }
+): StrictIntervalValidationResult {
+  const tz = input.timeZone ?? 'Asia/Ho_Chi_Minh';
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz });
+  } catch {
+    return {
+      ok: false,
+      code: 'INVALID_TIMEZONE',
+      reason: `Invalid IANA timezone "${input.timeZone}".`,
+    };
+  }
+
+  if (input.quantity !== undefined) {
+    const requireInt = options?.requireIntegerQuantity ?? true;
+    if (!Number.isFinite(input.quantity) || input.quantity <= 0 || (requireInt && !Number.isInteger(input.quantity))) {
+      return {
+        ok: false,
+        code: 'INVALID_QUANTITY',
+        reason: `Quantity must be a positive ${requireInt ? 'integer' : 'number'}; received ${String(input.quantity)}.`,
+      };
+    }
+  }
+
+  const nowIso = options?.nowIso ?? new Date().toISOString();
+  const nowMs = Date.parse(nowIso);
+
+  let startMs: number;
+  if (input.scheduledStartAt !== undefined && input.scheduledStartAt !== '') {
+    startMs = Date.parse(input.scheduledStartAt);
+    if (!Number.isFinite(startMs)) {
+      return {
+        ok: false,
+        code: 'INVALID_START_DATE',
+        reason: `Invalid scheduledStartAt timestamp "${input.scheduledStartAt}".`,
+      };
+    }
+  } else if (options?.requireExplicitStart) {
+    return {
+      ok: false,
+      code: 'INVALID_START_DATE',
+      reason: 'scheduledStartAt is required and cannot be defaulted.',
+    };
+  } else {
+    startMs = nowMs;
+  }
+
+  if (options?.allowPast === false && startMs < nowMs) {
+    return {
+      ok: false,
+      code: 'PAST_BOOKING',
+      reason: `Booking start (${new Date(startMs).toISOString()}) cannot be in the past.`,
+    };
+  }
+
+  let endMs: number;
+  if (input.scheduledEndAt !== undefined && input.scheduledEndAt !== '') {
+    endMs = Date.parse(input.scheduledEndAt);
+    if (!Number.isFinite(endMs)) {
+      return {
+        ok: false,
+        code: 'INVALID_END_DATE',
+        reason: `Invalid scheduledEndAt timestamp "${input.scheduledEndAt}".`,
+      };
+    }
+  } else if (options?.requireExplicitEnd) {
+    return {
+      ok: false,
+      code: 'INVALID_END_DATE',
+      reason: 'scheduledEndAt is required and cannot be defaulted.',
+    };
+  } else {
+    const durH = options?.defaultDurationHours;
+    if (typeof durH !== 'number' || !Number.isFinite(durH) || durH <= 0) {
+      return {
+        ok: false,
+        code: 'INVALID_END_DATE',
+        reason: 'scheduledEndAt is missing and no valid positive duration was provided.',
+      };
+    }
+    endMs = startMs + durH * 3600 * 1000;
+  }
+
+  if (endMs <= startMs) {
+    return {
+      ok: false,
+      code: 'INVALID_INTERVAL',
+      reason: `End time (${new Date(endMs).toISOString()}) must be strictly after start time (${new Date(startMs).toISOString()}).`,
+    };
+  }
+
+  return {
+    ok: true,
+    startAt: new Date(startMs).toISOString(),
+    endAt: new Date(endMs).toISOString(),
+    timeZone: tz,
+  };
+}
+
+function resolveInterval(line: { scheduledStartAt?: string; scheduledEndAt?: string; quantity?: number }, nowIso: string, defaultHours = 24): { ok: true; startAt: string; endAt: string } | { ok: false; reason: string } {
+  const checked = validateAndResolveStrictInterval(
+    {
+      scheduledStartAt: line.scheduledStartAt,
+      scheduledEndAt: line.scheduledEndAt,
+      quantity: line.quantity,
+    },
+    {
+      nowIso,
+      defaultDurationHours: defaultHours,
+      allowPast: true,
+    }
+  );
+  if (!checked.ok || !checked.startAt || !checked.endAt) {
+    return { ok: false, reason: checked.reason ?? 'Invalid date/time interval.' };
+  }
+  return { ok: true, startAt: checked.startAt, endAt: checked.endAt };
 }
 
 function allocateCalendarSafely(
@@ -222,6 +366,7 @@ function allocateCalendarSafely(
     timeZone?: string;
     quantity: number;
     capacity: number;
+    enforceAuthoritativeCapacity?: boolean;
     mode: 'HOLD' | 'CONFIRM';
     holdExpiresAt?: string;
     sourceTxnType: CanonicalItemType15;
@@ -254,6 +399,7 @@ const accommodationAdapter: ExecutableDomainAdapter = {
     const { property, roomType } = idRes.entity;
     const nowIso = new Date().toISOString();
     const interval = resolveInterval(line, nowIso, 24);
+    if (!interval.ok) return { ok: false, availableQty: 0, reason: interval.reason };
     const startDay = interval.startAt.slice(0, 10);
     const endDay = interval.endAt.slice(0, 10);
 
@@ -286,6 +432,7 @@ const accommodationAdapter: ExecutableDomainAdapter = {
     }
     const { property, roomType } = idRes.entity;
     const interval = resolveInterval(line, nowIso, 24);
+    if (!interval.ok) return { ok: false, db, error: interval.reason };
     const startDay = interval.startAt.slice(0, 10);
     const endDay = interval.endAt.slice(0, 10);
 
@@ -481,6 +628,7 @@ const vehicleAdapter: ExecutableDomainAdapter = {
       return { ok: false, availableQty: 0, reason: idRes.reason };
     }
     const interval = resolveInterval(line, new Date().toISOString(), 24);
+    if (!interval.ok) return { ok: false, availableQty: 0, reason: interval.reason };
     const avail = checkVehicleIntervalAvailability(db, {
       vehicleId: idRes.entity.id,
       pickupAt: interval.startAt,
@@ -495,6 +643,7 @@ const vehicleAdapter: ExecutableDomainAdapter = {
     }
     const vehicle = idRes.entity;
     const interval = resolveInterval(line, nowIso, 24);
+    if (!interval.ok) return { ok: false, db, error: interval.reason };
     const avail = checkVehicleIntervalAvailability(db, {
       vehicleId: vehicle.id,
       pickupAt: interval.startAt,
@@ -787,6 +936,7 @@ const workshopAdapter: ExecutableDomainAdapter = {
       return { ok: false, db, error: `Workshop capacity exceeded (${session.bookedCount}/${session.capacity}).` };
     }
     const interval = resolveInterval(line, nowIso, 2);
+    if (!interval.ok) return { ok: false, db, error: interval.reason };
     const cal = allocateCalendarSafely(db, {
       resourceId: session.id,
       resourceKind: 'WORKSHOP_SEAT',
@@ -891,6 +1041,7 @@ const tourAdapter: ExecutableDomainAdapter = {
       return { ok: false, db, error: `Tour departure capacity exceeded (${dep.confirmedParticipants}/${dep.capacity}).` };
     }
     const interval = resolveInterval(line, nowIso, 4);
+    if (!interval.ok) return { ok: false, db, error: interval.reason };
     const cal = allocateCalendarSafely(db, {
       resourceId: dep.id,
       resourceKind: 'TOUR_DEPARTURE',
@@ -1303,6 +1454,7 @@ const tableAdapter: ExecutableDomainAdapter = {
     const idRes = resolveCanonicalLineIdentity(db, 'RESTAURANT_TABLE', line);
     if (!idRes.ok || !idRes.identity) return { ok: false, availableQty: 0, reason: idRes.reason };
     const interval = resolveInterval(line, new Date().toISOString(), 2);
+    if (!interval.ok) return { ok: false, availableQty: 0, reason: interval.reason };
     const conflict = checkResourceIntervalAvailability(db, {
       resourceId: String(line.metadata?.tableId ?? `tables:${line.venueId}`),
       resourceKind: 'TABLE',
@@ -1311,6 +1463,7 @@ const tableAdapter: ExecutableDomainAdapter = {
       endAt: interval.endAt,
       quantity: line.quantity,
       capacity: typeof line.metadata?.tableCapacity === 'number' ? line.metadata.tableCapacity : 20,
+      enforceAuthoritativeCapacity: true,
     });
     return { ok: !conflict.hasConflict, availableQty: conflict.availableQty, reason: conflict.reason };
   },
@@ -1320,6 +1473,7 @@ const tableAdapter: ExecutableDomainAdapter = {
     const idRes = resolveCanonicalLineIdentity(db, 'RESTAURANT_TABLE', line, order.id, nowIso);
     if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
     const interval = resolveInterval(line, nowIso, 2);
+    if (!interval.ok) return { ok: false, db, error: interval.reason };
     const cal = allocateCalendarSafely(db, {
       resourceId: String(line.metadata?.tableId ?? `tables:${line.venueId}`),
       resourceKind: 'TABLE',
@@ -1331,6 +1485,7 @@ const tableAdapter: ExecutableDomainAdapter = {
       timeZone: idRes.identity.timeZone,
       quantity: line.quantity,
       capacity: typeof line.metadata?.tableCapacity === 'number' ? line.metadata.tableCapacity : 20,
+      enforceAuthoritativeCapacity: true,
       mode,
       holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
       sourceTxnType: 'RESTAURANT_TABLE',
@@ -1422,6 +1577,7 @@ const equipmentAdapter: ExecutableDomainAdapter = {
     const idRes = resolveCanonicalLineIdentity(db, 'EQUIPMENT_RENTAL', line);
     if (!idRes.ok || !idRes.identity) return { ok: false, availableQty: 0, reason: idRes.reason };
     const interval = resolveInterval(line, new Date().toISOString(), 24);
+    if (!interval.ok) return { ok: false, availableQty: 0, reason: interval.reason };
     const conflict = checkResourceIntervalAvailability(db, {
       resourceId: line.refId,
       resourceKind: 'EQUIPMENT',
@@ -1432,6 +1588,7 @@ const equipmentAdapter: ExecutableDomainAdapter = {
       cleanMinutes: 15,
       quantity: line.quantity,
       capacity: typeof line.metadata?.equipmentCapacity === 'number' ? line.metadata.equipmentCapacity : 15,
+      enforceAuthoritativeCapacity: true,
     });
     return { ok: !conflict.hasConflict, availableQty: conflict.availableQty, reason: conflict.reason };
   },
@@ -1441,6 +1598,7 @@ const equipmentAdapter: ExecutableDomainAdapter = {
     const idRes = resolveCanonicalLineIdentity(db, 'EQUIPMENT_RENTAL', line, order.id, nowIso);
     if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
     const interval = resolveInterval(line, nowIso, 24);
+    if (!interval.ok) return { ok: false, db, error: interval.reason };
     const capacity = typeof line.metadata?.equipmentCapacity === 'number' ? line.metadata.equipmentCapacity : 15;
     const cal = allocateCalendarSafely(db, {
       resourceId: line.refId,
@@ -1454,6 +1612,7 @@ const equipmentAdapter: ExecutableDomainAdapter = {
       timeZone: idRes.identity.timeZone,
       quantity: line.quantity,
       capacity,
+      enforceAuthoritativeCapacity: true,
       mode,
       holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
       sourceTxnType: 'EQUIPMENT_RENTAL',
@@ -1553,6 +1712,7 @@ const sportsAdapter: ExecutableDomainAdapter = {
     const idRes = resolveCanonicalLineIdentity(db, 'SPORTS_COURT', line);
     if (!idRes.ok || !idRes.identity) return { ok: false, availableQty: 0, reason: idRes.reason };
     const interval = resolveInterval(line, new Date().toISOString(), 1);
+    if (!interval.ok) return { ok: false, availableQty: 0, reason: interval.reason };
     const conflict = checkResourceIntervalAvailability(db, {
       resourceId: String(line.metadata?.courtId ?? line.refId),
       resourceKind: 'SPORTS_COURT',
@@ -1561,6 +1721,7 @@ const sportsAdapter: ExecutableDomainAdapter = {
       endAt: interval.endAt,
       quantity: line.quantity,
       capacity: typeof line.metadata?.courtCapacity === 'number' ? line.metadata.courtCapacity : 8,
+      enforceAuthoritativeCapacity: true,
     });
     return { ok: !conflict.hasConflict, availableQty: conflict.availableQty, reason: conflict.reason };
   },
@@ -1570,6 +1731,7 @@ const sportsAdapter: ExecutableDomainAdapter = {
     const idRes = resolveCanonicalLineIdentity(db, 'SPORTS_COURT', line, order.id, nowIso);
     if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
     const interval = resolveInterval(line, nowIso, 1);
+    if (!interval.ok) return { ok: false, db, error: interval.reason };
     const cal = allocateCalendarSafely(db, {
       resourceId: String(line.metadata?.courtId ?? line.refId),
       resourceKind: 'SPORTS_COURT',
@@ -1580,6 +1742,7 @@ const sportsAdapter: ExecutableDomainAdapter = {
       timeZone: idRes.identity.timeZone,
       quantity: line.quantity,
       capacity: typeof line.metadata?.courtCapacity === 'number' ? line.metadata.courtCapacity : 8,
+      enforceAuthoritativeCapacity: true,
       mode,
       holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
       sourceTxnType: 'SPORTS_COURT',
@@ -1669,6 +1832,7 @@ const eventAdapter: ExecutableDomainAdapter = {
     const idRes = resolveCanonicalLineIdentity(db, 'EVENT_BOOKING', line);
     if (!idRes.ok || !idRes.identity) return { ok: false, availableQty: 0, reason: idRes.reason };
     const interval = resolveInterval(line, new Date().toISOString(), 4);
+    if (!interval.ok) return { ok: false, availableQty: 0, reason: interval.reason };
     const conflict = checkResourceIntervalAvailability(db, {
       resourceId: String(line.metadata?.hallId ?? line.refId),
       resourceKind: 'EVENT_SPACE',
@@ -1679,6 +1843,7 @@ const eventAdapter: ExecutableDomainAdapter = {
       cleanMinutes: 60,
       quantity: line.quantity,
       capacity: typeof line.metadata?.hallCapacity === 'number' ? line.metadata.hallCapacity : 3,
+      enforceAuthoritativeCapacity: true,
     });
     return { ok: !conflict.hasConflict, availableQty: conflict.availableQty, reason: conflict.reason };
   },
@@ -1688,6 +1853,7 @@ const eventAdapter: ExecutableDomainAdapter = {
     const idRes = resolveCanonicalLineIdentity(db, 'EVENT_BOOKING', line, order.id, nowIso);
     if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
     const interval = resolveInterval(line, nowIso, 4);
+    if (!interval.ok) return { ok: false, db, error: interval.reason };
     const cal = allocateCalendarSafely(db, {
       resourceId: String(line.metadata?.hallId ?? line.refId),
       resourceKind: 'EVENT_SPACE',
@@ -1700,6 +1866,7 @@ const eventAdapter: ExecutableDomainAdapter = {
       timeZone: idRes.identity.timeZone,
       quantity: line.quantity,
       capacity: typeof line.metadata?.hallCapacity === 'number' ? line.metadata.hallCapacity : 3,
+      enforceAuthoritativeCapacity: true,
       mode,
       holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
       sourceTxnType: 'EVENT_BOOKING',

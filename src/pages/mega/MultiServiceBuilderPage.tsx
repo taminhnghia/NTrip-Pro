@@ -20,6 +20,10 @@ import { useI18n } from '../../hooks/useI18n';
 import { generateSmartSchedules, type ScheduleAlternative } from '../../services/smartSchedulingEngine';
 import { validateServiceCombination } from '../../services/serviceCompatibilityEngine';
 import { computeSplitBills } from '../../services/multiServiceOrchestrationService';
+import {
+  buildPrintableItinerarySummary,
+  orchestrateMultiSupplierItinerary,
+} from '../../services/operationsAndVisitServiceV6';
 import { useMultiServiceStore } from '../../stores/useMultiServiceStore';
 import type {
   BillingSplitMode,
@@ -98,6 +102,7 @@ export default function MultiServiceBuilderPage() {
   const [confirmedBooking, setConfirmedBooking] = useState<MultiServiceBooking | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showPrintableSummary, setShowPrintableSummary] = useState(false);
 
   useEffect(() => {
     void hydrate();
@@ -593,6 +598,29 @@ export default function MultiServiceBuilderPage() {
                 </select>
               </label>
             </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {(
+                [
+                  { id: 'FASTEST_VISIT', label: 'FASTEST_VISIT', mode: 'SHORTEST_TOTAL_DURATION' as OptimizationMode },
+                  { id: 'EARLIEST_AVAILABLE', label: 'EARLIEST_AVAILABLE', mode: 'EARLIEST_AVAILABLE' as OptimizationMode },
+                  { id: 'PREFERRED_STAFF', label: 'PREFERRED_STAFF', mode: 'SAME_EMPLOYEE_WHEN_POSSIBLE' as OptimizationMode },
+                  { id: 'SAME_ROOM_WHERE_POSSIBLE', label: 'SAME_ROOM_WHERE_POSSIBLE', mode: 'MINIMUM_RESOURCE_TRANSFERS' as OptimizationMode },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setOptimizationMode(preset.mode)}
+                  className={`px-2 py-1 rounded text-[11px] font-mono-num font-semibold border transition-colors ${
+                    optimizationMode === preset.mode
+                      ? 'bg-[#0066FF] text-white border-[#0066FF]'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0066FF]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
           </section>
 
           {/* Step 5: Retail & Beverage Add-ons */}
@@ -823,12 +851,21 @@ export default function MultiServiceBuilderPage() {
                 Link independent suppliers (Hotel + Airport Pickup + Motorbike + Spa + Restaurant + Local Tour) without forcing all items into a single venue. Each supplier maintains its own confirmation status, deposit policy, and timeline.
               </p>
             </div>
-            <Link
-              to={`/${locale}/cart`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#10233F] hover:bg-[#1a345a] text-white px-3 py-1.5 text-xs font-semibold"
-            >
-              Open Universal Multi-Supplier Cart
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPrintableSummary((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold hover:border-[#0066FF]"
+              >
+                {showPrintableSummary ? 'Hide Printable Summary' : 'Printable Itinerary Summary'}
+              </button>
+              <Link
+                to={`/${locale}/cart`}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#10233F] hover:bg-[#1a345a] text-white px-3 py-1.5 text-xs font-semibold"
+              >
+                Open Universal Multi-Supplier Cart
+              </Link>
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
             {[
@@ -848,6 +885,27 @@ export default function MultiServiceBuilderPage() {
               </div>
             ))}
           </div>
+          {showPrintableSummary && (
+            <pre className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-mono-num whitespace-pre-wrap overflow-x-auto">
+              {buildPrintableItinerarySummary(
+                orchestrateMultiSupplierItinerary(
+                  confirmedBooking?.bookingNumber ?? 'DEMO-ITINERARY-PREVIEW',
+                  (activeAlt?.items ?? []).map((item, idx) => ({
+                    lineId: item.id,
+                    supplierId: idx % 2 === 0 ? venue.id : 'sup-demo-partner',
+                    supplierName: idx % 2 === 0 ? venue.name : 'Independent Partner (DEMO)',
+                    itemType: 'SCHEDULED_SERVICE',
+                    title: item.serviceName,
+                    participantIds: [item.participantId],
+                    startAt: item.startAt,
+                    endAt: item.endAt,
+                    priceVnd: item.netPriceVnd,
+                    status: confirmedBooking ? 'CONFIRMED' : 'PENDING_CONFIRMATION',
+                  }))
+                )
+              )}
+            </pre>
+          )}
         </section>
       </div>
     </div>

@@ -134,7 +134,7 @@ export interface TransitionValidationResult {
   ok: boolean;
   fromStatus: AdapterLifecycleStatus;
   toStatus: AdapterLifecycleStatus;
-  code?: 'ILLEGAL_TRANSITION' | 'DUPLICATE_FULFILL' | 'DUPLICATE_RELEASE' | 'UNAUTHORIZED_ACTOR' | 'CROSS_SUPPLIER_REJECTED' | 'COMPLETED_REFUND_NO_RESOURCE_RESTORE';
+  code?: 'ILLEGAL_TRANSITION' | 'DUPLICATE_FULFILL' | 'DUPLICATE_RELEASE' | 'UNAUTHORIZED_ACTOR' | 'MISSING_ACTOR_CONTEXT' | 'CROSS_SUPPLIER_REJECTED' | 'COMPLETED_REFUND_NO_RESOURCE_RESTORE';
   reason?: string;
   shouldRestoreResource: boolean;
   shouldRevokeEntitlement: boolean;
@@ -146,10 +146,25 @@ export function validateDomainTransitionV5(params: {
   currentStatus: AdapterLifecycleStatus;
   action: StateMachineAction;
   actorRole?: PermissionActorRole;
+  requireExplicitActor?: boolean;
   recordVenueId?: string;
   actorVenueId?: string;
 }): TransitionValidationResult {
-  const { itemType, currentStatus, action, actorRole, recordVenueId, actorVenueId } = params;
+  const { itemType, currentStatus, action, actorRole, requireExplicitActor, recordVenueId, actorVenueId } = params;
+
+  // Explicit actor requirement (prevents silent escalation to ADMIN)
+  if (requireExplicitActor && !actorRole) {
+    return {
+      ok: false,
+      fromStatus: currentStatus,
+      toStatus: currentStatus,
+      code: 'MISSING_ACTOR_CONTEXT',
+      reason: `Explicit actor role is required to perform "${action}" on ${itemType}.`,
+      shouldRestoreResource: false,
+      shouldRevokeEntitlement: false,
+      preserveCompletedService: false,
+    };
+  }
 
   // Cross-supplier / cross-venue guard
   if (actorVenueId && recordVenueId && actorVenueId !== recordVenueId && actorRole !== 'ADMIN') {

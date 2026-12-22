@@ -13,32 +13,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Bun 1.4.5
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
       - name: Setup Node.js 22 (LTS)
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
 
       - name: Validate 4-locale i18n parity
-        run: npm run check:i18n
+        run: bun run check:i18n
 
       - name: TypeScript type check
-        run: npm run lint
+        run: bun run lint
 
       - name: Run unit and integration tests
-        run: npm run test:run
+        run: bun run test:run
 
       - name: Production Vite build
-        run: npm run build
+        run: bun run build
 
       - name: Install Playwright Chromium browser
-        run: npx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps chromium
 
-      - name: Run Playwright browser E2E suite (56 scenarios)
-        run: npm run test:e2e
+      - name: Run Playwright browser E2E suite (86 scenarios)
+        run: bun run test:e2e
 
       - name: Upload Playwright report and artifacts
         if: always()
