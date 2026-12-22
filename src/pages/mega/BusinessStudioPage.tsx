@@ -1,6 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Eye, FileSpreadsheet, RotateCcw, Upload } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Copy,
+  Download,
+  Eye,
+  FileSpreadsheet,
+  History,
+  Image as ImageIcon,
+  Monitor,
+  QrCode,
+  RotateCcw,
+  Smartphone,
+  Upload,
+} from 'lucide-react';
 import { useI18n } from '../../hooks/useI18n';
 import {
   calculateVenueReadinessScore,
@@ -8,11 +23,61 @@ import {
   parseAndValidateCatalogImport,
 } from '../../services/catalogImportService';
 import { useMultiServiceStore } from '../../stores/useMultiServiceStore';
-import type { CatalogImportRow, StorefrontCustomization } from '../../types/release03';
+import type {
+  CatalogImportRow,
+  StorefrontCustomization,
+  StorefrontSectionConfig,
+} from '../../types/release03';
 
 const SAMPLE_CSV = `name,category,businessUnitCode,durationMinutes,priceVnd,description
 Lavender Aroma Therapy,Massage,BODY,75,580000,Soothing lavender oil massage
 Cold Brew Orange Tonic,Beverage,BEV,5,65000,Chilled citrus espresso blend`;
+
+const LAYOUT_PRESETS = [
+  { id: 'CLASSIC', label: 'Classic Editorial', primary: '#10233F', accent: '#0066FF', note: 'Balanced header + services list' },
+  { id: 'OCEAN', label: 'Coastal Wellness', primary: '#0F4C5C', accent: '#00B8A9', note: 'Calm spa & resort palette' },
+  { id: 'TERRACOTTA', label: 'Bistro Warmth', primary: '#5A2A27', accent: '#D97706', note: 'Restaurant & café focus' },
+  { id: 'OBSIDIAN', label: 'Luxury Minimal', primary: '#111827', accent: '#6366F1', note: 'Boutique & VIP brand tone' },
+];
+
+const MAX_LOGO_BYTES = 250 * 1024;
+
+function buildDemoQrSvg(url: string): string {
+  // Deterministic lightweight visual DEMO QR SVG (zero external deps, clearly labeled DEMO)
+  const size = 21;
+  const cell = 6;
+  const pad = 12;
+  let hash = 2166136261;
+  for (let i = 0; i < url.length; i += 1) {
+    hash ^= url.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const isFinder = (r: number, c: number) =>
+    (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+  const finderBit = (r: number, c: number) => {
+    const lr = r < 7 ? r : r >= size - 7 ? r - (size - 7) : r;
+    const lc = c < 7 ? c : c >= size - 7 ? c - (size - 7) : c;
+    return lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
+  };
+  const rects: string[] = [];
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      let dark = false;
+      if (isFinder(r, c)) {
+        dark = finderBit(r, c);
+      } else {
+        hash ^= (r * 31 + c * 17) & 0xff;
+        hash = Math.imul(hash, 16777619);
+        dark = (Math.abs(hash) % 10) < 5;
+      }
+      if (dark) {
+        rects.push(`<rect x="${pad + c * cell}" y="${pad + r * cell}" width="${cell}" height="${cell}" fill="#10233F"/>`);
+      }
+    }
+  }
+  const dim = pad * 2 + size * cell;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim + 20}" width="${dim}" height="${dim + 20}"><rect width="100%" height="100%" fill="#FFFFFF"/>${rects.join('')}<text x="${dim / 2}" y="${dim + 12}" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="700" fill="#475569">DEMO QR — NTRIP PRO</text></svg>`;
+}
 
 export default function BusinessStudioPage() {
   const { locale, money } = useI18n();
@@ -20,6 +85,9 @@ export default function BusinessStudioPage() {
     ms,
     hydrate,
     saveStorefrontConfigV3,
+    saveStudioSnapshotV4,
+    restoreStudioSnapshotV4,
+    saveStudioLogoV4,
     importCatalogBatchV3,
     rollbackImportBatchV3,
   } = useMultiServiceStore();
@@ -28,9 +96,15 @@ export default function BusinessStudioPage() {
   const [slug, setSlug] = useState('');
   const [tagline, setTagline] = useState('');
   const [promoBanner, setPromoBanner] = useState('');
+  const [primaryColor, setPrimaryColor] = useState('#10233F');
+  const [accentColor, setAccentColor] = useState('#0066FF');
+  const [sections, setSections] = useState<StorefrontSectionConfig[]>([]);
   const [draft, setDraft] = useState(false);
   const [published, setPublished] = useState(true);
+  const [previewMode, setPreviewMode] = useState<'DESKTOP' | 'MOBILE'>('DESKTOP');
+  const [snapshotLabel, setSnapshotLabel] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [statusOk, setStatusOk] = useState(true);
 
   // CSV / JSON Importer state
   const [format, setFormat] = useState<'CSV' | 'JSON'>('CSV');
@@ -52,6 +126,9 @@ export default function BusinessStudioPage() {
       setSlug(currentCfg.slug);
       setTagline(currentCfg.brandTagline);
       setPromoBanner(currentCfg.promoBanner ?? '');
+      setPrimaryColor(currentCfg.primaryColor || '#10233F');
+      setAccentColor(currentCfg.accentColor || '#0066FF');
+      setSections([...currentCfg.sections].sort((a, b) => a.order - b.order));
       setDraft(currentCfg.draft);
       setPublished(currentCfg.published);
     }
@@ -62,9 +139,23 @@ export default function BusinessStudioPage() {
     [ms, selectedVenueId]
   );
 
+  const shareUrl = useMemo(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ntrip-pro.vercel.app';
+    return `${origin}/${locale}/storefront-360/${slug || selectedVenueId}`;
+  }, [locale, slug, selectedVenueId]);
+
+  const qrSvg = useMemo(() => buildDemoQrSvg(shareUrl), [shareUrl]);
+
   if (!ms) return <div className="p-6 text-sm text-slate-500">Loading NTrip Business Studio...</div>;
 
   const batches = (ms.release03?.importBatches ?? []).filter((b) => b.venueId === selectedVenueId);
+  const snapshots = (ms.release04?.studioSnapshots ?? []).filter((s) => s.venueId === selectedVenueId);
+  const logoDataUrl = ms.release04?.studioMediaDataUrls?.[selectedVenueId];
+
+  const notify = (ok: boolean, text: string) => {
+    setStatusOk(ok);
+    setStatusMsg(text);
+  };
 
   const handleSaveStudio = async () => {
     if (!currentCfg) return;
@@ -73,10 +164,71 @@ export default function BusinessStudioPage() {
       slug,
       brandTagline: tagline,
       promoBanner,
+      primaryColor,
+      accentColor,
+      sections: sections.map((s, idx) => ({ ...s, order: idx })),
       draft,
       published,
     });
-    setStatusMsg(res.ok ? `Saved storefront "${slug}" (${draft ? 'DRAFT' : published ? 'PUBLISHED' : 'UNPUBLISHED'}).` : res.error ?? 'Error');
+    notify(
+      res.ok,
+      res.ok
+        ? `Saved storefront "${slug}" (${draft ? 'DRAFT' : published ? 'PUBLISHED' : 'UNPUBLISHED'}).`
+        : res.error ?? 'Error'
+    );
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      notify(false, 'Logo must be a valid image file (PNG, JPG, SVG, or WebP).');
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      notify(false, `Logo exceeds 250 KB limit (${Math.round(file.size / 1024)} KB). Choose a smaller asset.`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = String(reader.result ?? '');
+      const res = await saveStudioLogoV4(selectedVenueId, dataUrl);
+      notify(res.ok, res.ok ? 'Brand logo saved locally in IndexedDB.' : res.error ?? 'Could not save logo.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const moveSection = (index: number, delta: -1 | 1) => {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= sections.length) return;
+    const next = [...sections];
+    const [moved] = next.splice(index, 1);
+    next.splice(nextIdx, 0, moved);
+    setSections(next.map((s, idx) => ({ ...s, order: idx })));
+  };
+
+  const toggleSection = (id: StorefrontSectionConfig['id']) => {
+    setSections((prev) => prev.map((s) => (s.id === id ? { ...s, visible: !s.visible } : s)));
+  };
+
+  const handleDownloadQr = () => {
+    const blob = new Blob([qrSvg], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ntrip-demo-qr-${slug || selectedVenueId}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify(true, `Downloaded DEMO QR SVG for ${slug || selectedVenueId}.`);
+  };
+
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      notify(true, `Copied URL: ${shareUrl}`);
+    } catch {
+      notify(true, `Shareable URL: ${shareUrl}`);
+    }
   };
 
   const handlePreviewImport = () => {
@@ -93,7 +245,10 @@ export default function BusinessStudioPage() {
       return;
     }
     setPreviewRows(parsed.rows);
-    setStatusMsg(`Preview ready: ${parsed.rows.length} row(s), ${parsed.errorCount} error(s), ${parsed.duplicateCount} duplicate(s).`);
+    notify(
+      true,
+      `Preview ready: ${parsed.rows.length} row(s), ${parsed.errorCount} error(s), ${parsed.duplicateCount} duplicate(s).`
+    );
   };
 
   return (
@@ -102,7 +257,7 @@ export default function BusinessStudioPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">NTrip Business Studio &amp; Onboarding V2</h1>
           <p className="text-xs text-slate-500">
-            No-code storefront customization, unique slug enforcement, {PARTNER_TYPES_11.length} partner types, CSV/JSON import with rollback &amp; readiness score.
+            No-code storefront customization, unique slug enforcement, {PARTNER_TYPES_11.length} partner types, snapshots, DEMO QR, CSV/JSON import with rollback &amp; readiness score.
           </p>
         </div>
         <select
@@ -114,8 +269,18 @@ export default function BusinessStudioPage() {
         </select>
       </div>
 
+      <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+        <strong>Local-Only Persistence Warning:</strong> Brand settings, uploaded logos (≤250 KB), snapshots, and catalog imports are persisted only in this browser&apos;s IndexedDB (DEMO mode). Export a backup snapshot before clearing browser storage.
+      </div>
+
       {statusMsg && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+        <div
+          className={`p-3 rounded-lg border text-xs flex items-center gap-2 ${
+            statusOk
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+          }`}
+        >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
@@ -123,7 +288,7 @@ export default function BusinessStudioPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Studio Config */}
-        <section className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+        <section className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-sm">Storefront Customization</h2>
             <Link
@@ -133,6 +298,49 @@ export default function BusinessStudioPage() {
               <Eye className="w-3.5 h-3.5" /> Public Preview
             </Link>
           </div>
+
+          {/* Layout Profile Presets */}
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold">Layout &amp; Brand Profile</div>
+            <div className="grid grid-cols-2 gap-2">
+              {LAYOUT_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setPrimaryColor(preset.primary);
+                    setAccentColor(preset.accent);
+                  }}
+                  className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-left hover:border-[#0066FF] transition-colors text-xs"
+                >
+                  <div className="flex items-center gap-2 font-semibold">
+                    <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: preset.primary }} />
+                    <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: preset.accent }} />
+                    <span>{preset.label}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">{preset.note}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block text-xs font-semibold">
+              Primary Color
+              <div className="mt-1 flex items-center gap-2">
+                <input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="w-9 h-8 rounded border border-slate-300 cursor-pointer" />
+                <input value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-xs font-mono-num" />
+              </div>
+            </label>
+            <label className="block text-xs font-semibold">
+              Accent Color
+              <div className="mt-1 flex items-center gap-2">
+                <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="w-9 h-8 rounded border border-slate-300 cursor-pointer" />
+                <input value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-xs font-mono-num" />
+              </div>
+            </label>
+          </div>
+
           <label className="block text-xs font-semibold">
             Unique Slug
             <input value={slug} onChange={(e) => setSlug(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs font-mono-num" />
@@ -145,6 +353,52 @@ export default function BusinessStudioPage() {
             Promo Banner
             <input value={promoBanner} onChange={(e) => setPromoBanner(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-2 text-xs" />
           </label>
+
+          {/* Logo Upload */}
+          <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 text-xs">
+            {logoDataUrl ? (
+              <img src={logoDataUrl} alt="Venue logo" className="w-10 h-10 rounded-lg object-cover border border-slate-200" />
+            ) : (
+              <div className="w-10 h-10 rounded-lg bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-500">
+                <ImageIcon className="w-4 h-4" />
+              </div>
+            )}
+            <div className="flex-1 min-w-[160px]">
+              <div className="font-semibold">Brand Logo (max 250 KB)</div>
+              <div className="text-[11px] text-slate-500">Stored locally as validated data URL</div>
+            </div>
+            <label className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold cursor-pointer hover:bg-slate-50">
+              Upload Logo
+              <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+            </label>
+          </div>
+
+          {/* Section Visibility & Ordering */}
+          <div className="space-y-2">
+            <div className="text-xs font-semibold">Section Visibility &amp; Order</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+              {sections.map((sec, idx) => (
+                <div
+                  key={sec.id}
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
+                >
+                  <label className="flex items-center gap-2 font-medium cursor-pointer">
+                    <input type="checkbox" checked={sec.visible} onChange={() => toggleSection(sec.id)} />
+                    <span>{sec.id}</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => moveSection(idx, -1)} disabled={idx === 0} className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30" aria-label={`Move ${sec.id} up`}>
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" onClick={() => moveSection(idx, 1)} disabled={idx === sections.length - 1} className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30" aria-label={`Move ${sec.id} down`}>
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-4 text-xs pt-1">
             <label className="flex items-center gap-2"><input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Save as Draft</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} /> Published publicly</label>
@@ -155,30 +409,159 @@ export default function BusinessStudioPage() {
               <div className="truncate"><strong>Embed Widget:</strong> <code>{currentCfg.embedWidgetCode}</code></div>
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => void handleSaveStudio()}
-            className="px-4 py-2 rounded-lg bg-[#0066FF] text-white text-xs font-semibold hover:bg-[#0052CC]"
-          >
-            Save Studio Settings
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleSaveStudio()}
+              className="px-4 py-2 rounded-lg bg-[#0066FF] text-white text-xs font-semibold hover:bg-[#0052CC]"
+            >
+              Save Studio Settings
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyUrl()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+            >
+              <Copy className="w-3.5 h-3.5" /> Copy Share URL
+            </button>
+          </div>
         </section>
 
-        {/* Readiness Score */}
-        <section className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-sm">Partner Readiness Score</h2>
-            <span className="text-xl font-bold font-mono-num text-[#00B8A9]">{readiness?.score ?? 0}%</span>
-          </div>
-          <div className="space-y-2 text-xs">
-            {readiness?.checks.map((c) => (
-              <div key={c.label} className="flex items-center justify-between p-2 rounded bg-slate-50 dark:bg-slate-800/50">
-                <span>{c.passed ? '✓' : '○'} {c.label}</span>
-                <span className="font-mono-num text-slate-500">+{c.points}</span>
+        {/* Right Column: Live Preview + QR + Snapshots + Readiness */}
+        <div className="lg:col-span-5 space-y-4">
+          {/* Desktop/Mobile Live Preview */}
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-sm">Live Storefront Preview</h2>
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-xs">
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('DESKTOP')}
+                  className={`px-2.5 py-1 inline-flex items-center gap-1 ${previewMode === 'DESKTOP' ? 'bg-[#10233F] text-white' : ''}`}
+                >
+                  <Monitor className="w-3 h-3" /> Desktop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('MOBILE')}
+                  className={`px-2.5 py-1 inline-flex items-center gap-1 ${previewMode === 'MOBILE' ? 'bg-[#10233F] text-white' : ''}`}
+                >
+                  <Smartphone className="w-3 h-3" /> Mobile
+                </button>
               </div>
-            ))}
-          </div>
-        </section>
+            </div>
+            <div
+              className={`mx-auto rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden transition-all ${
+                previewMode === 'MOBILE' ? 'max-w-[260px]' : 'w-full'
+              }`}
+            >
+              <div className="p-3 text-white space-y-1" style={{ backgroundColor: primaryColor }}>
+                <div className="flex items-center gap-2">
+                  {logoDataUrl && <img src={logoDataUrl} alt="" className="w-6 h-6 rounded object-cover bg-white" />}
+                  <span className="font-bold text-xs truncate">{slug || selectedVenueId}</span>
+                </div>
+                <div className="text-[11px] opacity-90 truncate">{tagline || 'Your brand tagline'}</div>
+                {promoBanner && (
+                  <div className="text-[10px] font-semibold px-2 py-0.5 rounded inline-block mt-1" style={{ backgroundColor: accentColor }}>
+                    {promoBanner}
+                  </div>
+                )}
+              </div>
+              <div className="p-2.5 bg-slate-50 dark:bg-slate-800/40 flex flex-wrap gap-1">
+                {sections.filter((s) => s.visible).map((s) => (
+                  <span key={s.id} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    {s.id}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Downloadable DEMO QR */}
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center gap-4">
+            <div
+              className="w-24 h-24 shrink-0 rounded-lg border border-slate-200 bg-white p-1 flex items-center justify-center overflow-hidden"
+              dangerouslySetInnerHTML={{ __html: qrSvg }}
+            />
+            <div className="space-y-2 text-xs min-w-0">
+              <div className="font-bold flex items-center gap-1.5">
+                <QrCode className="w-4 h-4 text-[#0066FF]" /> Downloadable DEMO QR
+              </div>
+              <div className="text-[11px] text-slate-500 truncate">{shareUrl}</div>
+              <button
+                type="button"
+                onClick={handleDownloadQr}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10233F] text-white font-semibold"
+              >
+                <Download className="w-3.5 h-3.5" /> Download SVG
+              </button>
+            </div>
+          </section>
+
+          {/* Snapshots */}
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+            <h2 className="font-bold text-sm flex items-center gap-1.5">
+              <History className="w-4 h-4 text-[#0066FF]" /> Config Snapshots ({snapshots.length})
+            </h2>
+            <div className="flex gap-2">
+              <input
+                value={snapshotLabel}
+                onChange={(e) => setSnapshotLabel(e.target.value)}
+                placeholder="Snapshot label (e.g. Holiday theme)"
+                className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent px-2.5 py-1.5 text-xs"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await saveStudioSnapshotV4(selectedVenueId, snapshotLabel.trim() || `Snapshot ${snapshots.length + 1}`);
+                  setSnapshotLabel('');
+                  notify(res.ok, res.ok ? 'Saved Studio configuration snapshot.' : res.error ?? 'Failed.');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#0066FF] text-white text-xs font-semibold shrink-0"
+              >
+                Save Snapshot
+              </button>
+            </div>
+            {snapshots.length > 0 && (
+              <div className="space-y-1.5 max-h-36 overflow-y-auto text-xs">
+                {snapshots.map((snap) => (
+                  <div key={snap.id} className="flex items-center justify-between gap-2 p-2 rounded bg-slate-50 dark:bg-slate-800/50">
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{snap.label}</div>
+                      <div className="text-[10px] text-slate-500 font-mono-num">{snap.savedAt.slice(0, 19).replace('T', ' ')}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await restoreStudioSnapshotV4(snap.id);
+                        notify(res.ok, res.ok ? `Restored "${snap.label}".` : res.error ?? 'Failed.');
+                      }}
+                      className="px-2 py-1 rounded border border-slate-300 dark:border-slate-600 font-semibold shrink-0"
+                    >
+                      Restore
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Readiness Score */}
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-sm">Partner Readiness Score</h2>
+              <span className="text-xl font-bold font-mono-num text-[#00B8A9]">{readiness?.score ?? 0}%</span>
+            </div>
+            <div className="space-y-1.5 text-xs">
+              {readiness?.checks.map((c) => (
+                <div key={c.label} className="flex items-center justify-between p-2 rounded bg-slate-50 dark:bg-slate-800/50">
+                  <span>{c.passed ? '✓' : '○'} {c.label}</span>
+                  <span className="font-mono-num text-slate-500">+{c.points}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
       </div>
 
       {/* CSV / JSON Importer */}
@@ -206,7 +589,7 @@ export default function BusinessStudioPage() {
             disabled={previewRows.length === 0}
             onClick={async () => {
               const res = await importCatalogBatchV3(selectedVenueId, format, previewRows);
-              setStatusMsg(`Imported ${res.importedCount} service(s). Batch: ${res.batchId}`);
+              notify(true, `Imported ${res.importedCount} service(s). Batch: ${res.batchId}`);
               setPreviewRows([]);
             }}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0066FF] text-white text-xs font-semibold disabled:opacity-50"
@@ -249,7 +632,7 @@ export default function BusinessStudioPage() {
                     type="button"
                     onClick={async () => {
                       const r = await rollbackImportBatchV3(b.id);
-                      setStatusMsg(`Rolled back ${r.removedCount} imported service(s) safely.`);
+                      notify(true, `Rolled back ${r.removedCount} imported service(s) safely.`);
                     }}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-300 text-rose-700 font-semibold"
                   >

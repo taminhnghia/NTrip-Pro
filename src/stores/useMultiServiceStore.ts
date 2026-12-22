@@ -26,14 +26,22 @@ import {
   validateMultiServiceBookingItemsV3,
 } from '../services/pricingValidationV3';
 import {
+  cancelV3OrderLine,
   confirmHeldV3Order,
   expireOverdueV3Holds,
   fulfillV3OrderLine,
   mapCartKindToCanonicalType,
   orchestrateV3Order,
+  recordSimulatedPaymentV4,
   refundV3OrderLine,
 } from '../services/universalTransactionEngineV3';
+import {
+  executeAdaptersForOrderV4,
+  transitionAdapterRecordsForLineV4,
+} from '../services/domainAdaptersV4';
+import { assertPermissionV4 } from '../services/permissionsV4';
 import { buildDefaultRelease03Slice } from '../data/seeds/release03Seed';
+import { buildDefaultRelease04Slice, DEMO_CUSTOMER_ACCOUNTS } from '../data/seeds/release04Seed';
 import {
   cancelSingleServiceItem,
   computeServiceItemCommissions,
@@ -60,6 +68,11 @@ import type {
   StorefrontCustomization,
   V3TransactionOrder,
 } from '../types/release03';
+import type {
+  PartnerLeadV4,
+  PermissionActorRole,
+  RefundRequestV4,
+} from '../types/release04';
 import type {
   BillingSplitMode,
   ExecutionMode,
@@ -190,10 +203,12 @@ interface MultiServiceStoreState {
     mode: 'QUOTE' | 'HOLD' | 'CONFIRM';
     idempotencyKey?: string;
     simulateSupplierRejectVenueIds?: string[];
+    collectAdvanceNow?: boolean;
+    collectSecurityDepositNow?: boolean;
   }) => Promise<{ ok: boolean; order?: V3TransactionOrder; idempotentReplay?: boolean; error?: string }>;
   confirmHeldOrderV3: (orderId: string, actorName?: string) => Promise<{ ok: boolean; error?: string }>;
   expireHoldsV3: () => Promise<{ expiredCount: number }>;
-  fulfillOrderLineV3: (orderId: string, lineId: string, actorName?: string) => Promise<{ ok: boolean; error?: string }>;
+  fulfillOrderLineV3: (orderId: string, lineId: string, actorName?: string, actorRole?: PermissionActorRole) => Promise<{ ok: boolean; error?: string }>;
   refundOrderLineV3: (input: {
     orderId: string;
     lineId: string;
@@ -201,8 +216,29 @@ interface MultiServiceStoreState {
     securityDepositRefundVnd?: number;
     reason: string;
     actorName?: string;
+    actorRole?: PermissionActorRole;
     idempotencyKey?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
+  recordPaymentV4: (input: {
+    orderId: string;
+    lineId: string;
+    amountVnd: number;
+    securityDepositVnd?: number;
+    actorName?: string;
+    actorRole?: PermissionActorRole;
+    idempotencyKey?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  cancelOrderLineV4: (orderId: string, lineId: string, reason: string, actorName?: string) => Promise<{ ok: boolean; error?: string }>;
+  submitRefundRequestV4: (input: Omit<RefundRequestV4, 'id' | 'status' | 'createdAt'>) => Promise<{ ok: boolean; request?: RefundRequestV4; error?: string }>;
+  decideRefundRequestV4: (input: { requestId: string; decision: 'APPROVED' | 'REJECTED'; actorName: string; actorRole: PermissionActorRole; note?: string }) => Promise<{ ok: boolean; error?: string }>;
+  markCustomerNotificationReadV4: (notifId: string) => Promise<void>;
+  switchDemoAccountV4: (accountId: string) => Promise<void>;
+  trackRecentlyViewedV4: (venueId: string) => Promise<void>;
+  submitReviewV4: (input: { venueId: string; customerName: string; rating: number; comment: string }) => Promise<{ ok: boolean; error?: string }>;
+  submitPartnerLeadV4: (input: Omit<PartnerLeadV4, 'id' | 'status' | 'createdAt'>) => Promise<PartnerLeadV4 | null>;
+  saveStudioSnapshotV4: (venueId: string, label: string) => Promise<{ ok: boolean; error?: string }>;
+  restoreStudioSnapshotV4: (snapshotId: string) => Promise<{ ok: boolean; error?: string }>;
+  saveStudioLogoV4: (venueId: string, dataUrl: string) => Promise<{ ok: boolean; error?: string }>;
   saveStorefrontConfigV3: (config: StorefrontCustomization) => Promise<{ ok: boolean; error?: string }>;
   importCatalogBatchV3: (venueId: string, format: 'CSV' | 'JSON', rows: CatalogImportRow[]) => Promise<{ ok: boolean; importedCount: number; batchId?: string }>;
   rollbackImportBatchV3: (batchId: string) => Promise<{ ok: boolean; removedCount: number }>;
@@ -1031,12 +1067,17 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
 
     checkoutUniversalCartV3: async (input) => {
       const key = input.idempotencyKey || createStableId('idem-v3');
-      const tx = await commitMs<{ ok: boolean; order?: V3TransactionOrder; idempotentReplay?: boolean; error?: string }>((ms, rev) => {
+      const tx = await runSerializedDbTransaction<{ ok: boolean; order?: V3TransactionOrder; idempotentReplay?: boolean; error?: string }>((root, rev) => {
+        const ms = root.multiService;
+        if (!ms) {
+          throw new Error('Multi-service database slice is not initialized.');
+        }
         const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
         const cartItems = ms.cartItems ?? [];
         const existingReplay = r3.v3Orders.find((o) => o.idempotencyKey === key);
-        if (existingReplay) {
-          return { nextMs: ms, result: { ok: true, order: existingReplay, idempotentReplay: true } };
+        if (existingReplay && cartItems.length === 0) {
+          return { nextDb: root, result: { ok: true, order: existingReplay, idempotentReplay: true } };
         }
         const quoteInputs = cartItems.map((ci) => ({
           id: ci.id,
@@ -1064,15 +1105,21 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
             idempotencyKey: key,
             mode: input.mode,
             simulateSupplierRejectVenueIds: input.simulateSupplierRejectVenueIds,
+            collectAdvanceNow: input.collectAdvanceNow,
+            collectSecurityDepositNow: input.collectSecurityDepositNow,
           },
           { ...ms, release03: r3 }
         );
 
         if (!orch.ok || !orch.order) {
           return {
-            nextMs: ms,
+            nextDb: root,
             result: { ok: false, error: orch.issues.map((i) => i.message).join(' ') || 'Checkout rejected.' },
           };
+        }
+
+        if (orch.idempotentReplay) {
+          return { nextDb: root, result: { ok: true, order: orch.order, idempotentReplay: true } };
         }
 
         // Affiliate attribution on confirmed supplier orders
@@ -1108,21 +1155,50 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
           summary: `${orch.order.orderNumber} (${orch.order.status}) — ${orch.order.supplierOrders.length} venue(s), ${orch.order.grandNetTotalVnd.toLocaleString('en-US')} VND.`,
         });
 
-        const nextMs: MultiServiceDatabase = {
-          ...ms,
-          cartItems: input.mode === 'QUOTE' ? ms.cartItems : [],
-          bookings: [...orch.createdBookings, ...ms.bookings],
-          journal: [jrn, ...(ms.journal ?? [])],
-          release03: {
-            ...r3,
-            v3Orders: [orch.order, ...r3.v3Orders],
-            canonicalLedger: [...orch.ledgerEntries, ...r3.canonicalLedger],
-            affiliateLinks: nextLinks,
-            affiliateAttributions: nextAttrs,
+        const baseRoot = {
+          ...root,
+          multiService: {
+            ...ms,
+            cartItems: input.mode === 'QUOTE' ? ms.cartItems : [],
+            bookings: [...orch.createdBookings, ...ms.bookings],
+            journal: [jrn, ...(ms.journal ?? [])],
+            release03: {
+              ...r3,
+              v3Orders: [orch.order, ...r3.v3Orders],
+              canonicalLedger: [...orch.ledgerEntries, ...r3.canonicalLedger],
+              affiliateLinks: nextLinks,
+              affiliateAttributions: nextAttrs,
+            },
+            release04: {
+              ...r4,
+              customerNotifications: [
+                {
+                  id: createStableId('cn'),
+                  customerName: input.customerName,
+                  title: `${input.mode}: ${orch.order.orderNumber}`,
+                  message: `Order status: ${orch.order.status}. ${orch.order.supplierOrders.length} venue(s).`,
+                  kind: 'BOOKING' as const,
+                  read: false,
+                  createdAt: new Date().toISOString(),
+                },
+                ...r4.customerNotifications,
+              ],
+            },
           },
         };
-        return { nextMs, result: { ok: true, order: orch.order, idempotentReplay: orch.idempotentReplay } };
+
+        // Release 04 Phase 01: Execute real domain adapters for CONFIRM / HOLD
+        const adaptedRoot =
+          input.mode === 'CONFIRM' || input.mode === 'HOLD'
+            ? executeAdaptersForOrderV4(baseRoot, orch.order, input.mode).db
+            : baseRoot;
+
+        return { nextDb: adaptedRoot, result: { ok: true, order: orch.order, idempotentReplay: orch.idempotentReplay } };
       });
+      if (tx.ok) {
+        const refreshed = await loadDemoDatabase();
+        set({ ms: refreshed.multiService ?? null, lastRevision: tx.revision });
+      }
       return tx.result ?? { ok: false, error: tx.error };
     },
 
@@ -1162,15 +1238,20 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
       return tx.result ?? { expiredCount: 0 };
     },
 
-    fulfillOrderLineV3: async (orderId, lineId, actorName = 'Operations Staff') => {
-      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+    fulfillOrderLineV3: async (orderId, lineId, actorName = 'Operations Staff', actorRole = 'EMPLOYEE') => {
+      const perm = assertPermissionV4(actorRole, 'COMPLETE_SERVICE');
+      if (!perm.ok) return { ok: false, error: perm.error };
+      const tx = await runSerializedDbTransaction<{ ok: boolean; error?: string }>((root) => {
+        const ms = root.multiService;
+        if (!ms) return { nextDb: root, result: { ok: false, error: 'Database not ready.' } };
         const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
         const order = r3.v3Orders.find((o) => o.id === orderId);
-        if (!order) return { nextMs: ms, result: { ok: false, error: 'Order not found.' } };
+        if (!order) return { nextDb: root, result: { ok: false, error: 'Order not found.' } };
         const res = fulfillV3OrderLine(order, lineId, r3.canonicalLedger, actorName);
-        if (!res.ok || !res.order) return { nextMs: ms, result: { ok: false, error: res.error } };
-        return {
-          nextMs: {
+        if (!res.ok || !res.order) return { nextDb: root, result: { ok: false, error: res.error } };
+        const updatedRoot = {
+          ...root,
+          multiService: {
             ...ms,
             release03: {
               ...r3,
@@ -1178,18 +1259,26 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
               canonicalLedger: [...res.ledgerEntries, ...r3.canonicalLedger],
             },
           },
-          result: { ok: true },
         };
+        return { nextDb: transitionAdapterRecordsForLineV4(updatedRoot, orderId, lineId, 'FULFILL'), result: { ok: true } };
       });
+      if (tx.ok) {
+        const refreshed = await loadDemoDatabase();
+        set({ ms: refreshed.multiService ?? null, lastRevision: tx.revision });
+      }
       return tx.result ?? { ok: false, error: tx.error };
     },
 
     refundOrderLineV3: async (input) => {
+      const perm = assertPermissionV4(input.actorRole ?? 'FINANCE', 'APPROVE_REFUND');
+      if (!perm.ok) return { ok: false, error: perm.error };
       const key = input.idempotencyKey || createStableId('idem-ref');
-      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+      const tx = await runSerializedDbTransaction<{ ok: boolean; error?: string }>((root) => {
+        const ms = root.multiService;
+        if (!ms) return { nextDb: root, result: { ok: false, error: 'Database not ready.' } };
         const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
         const order = r3.v3Orders.find((o) => o.id === input.orderId);
-        if (!order) return { nextMs: ms, result: { ok: false, error: 'Order not found.' } };
+        if (!order) return { nextDb: root, result: { ok: false, error: 'Order not found.' } };
         const res = refundV3OrderLine({
           order,
           lineId: input.lineId,
@@ -1200,13 +1289,14 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
           idempotencyKey: key,
           existingLedger: r3.canonicalLedger,
         });
-        if (!res.ok || !res.order) return { nextMs: ms, result: { ok: false, error: res.error } };
+        if (!res.ok || !res.order) return { nextDb: root, result: { ok: false, error: res.error } };
         const affRev =
           res.order.status === 'REFUNDED' || res.order.status === 'CANCELLED'
             ? reverseAffiliateAttributionForOrder(order.id, r3.affiliateAttributions)
             : { nextAttributions: r3.affiliateAttributions };
-        return {
-          nextMs: {
+        const updatedRoot = {
+          ...root,
+          multiService: {
             ...ms,
             release03: {
               ...r3,
@@ -1215,10 +1305,361 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
               affiliateAttributions: affRev.nextAttributions,
             },
           },
+        };
+        return {
+          nextDb: transitionAdapterRecordsForLineV4(updatedRoot, input.orderId, input.lineId, 'REFUND'),
+          result: { ok: true },
+        };
+      });
+      if (tx.ok) {
+        const refreshed = await loadDemoDatabase();
+        set({ ms: refreshed.multiService ?? null, lastRevision: tx.revision });
+      }
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    recordPaymentV4: async (input) => {
+      const perm = assertPermissionV4(input.actorRole ?? 'CUSTOMER', 'SIMULATE_CUSTOMER_PAYMENT');
+      if (!perm.ok) return { ok: false, error: perm.error };
+      const key = input.idempotencyKey || createStableId('idem-pay');
+      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const order = r3.v3Orders.find((o) => o.id === input.orderId);
+        if (!order) return { nextMs: ms, result: { ok: false, error: 'Order not found.' } };
+        const res = recordSimulatedPaymentV4({
+          order,
+          lineId: input.lineId,
+          amountVnd: input.amountVnd,
+          securityDepositVnd: input.securityDepositVnd,
+          actorName: input.actorName ?? 'Customer (DEMO)',
+          idempotencyKey: key,
+          existingLedger: r3.canonicalLedger,
+        });
+        if (!res.ok || !res.order) return { nextMs: ms, result: { ok: false, error: res.error } };
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              v3Orders: r3.v3Orders.map((o) => (o.id === input.orderId ? res.order! : o)),
+              canonicalLedger: [...res.ledgerEntries, ...r3.canonicalLedger],
+            },
+            release04: {
+              ...r4,
+              customerNotifications: [
+                {
+                  id: createStableId('cn'),
+                  customerName: order.customerName,
+                  title: `Simulated payment: ${order.orderNumber}`,
+                  message: `Recorded ${Math.round(input.amountVnd).toLocaleString('en-US')} VND (DEMO only, no real charge).`,
+                  kind: 'PAYMENT',
+                  read: false,
+                  createdAt: new Date().toISOString(),
+                },
+                ...r4.customerNotifications,
+              ],
+            },
+          },
           result: { ok: true },
         };
       });
       return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    cancelOrderLineV4: async (orderId, lineId, reason, actorName = 'Customer / Desk') => {
+      const tx = await runSerializedDbTransaction<{ ok: boolean; error?: string }>((root) => {
+        const ms = root.multiService;
+        if (!ms) return { nextDb: root, result: { ok: false, error: 'Database not ready.' } };
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const order = r3.v3Orders.find((o) => o.id === orderId);
+        if (!order) return { nextDb: root, result: { ok: false, error: 'Order not found.' } };
+        const res = cancelV3OrderLine({ order, lineId, reason, actorName, existingLedger: r3.canonicalLedger });
+        if (!res.ok || !res.order) return { nextDb: root, result: { ok: false, error: res.error } };
+        const updatedRoot = {
+          ...root,
+          multiService: {
+            ...ms,
+            release03: {
+              ...r3,
+              v3Orders: r3.v3Orders.map((o) => (o.id === orderId ? res.order! : o)),
+              canonicalLedger: [...res.ledgerEntries, ...r3.canonicalLedger],
+            },
+          },
+        };
+        return { nextDb: transitionAdapterRecordsForLineV4(updatedRoot, orderId, lineId, 'CANCEL'), result: { ok: true } };
+      });
+      if (tx.ok) {
+        const refreshed = await loadDemoDatabase();
+        set({ ms: refreshed.multiService ?? null, lastRevision: tx.revision });
+      }
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    submitRefundRequestV4: async (input) => {
+      const tx = await commitMs<{ ok: boolean; request?: RefundRequestV4; error?: string }>((ms) => {
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        const req: RefundRequestV4 = {
+          ...input,
+          id: createStableId('rfr'),
+          status: 'PENDING',
+          createdAt: new Date().toISOString(),
+        };
+        return {
+          nextMs: {
+            ...ms,
+            release04: {
+              ...r4,
+              refundRequests: [req, ...r4.refundRequests],
+              customerNotifications: [
+                {
+                  id: createStableId('cn'),
+                  customerName: input.customerName,
+                  title: 'Refund request submitted',
+                  message: `Request for ${input.requestedAmountVnd.toLocaleString('en-US')} VND is awaiting Manager/Finance review.`,
+                  kind: 'REFUND',
+                  read: false,
+                  createdAt: req.createdAt,
+                },
+                ...r4.customerNotifications,
+              ],
+            },
+          },
+          result: { ok: true, request: req },
+        };
+      });
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    decideRefundRequestV4: async ({ requestId, decision, actorName, actorRole, note }) => {
+      const perm = assertPermissionV4(actorRole, 'APPROVE_REFUND');
+      if (!perm.ok) return { ok: false, error: perm.error };
+      const tx = await runSerializedDbTransaction<{ ok: boolean; error?: string }>((root) => {
+        const ms = root.multiService;
+        if (!ms) return { nextDb: root, result: { ok: false, error: 'Database not ready.' } };
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        const req = r4.refundRequests.find((r) => r.id === requestId);
+        if (!req || req.status !== 'PENDING') return { nextDb: root, result: { ok: false, error: 'Pending refund request not found.' } };
+        const now = new Date().toISOString();
+        if (decision === 'REJECTED') {
+          return {
+            nextDb: {
+              ...root,
+              multiService: {
+                ...ms,
+                release04: {
+                  ...r4,
+                  refundRequests: r4.refundRequests.map((r) =>
+                    r.id === requestId ? { ...r, status: 'REJECTED', decidedBy: actorName, decidedAt: now, decisionNote: note } : r
+                  ),
+                },
+              },
+            },
+            result: { ok: true },
+          };
+        }
+        const order = r3.v3Orders.find((o) => o.id === req.orderId);
+        if (!order) return { nextDb: root, result: { ok: false, error: 'Linked order not found.' } };
+        const refRes = refundV3OrderLine({
+          order,
+          lineId: req.lineId,
+          amountVnd: req.requestedAmountVnd,
+          securityDepositRefundVnd: req.requestedSecurityDepositVnd,
+          reason: req.reason,
+          actorName,
+          idempotencyKey: `rfr-${requestId}`,
+          existingLedger: r3.canonicalLedger,
+          nowIso: now,
+        });
+        if (!refRes.ok || !refRes.order) return { nextDb: root, result: { ok: false, error: refRes.error } };
+        const updatedRoot = {
+          ...root,
+          multiService: {
+            ...ms,
+            release03: {
+              ...r3,
+              v3Orders: r3.v3Orders.map((o) => (o.id === req.orderId ? refRes.order! : o)),
+              canonicalLedger: [...refRes.ledgerEntries, ...r3.canonicalLedger],
+            },
+            release04: {
+              ...r4,
+              refundRequests: r4.refundRequests.map((r) =>
+                r.id === requestId ? { ...r, status: 'APPROVED' as const, decidedBy: actorName, decidedAt: now, decisionNote: note } : r
+              ),
+              customerNotifications: [
+                {
+                  id: createStableId('cn'),
+                  customerName: req.customerName,
+                  title: 'Refund approved (DEMO)',
+                  message: `${req.requestedAmountVnd.toLocaleString('en-US')} VND approved by ${actorName}.`,
+                  kind: 'REFUND' as const,
+                  read: false,
+                  createdAt: now,
+                },
+                ...r4.customerNotifications,
+              ],
+            },
+          },
+        };
+        return { nextDb: transitionAdapterRecordsForLineV4(updatedRoot, req.orderId, req.lineId, 'REFUND', now), result: { ok: true } };
+      });
+      if (tx.ok) {
+        const refreshed = await loadDemoDatabase();
+        set({ ms: refreshed.multiService ?? null, lastRevision: tx.revision });
+      }
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    markCustomerNotificationReadV4: async (notifId) => {
+      await commitMs((ms) => {
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        return {
+          nextMs: {
+            ...ms,
+            release04: {
+              ...r4,
+              customerNotifications: r4.customerNotifications.map((n) => (n.id === notifId ? { ...n, read: true } : n)),
+            },
+          },
+          result: undefined,
+        };
+      });
+    },
+
+    switchDemoAccountV4: async (accountId) => {
+      const acct = DEMO_CUSTOMER_ACCOUNTS.find((a) => a.id === accountId);
+      if (!acct) return;
+      await commitMs((ms) => {
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        return {
+          nextMs: {
+            ...ms,
+            release04: { ...r4, activeDemoAccountId: acct.id, demoCustomerEmail: acct.email },
+          },
+          result: undefined,
+        };
+      });
+    },
+
+    trackRecentlyViewedV4: async (venueId) => {
+      await commitMs((ms) => {
+        const venue = ms.venues.find((v) => v.id === venueId);
+        if (!venue) return { nextMs: ms, result: undefined };
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        const filtered = r4.recentlyViewed.filter((x) => x.venueId !== venueId);
+        return {
+          nextMs: {
+            ...ms,
+            release04: {
+              ...r4,
+              recentlyViewed: [{ venueId: venue.id, venueName: venue.name, city: venue.city, viewedAt: new Date().toISOString() }, ...filtered].slice(0, 8),
+            },
+          },
+          result: undefined,
+        };
+      });
+    },
+
+    submitReviewV4: async (input) => {
+      if (!input.comment.trim() || input.rating < 1 || input.rating > 5) {
+        return { ok: false, error: 'Please provide a rating (1–5) and comment.' };
+      }
+      await commitMs((ms) => {
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        return {
+          nextMs: {
+            ...ms,
+            release04: {
+              ...r4,
+              reviews: [{ ...input, id: createStableId('rev'), createdAt: new Date().toISOString() }, ...r4.reviews],
+            },
+          },
+          result: undefined,
+        };
+      });
+      return { ok: true };
+    },
+
+    submitPartnerLeadV4: async (input) => {
+      const tx = await commitMs<PartnerLeadV4>((ms) => {
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        const lead: PartnerLeadV4 = {
+          ...input,
+          id: createStableId('pld'),
+          status: 'NEW',
+          createdAt: new Date().toISOString(),
+        };
+        return {
+          nextMs: { ...ms, release04: { ...r4, partnerLeads: [lead, ...r4.partnerLeads] } },
+          result: lead,
+        };
+      });
+      return tx.result ?? null;
+    },
+
+    saveStudioSnapshotV4: async (venueId, label) => {
+      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        const cfg = r3.storefrontConfigs.find((c) => c.venueId === venueId);
+        if (!cfg) return { nextMs: ms, result: { ok: false, error: 'Storefront config not found.' } };
+        return {
+          nextMs: {
+            ...ms,
+            release04: {
+              ...r4,
+              studioSnapshots: [
+                { id: createStableId('snp'), venueId, label: label || 'Manual snapshot', savedAt: new Date().toISOString(), snapshot: JSON.parse(JSON.stringify(cfg)) },
+                ...r4.studioSnapshots,
+              ].slice(0, 15),
+            },
+          },
+          result: { ok: true },
+        };
+      });
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    restoreStudioSnapshotV4: async (snapshotId) => {
+      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        const snap = r4.studioSnapshots.find((s) => s.id === snapshotId);
+        if (!snap) return { nextMs: ms, result: { ok: false, error: 'Snapshot not found.' } };
+        const others = r3.storefrontConfigs.filter((c) => c.venueId !== snap.venueId);
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              storefrontConfigs: [{ ...snap.snapshot, updatedAt: new Date().toISOString() }, ...others],
+            },
+          },
+          result: { ok: true },
+        };
+      });
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    saveStudioLogoV4: async (venueId, dataUrl) => {
+      if (dataUrl.length > 350000) {
+        return { ok: false, error: 'Image too large for local DEMO persistence (max ~250KB).' };
+      }
+      await commitMs((ms) => {
+        const r4 = ms.release04 ?? buildDefaultRelease04Slice();
+        return {
+          nextMs: {
+            ...ms,
+            release04: {
+              ...r4,
+              studioMediaDataUrls: { ...r4.studioMediaDataUrls, [venueId]: dataUrl },
+            },
+          },
+          result: undefined,
+        };
+      });
+      return { ok: true };
     },
 
     saveStorefrontConfigV3: async (config) => {

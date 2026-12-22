@@ -1,20 +1,13 @@
-# Production Readiness Register
+# NTrip Pro — Production Readiness Register (Release 04)
 
-Every item below documents a **blocker** that must be completed before commercial production activation. In current `DEMO` mode (Vercel-first), all remain safely mocked/local.
-
-| Domain | Current DEMO Implementation | Production Requirement / Blocker |
+| Area | Current Status (DEMO) | Required Before Commercial Production |
 |---|---|---|
-| Authentication & Sessions | Client-side DEMO role switcher | Real OAuth/OIDC/JWT with server-verified sessions |
-| Database & Multi-Device Sync | Local IndexedDB + `BroadcastChannel` hint | Managed PostgreSQL with ACID transactions & migrations |
-| Tenant Isolation | Client-side filtering & slug checks | Server-side Row-Level Security (RLS) & tenant tokens |
-| Authorization (RBAC) | Client guards + 9 UX role views | Server-enforced policy middleware on every endpoint |
-| Distributed Locks | FIFO single-tab `writeChain` | PostgreSQL advisory/row locks or Redis Redlock |
-| Payments & Refunds | Simulated `paidAmountVnd` & ledger | PCI-DSS gateway webhooks, idempotency, escrow |
-| Object Storage | Local synthetic keys / static URLs | S3/GCS signed uploads with malware scanning |
-| Notifications | `LocalNotificationRecord` (`DEMO_SENT`) | SMS/Email/Zalo provider queues with opt-in compliance |
-| Background Jobs | Manual `expireHoldsV3` / sweep calls | Durable cron/worker queue for hold expiry & settlements |
-| Webhooks & OTA Sync | Interface placeholders | Signed outbound/inbound webhook retry pipelines |
-| Monitoring & Alerting | Browser console & local audit logs | Structured logging, tracing, uptime & anomaly alerts |
-| Backups & DR | Manual JSON export/snapshot in IndexedDB | Automated PITR backups & tested restore drills |
-| Custom Domains & SSL | Display placeholder in Business Studio | Automated DNS verification & TLS provisioning |
-| External FX & Maps APIs | Fixed DEMO FX rates & synthetic pins | Licensed FX feeds & Maps API billing keys |
+| Database & Concurrency | Local IndexedDB + Web Locks API / FIFO fallback (migration `500/600/700`) | Server-side PostgreSQL with ACID transactions, row locks, migrations & automated backups |
+| Authentication & RBAC | Client-side DEMO role selector + `PERMISSION_MATRIX_V4` UX guard | Server-verified OAuth/JWT auth, RBAC enforcement at API boundary, audit log immutability |
+| Payments & Refunds | Simulated `recordSimulatedPaymentV4` + capped ledger + approval queue | PCI-compliant PSP gateway, signed webhooks, idempotent charge/refund reconciliation |
+| Messaging & Notifications | Local inbox (`release04.customerNotifications`) + simulated SMS records | Verified SMS/email/push providers with rate limits, opt-out & quiet-hours enforcement |
+| Domain Adapters (15 Types) | Executable local `EXECUTABLE_DOMAIN_ADAPTERS_15` writing to real DEMO slices | Transactional APIs with distributed saga/outbox compensation per vertical |
+| Partner & Affiliate | Local lead capture (`release04.partnerLeads`) + simulated attribution | Server CRM integration, KYC onboarding, tax/payout compliance |
+| Media & Logos | Local validated data URLs (≤250 KB) in IndexedDB | Object storage (S3/R2/GCS) with CDN, malware scanning & resizing |
+| Browser E2E QA | Scripted 30-scenario Playwright suite (**`BLOCKED`** in sandbox) | Install `@playwright/test` + Chromium in CI and gate releases on passing desktop + mobile runs |
+| Release Version Gate | Retained at **`1.8.0`** | Bump to `1.9.0` only after Phase 17 browser E2E executes and passes |

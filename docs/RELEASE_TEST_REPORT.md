@@ -1,31 +1,45 @@
-# NTrip Pro — Release 03 Test Report
+# NTrip Pro — Release Test Report (Release 04 Audit)
 
-**Current App Version:** `1.8.0` (kept pending manual browser QA before proposing `1.9.0`)  
-**Strategy:** `VERCEL FIRST — DEMO FIRST — PRODUCTION LATER`
+- **Date**: `2026-12-22`
+- **Version**: **`1.8.0`** (retained pending browser E2E gate)
+- **Baseline**: `471/471` tests across `13` files, `326` i18n keys
 
-## Release 03 Executed Verification (2026-12-22)
+## Verification Results
 
-- **`npm run check:i18n`**: **PASSED** (`326` matching keys verified across `vi`, `en`, `zh`, `ja`; up from `290` baseline keys with 36 new Release 03 keys).
-- **`npm run test:run`**: **PASSED** (`13/13` test files, `471/471` tests).
-  - `src/tests/release03.v3.test.ts`: **105/105 passed** (zero-trust pricing & vouchers, hierarchical deposit policy, booking item validation, 15 canonical item adapters, holds & expiration, partial supplier rejection, idempotent order retry, 15-bucket canonical ledger, earned vs deferred revenue, deposit liability, capped refunds & deferred release on full refund, reconciliation variance detection, 16 industry layout profiles, 32 templates, 4 mobility rental modes, Room QR PII guard, CSV/JSON catalog import & idempotent rollback, venue readiness score, 5 commercial plans & entitlements, affiliate attribution & reversal, Navi Pro V3 `RULE_BASED_LOCAL` insights, non-destructive migration `500→600`, hard-locked safety flags, 4-locale parity, simulated FX config, unique slugs, balanced initial ledger).
-  - Prior regression suites (12 files): **366/366 passed** (including `release02.integrity.test.ts` and `multiService360.test.ts`, preserved unchanged).
-- **`lint_applet` (`tsc --noEmit`)**: **PASSED** (0 TypeScript errors after final fixes).
-- **`compile_applet` (`vite build`)**: **PASSED** (production bundle built cleanly; pre-existing benign `__dirname` warning in `vite.config.ts:22:40` remains).
+| Gate | Command | Result | Details |
+|---|---|---|---|
+| 4-Locale i18n Parity | `npm run check:i18n` | **PASS** | `358` keys verified identically across `vi`, `en`, `zh`, `ja` (+32 `r4_*` keys) |
+| Unit & Integration Tests | `npm run test:run` | **PASS** | **`14/14` files, `581/581` tests passed** (`471` legacy + **`110` new Release 04 tests**) |
+| TypeScript Check | `npm run lint` (`tsc --noEmit`) | **PASS** | Exit 0 (app & Vitest suites; `e2e/` and `playwright.config.ts` excluded due to missing `@playwright/test`) |
+| Production Build | `npm run build` (`vite build`) | **PASS** | Build succeeded cleanly for Vercel deployment |
+| Browser E2E Suite | `npm run test:e2e` | **BLOCKED** | `sh: 1: playwright: not found` — 30 scenarios scripted in `e2e/release04.spec.ts` |
 
-## Release 02 Baseline (Preserved)
+## Real Bugs Caught & Fixed During Verification
 
-- `check:i18n`: `290` keys across `vi`, `en`, `zh`, `ja`.
-- `test:run`: `12/12` files, `366/366` tests (`release02.integrity.test.ts`: `17/17`; `multiService360.test.ts`: `24/24`; legacy suites: `325/325`).
-- Release 02 seed fix retained (`bed-5` linked to `rm-msg-1`).
+1. **Duplicate Type Export (`TableReservationRecord`)**: `src/types/release04.ts` collided with `src/types/v13.ts` when re-exported from `src/types/domain.ts`. Renamed Release 04 interface to `TableReservationRecordV4`.
+2. **Fleet Slice Property Mismatch (`db.v14.vehicles` vs `db.v14.fleetVehicles`)**: Both `src/services/domainAdaptersV4.ts` and `src/pages/mega/OperationsCommandCenterPage.tsx` referenced `db.v14.vehicles`. Fixed to the real `db.v14.fleetVehicles` property.
+3. **Workshop Seat Field Mismatch (`seatsBooked` vs `bookedCount`)**: `src/services/domainAdaptersV4.ts` referenced `seatsBooked` instead of `WorkshopSessionRecord.bookedCount`. Fixed across availability, booking, and cancel/release transitions.
+4. **Package Wallet Terminal Status (`DEPLETED` vs `EXHAUSTED`)**: Aligned `servicePackageAdapter` to real `CustomerPackageWallet.status` (`'EXHAUSTED'`).
+5. **POS Order Status Mismatch (`SENT_TO_KITCHEN`/`VOID` vs `OPEN`/`CANCELLED`)**: Aligned `fnbAdapter` and `OperationsCommandCenterPage` to real `PosOrder.status` literals.
+6. **Vitest Discovering Playwright Specs**: Vitest attempted to import `e2e/release04.spec.ts`. Added `test.exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**']` in `vite.config.ts`.
+7. **Status Union Narrowing**: Added explicit union annotations in `domainAdaptersV4.ts` (`Reservation['status']`, `TableReservationRecordV4['status']`, `EquipmentContractRecord['status']`, `SportsCourtReservation['status']`, `EventHallReservation['status']`, `RetailOrderRecord['status']`) and `useMultiServiceStore.ts` (`'APPROVED' as const`).
 
-## Real Bugs Caught & Fixed During Release 03 Testing
+## Test Breakdown (`14` Files, `581` Tests)
+- `src/tests/release04.excellence.test.ts`: **110 tests** (new)
+- `src/tests/release03.v3.test.ts`: 105 tests
+- `src/tests/mega.p1_p3.test.ts`: 72 tests
+- `src/tests/mega.p4_p6.test.ts`: 52 tests
+- `src/tests/v13.platform.test.ts`: 52 tests
+- `src/tests/mega.p7_p8.test.ts`: 36 tests
+- `src/tests/v12.integrity.test.ts`: 35 tests
+- `src/tests/v132.integrity.test.ts`: 30 tests
+- `src/tests/multiService360.test.ts`: 24 tests
+- `src/tests/v14.mobility.test.ts`: 20 tests
+- `src/tests/release02.integrity.test.ts`: 17 tests
+- `src/tests/v131.diversity.test.ts`: 10 tests
+- `src/tests/v11.marketplace.test.ts`: 10 tests
+- `src/tests/ntrip.test.ts`: 8 tests
 
-Initial run of `release03.v3.test.ts` reported 4 failures (`460` passed, `4` failed out of `464` before splitting adapter assertions with `it.each` to `471`):
-1. **`deriveSupplierOrderStatus` missed `QUOTED` state** (`src/services/universalTransactionEngineV3.ts`): all-`QUOTED` lines fell through to `'REJECTED'`. Added an explicit `QUOTED` return branch.
-2. **Full refund on a `CONFIRMED` line left stale `DEFERRED_REVENUE`** (`src/services/financialIntegrityV3.ts` & `src/services/universalTransactionEngineV3.ts`): `postRefundLedger` did not reverse deferred revenue when transitioning a confirmed line to `REFUNDED`. Added `releaseDeferredAmountVnd` handling and wired it from `refundV3OrderLine`.
-3. **Deposit hierarchy test unit mismatch** (`src/tests/release03.v3.test.ts`): two tests passed `businessUnitId: 'bu-bev'`, which correctly matched the seeded `dep-bu-bev` (`BUSINESS_UNIT` override with `securityDepositVnd: 0`) instead of falling through to `VEHICLE_RENTAL` (`1,500,000` VND). Updated those tests to pass `businessUnitId: 'bu-fleet'`.
-
-## Not Executed / Environment Scope
-
-- Headless Playwright / browser E2E smoke tests were **not executed** in this environment; manual browser QA is recommended across `/:locale/super-app`, `/:locale/app/business-studio`, `/:locale/app/commercial-plans`, `/:locale/app/super-admin-v3`, `Storefront360Page`, `UniversalCartPage`, and the 30 scenarios in `DemoScenarioCenterPage` before bumping the app version to `1.9.0`.
-- Real payments, real notifications, external databases, production RBAC/auth, and live FX rates are intentionally out of scope under DEMO-first policy.
+## Notes
+- Pre-existing benign Vite warning: `__dirname` in `vite.config.ts:22:40` (future-default native loader notice).
+- All client-side permission checks are DEMO UX guards only, NOT production backend security.

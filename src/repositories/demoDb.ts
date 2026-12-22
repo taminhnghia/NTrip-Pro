@@ -7,6 +7,7 @@ import { applyV140Migration, V140_MIGRATION_VERSION } from '../data/seeds/v140Se
 import { applyV180Migration, V180_MIGRATION_VERSION } from '../data/seeds/v180Seed';
 import { applyMultiServiceMigration, MULTI_SERVICE_MIGRATION_VERSION } from '../data/seeds/multiServiceSeed';
 import { applyRelease03Migration, RELEASE_03_MIGRATION_VERSION } from '../data/seeds/release03Seed';
+import { applyRelease04Migration, RELEASE_04_MIGRATION_VERSION } from '../data/seeds/release04Seed';
 import { generateV13Seed } from '../data/seeds/v13Seed';
 import type { DemoDatabase, OnboardingDraft } from '../types/domain';
 
@@ -59,6 +60,12 @@ function ensureMarketplaceSlice(db: DemoDatabase): DemoDatabase {
     nextDb = {
       ...nextDb,
       multiService: applyRelease03Migration(nextDb.multiService),
+    };
+  }
+  if (nextDb.multiService && (!nextDb.multiService.release04 || nextDb.multiService.release04.migrationVersion !== RELEASE_04_MIGRATION_VERSION)) {
+    nextDb = {
+      ...nextDb,
+      multiService: applyRelease04Migration(nextDb.multiService),
     };
   }
   return nextDb;
@@ -136,26 +143,64 @@ export async function runSerializedDbTransaction<T>(
     revision: currentDbRevision,
   };
 
-  const task = writeChain.then(async () => {
-    if (expectedRevision !== undefined && expectedRevision !== currentDbRevision) {
-      outcome = {
-        ok: false,
-        revision: currentDbRevision,
-        error: `Stale database revision (expected ${expectedRevision}, current ${currentDbRevision}). Reload and retry.`,
-      };
+  const runWithOptionalWebLock = async (fn: () => Promise<void>) => {
+    const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: { request: (name: string, cb: () => Promise<void>) => Promise<void> } }).locks : undefined;
+    if (locks && typeof locks.request === 'function') {
+      await locks.request('ntrip_pro_db_lock', fn);
       return;
     }
-    const current = await loadDemoDatabase();
-    const { nextDb, result } = await mutator(current, currentDbRevision);
-    await saveDemoDatabaseImmediate(nextDb);
-    currentDbRevision += 1;
-    broadcastRevision(currentDbRevision);
-    outcome = { ok: true, result, revision: currentDbRevision };
-  });
+    await fn();
+  };
+
+  const task = writeChain.then(() =>
+    runWithOptionalWebLock(async () => {
+      if (expectedRevision !== undefined && expectedRevision !== currentDbRevision) {
+        outcome = {
+          ok: false,
+          revision: currentDbRevision,
+          error: `Stale database revision (expected ${expectedRevision}, current ${currentDbRevision}). Reload and retry.`,
+        };
+        return;
+      }
+      const current = await loadDemoDatabase();
+      const { nextDb, result } = await mutator(current, currentDbRevision);
+      await saveDemoDatabaseImmediate(nextDb);
+      currentDbRevision += 1;
+      broadcastRevision(currentDbRevision);
+      outcome = { ok: true, result, revision: currentDbRevision };
+    })
+  );
 
   writeChain = task.catch(() => undefined);
   await task;
   return outcome;
+}
+
+export function isWebLocksSupported(): boolean {
+  return typeof navigator !== 'undefined' && typeof (navigator as Navigator & { locks?: { request?: unknown } }).locks?.request === 'function';
+}
+
+export function previewBackupJsonSummary(rawJson: string): {
+  ok: boolean;
+  error?: string;
+  schemaVersion?: number;
+  propertyCount?: number;
+  reservationCount?: number;
+  multiServiceBookingCount?: number;
+  v3OrderCount?: number;
+  release04Version?: number;
+} {
+  const res = validateDemoDatabasePayload(rawJson);
+  if (!res.ok || !res.db) return { ok: false, error: res.error };
+  return {
+    ok: true,
+    schemaVersion: res.db.schemaVersion,
+    propertyCount: res.db.properties.length,
+    reservationCount: res.db.reservations.length,
+    multiServiceBookingCount: res.db.multiService?.bookings.length ?? 0,
+    v3OrderCount: res.db.multiService?.release03?.v3Orders.length ?? 0,
+    release04Version: res.db.multiService?.release04?.migrationVersion,
+  };
 }
 
 function broadcastRevision(rev: number): void {

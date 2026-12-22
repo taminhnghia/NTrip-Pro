@@ -425,7 +425,10 @@ export interface MultiServiceDatabase {
   storefrontPublishedIds?: string[];
   // Release 03 additions (non-destructive migration 600)
   release03?: import('./release03').Release03DatabaseSlice;
+  // Release 04 additions (non-destructive migration 700)
+  release04?: import('./release04').Release04DatabaseSlice;
 }
 
 export * from './release02';
 export * from './release03';
+export * from './release04';

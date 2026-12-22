@@ -36,6 +36,8 @@ export default function Storefront360Page() {
     addWalkInGuest,
     toggleSavedVenueV3,
     toggleFavoriteServiceV3,
+    trackRecentlyViewedV4,
+    submitReviewV4,
   } = useMultiServiceStore();
 
   const [selectedVenueId, setSelectedVenueId] = useState<string>(venueId ?? '');
@@ -44,11 +46,14 @@ export default function Storefront360Page() {
   const [walkInName, setWalkInName] = useState('');
   const [walkInPhone, setWalkInPhone] = useState('');
 
-  // Quick F&B / Cafe modifier state for Phase 05 demo
-  const [diningMode, setDiningMode] = useState<'DINE_IN' | 'TAKEAWAY'>('DINE_IN');
+  // Expanded F&B / Restaurant options (Phase 08)
+  const [diningMode, setDiningMode] = useState<'TABLE_ONLY' | 'PRE_ORDER' | 'TAKEAWAY' | 'SCHEDULED_PICKUP' | 'GROUP_DINING'>('PRE_ORDER');
   const [drinkSize, setDrinkSize] = useState<'M' | 'L'>('M');
   const [iceLevel, setIceLevel] = useState<'NORMAL' | 'LESS' | 'HOT'>('NORMAL');
   const [sweetness, setSweetness] = useState<'100%' | '70%' | '30%'>('70%');
+  const [dietaryNote, setDietaryNote] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
 
   useEffect(() => {
     void hydrate();
@@ -57,6 +62,19 @@ export default function Storefront360Page() {
   useEffect(() => {
     if (venueId) setSelectedVenueId(venueId);
   }, [venueId]);
+
+  useEffect(() => {
+    if (ms && activeVenueIdRef(venueId, selectedVenueId)) {
+      const target = activeVenueIdRef(venueId, selectedVenueId);
+      if (target && ms.venues.some((v) => v.id === target)) {
+        void trackRecentlyViewedV4(target);
+      }
+    }
+  }, [venueId]);
+
+  function activeVenueIdRef(param?: string, sel?: string): string {
+    return param || sel || '';
+  }
 
   const publishedVenues = useMemo(
     () => (ms ? ms.venues.filter((v) => v.published !== false && v.active) : []),
@@ -290,9 +308,12 @@ export default function Storefront360Page() {
               <span>F&amp;B / Café Order Options</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <select value={diningMode} onChange={(e) => setDiningMode(e.target.value as 'DINE_IN' | 'TAKEAWAY')} className="rounded border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 px-2 py-1">
-                <option value="DINE_IN">Dine-in (Table)</option>
+              <select value={diningMode} onChange={(e) => setDiningMode(e.target.value as typeof diningMode)} className="rounded border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 px-2 py-1">
+                <option value="TABLE_ONLY">Table Only</option>
+                <option value="PRE_ORDER">Table + Pre-order</option>
                 <option value="TAKEAWAY">Takeaway</option>
+                <option value="SCHEDULED_PICKUP">Scheduled Pickup</option>
+                <option value="GROUP_DINING">Group Dining</option>
               </select>
               <select value={drinkSize} onChange={(e) => setDrinkSize(e.target.value as 'M' | 'L')} className="rounded border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 px-2 py-1">
                 <option value="M">Size M</option>
@@ -308,6 +329,13 @@ export default function Storefront360Page() {
                 <option value="70%">70% Sugar</option>
                 <option value="30%">30% Sugar</option>
               </select>
+              <input
+                type="text"
+                value={dietaryNote}
+                onChange={(e) => setDietaryNote(e.target.value)}
+                placeholder="Dietary / instructions..."
+                className="rounded border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
+              />
             </div>
           </section>
         )}
@@ -503,6 +531,49 @@ export default function Storefront360Page() {
             </div>
           </section>
         </div>
+
+        {/* Policies & Customer Reviews (Phase 06) */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs">
+            <h2 className="text-sm font-bold">Policies &amp; Contact</h2>
+            <p className="text-slate-600 dark:text-slate-300">{studioConfig?.policiesSummary ?? 'Standard flexible cancellation policy applies in DEMO mode.'}</p>
+            <div className="text-slate-500">Phone: {studioConfig?.contactPhone ?? '0900 123 456 (DEMO)'}</div>
+            <div className="text-slate-500">Email: {studioConfig?.contactEmail ?? 'hello@demo.ntrip.local'}</div>
+          </div>
+          <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-bold">Customer Reviews (DEMO)</h2>
+            <div className="space-y-2 max-h-40 overflow-y-auto">
+              {(ms.release04?.reviews ?? []).filter((r) => r.venueId === activeVenue.id).map((rev) => (
+                <div key={rev.id} className="p-2.5 rounded bg-slate-50 dark:bg-slate-800/60">
+                  <div className="font-semibold flex justify-between">
+                    <span>{rev.customerName}</span>
+                    <span className="text-amber-500">{'★'.repeat(rev.rating)}</span>
+                  </div>
+                  <p className="text-slate-500 mt-0.5">{rev.comment}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <select value={reviewRating} onChange={(e) => setReviewRating(Number(e.target.value))} className="rounded border border-slate-200 dark:border-slate-700 bg-transparent px-2 py-1">
+                {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}★</option>)}
+              </select>
+              <input value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} placeholder="Share a demo review..." className="flex-1 rounded border border-slate-200 dark:border-slate-700 bg-transparent px-3 py-1" />
+              <button
+                type="button"
+                onClick={async () => {
+                  const r = await submitReviewV4({ venueId: activeVenue.id, customerName: 'Guest Reviewer (DEMO)', rating: reviewRating, comment: reviewComment });
+                  if (r.ok) {
+                    setReviewComment('');
+                    setToast('Review submitted (DEMO).');
+                  }
+                }}
+                className="px-3 py-1 rounded bg-[#0066FF] text-white font-semibold"
+              >
+                Post
+              </button>
+            </div>
+          </div>
+        </section>
 
         <footer className="border-t border-slate-200 dark:border-slate-800 pt-4 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
           <span>

@@ -64,6 +64,21 @@ export function mapCartKindToCanonicalType(kind: UniversalCartItem['kind'] | str
   }
 }
 
+export function computeOrderPayloadFingerprint(input: {
+  mode: string;
+  customerPhone: string;
+  voucherCode?: string;
+  items: Array<{ venueId: string; refId: string; quantity: number; itemType: string; variantId?: string }>;
+}): string {
+  const normItems = input.items
+    .map((i) => `${i.venueId}|${i.refId}|${i.itemType}|${i.variantId ?? ''}|${i.quantity}`)
+    .sort()
+    .join(';');
+  return `${input.mode}::${input.customerPhone.trim()}::${(input.voucherCode ?? '').trim().toUpperCase()}::${normItems}`;
+}
+
+const TERMINAL_UNFULFILLED = new Set<V3OrderLifecycleStatus>(['CANCELLED', 'REFUNDED', 'REJECTED', 'EXPIRED']);
+
 export function deriveOrderStatusFromSuppliers(supplierOrders: V3SupplierOrder[]): V3OrderLifecycleStatus {
   if (supplierOrders.length === 0) return 'DRAFT';
   const statuses = supplierOrders.map((s) => s.status);
@@ -74,9 +89,17 @@ export function deriveOrderStatusFromSuppliers(supplierOrders: V3SupplierOrder[]
   if (statuses.every((s) => s === 'FULFILLED')) return 'FULFILLED';
   if (statuses.every((s) => s === 'CONFIRMED' || s === 'FULFILLED')) return 'CONFIRMED';
   if (statuses.every((s) => s === 'HELD')) return 'HELD';
+  if (statuses.every((s) => s === 'QUOTED')) return 'QUOTED';
   if (statuses.some((s) => s === 'CONFIRMED' || s === 'FULFILLED')) return 'PARTIALLY_CONFIRMED';
   if (statuses.some((s) => s === 'PENDING_CONFIRMATION')) return 'PENDING_CONFIRMATION';
   if (statuses.some((s) => s === 'HELD')) return 'HELD';
+  // Mixed terminal states (never mistakenly return QUOTED!)
+  if (statuses.every((s) => TERMINAL_UNFULFILLED.has(s))) {
+    if (statuses.some((s) => s === 'REFUNDED')) return 'REFUNDED';
+    if (statuses.some((s) => s === 'CANCELLED')) return 'CANCELLED';
+    if (statuses.some((s) => s === 'EXPIRED')) return 'EXPIRED';
+    return 'REJECTED';
+  }
   return 'QUOTED';
 }
 
@@ -94,6 +117,12 @@ export function deriveSupplierOrderStatus(lines: V3TransactionLineItem[]): V3Ord
   if (statuses.some((s) => s === 'CONFIRMED' || s === 'FULFILLED')) return 'PARTIALLY_CONFIRMED';
   if (statuses.some((s) => s === 'PENDING_CONFIRMATION')) return 'PENDING_CONFIRMATION';
   if (statuses.some((s) => s === 'HELD')) return 'HELD';
+  if (statuses.every((s) => TERMINAL_UNFULFILLED.has(s))) {
+    if (statuses.some((s) => s === 'REFUNDED')) return 'REFUNDED';
+    if (statuses.some((s) => s === 'CANCELLED')) return 'CANCELLED';
+    if (statuses.some((s) => s === 'EXPIRED')) return 'EXPIRED';
+    return 'REJECTED';
+  }
   return 'REJECTED';
 }
 
@@ -138,8 +167,26 @@ export function orchestrateV3Order(
   ms: MultiServiceDatabase
 ): OrchestrateV3OrderResult {
   const existingOrders = ms.release03?.v3Orders ?? [];
+  const payloadFingerprint = computeOrderPayloadFingerprint({
+    mode: input.mode,
+    customerPhone: input.customerPhone ?? '',
+    voucherCode: input.voucherCode,
+    items: input.items ?? [],
+  });
   const existingByKey = existingOrders.find((o) => o.idempotencyKey === input.idempotencyKey);
   if (existingByKey) {
+    if (existingByKey.payloadFingerprint && existingByKey.payloadFingerprint !== payloadFingerprint) {
+      return {
+        ok: false,
+        ledgerEntries: [],
+        createdBookings: [],
+        issues: [{
+          code: 'IDEMPOTENCY_CONFLICT',
+          field: 'idempotencyKey',
+          message: `Idempotency key "${input.idempotencyKey}" was already used with a different request payload.`,
+        }],
+      };
+    }
     return {
       ok: true,
       idempotentReplay: true,
@@ -388,6 +435,16 @@ export function orchestrateV3Order(
     grandRefundedVnd: 0,
     atomicAcrossSuppliers: false,
     holdExpiresAt,
+    quoteExpiresAt: input.mode === 'QUOTE' ? new Date(nowMs + 30 * 60 * 1000).toISOString() : undefined,
+    payloadFingerprint,
+    paymentStatus: (() => {
+      const cash = supplierOrders.reduce((s, so) => s + so.cashCollectedVnd, 0);
+      const net = supplierOrders.reduce((s, so) => s + so.netTotalVnd, 0);
+      if (cash <= 0) return 'UNPAID' as const;
+      return cash >= net ? ('PAID_SIMULATED' as const) : ('PARTIAL_SIMULATED' as const);
+    })(),
+    paymentConfirmedAt: supplierOrders.reduce((s, so) => s + so.cashCollectedVnd, 0) > 0 ? nowIso : undefined,
+    paymentConfirmedBy: supplierOrders.reduce((s, so) => s + so.cashCollectedVnd, 0) > 0 ? input.customerName.trim() : undefined,
     refunds: [],
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -635,4 +692,220 @@ export function refundV3OrderLine(params: {
   });
 
   return { ok: true, order: nextOrder, refund: refundRecord, ledgerEntries };
+}
+
+/**
+ * Release 04: Explicit simulated payment confirmation on an unpaid or partially paid order line.
+ * Never claims real payment gateway settlement.
+ */
+export function recordSimulatedPaymentV4(params: {
+  order: V3TransactionOrder;
+  lineId: string;
+  amountVnd: number;
+  securityDepositVnd?: number;
+  actorName: string;
+  idempotencyKey: string;
+  existingLedger: CanonicalLedgerEntry[];
+  nowIso?: string;
+}): { ok: boolean; order?: V3TransactionOrder; ledgerEntries: CanonicalLedgerEntry[]; error?: string } {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  const payAmt = Math.round(params.amountVnd);
+  const depAmt = Math.round(params.securityDepositVnd ?? 0);
+  if (!Number.isFinite(payAmt) || payAmt < 0 || !Number.isFinite(depAmt) || depAmt < 0 || (payAmt === 0 && depAmt === 0)) {
+    return { ok: false, ledgerEntries: [], error: 'Payment amount must be positive.' };
+  }
+  if (params.existingLedger.some((e) => e.idempotencyKey === `pay:${params.idempotencyKey}`)) {
+    return { ok: true, order: params.order, ledgerEntries: [] };
+  }
+
+  let matchedVenueId = '';
+  let matchedLine: V3TransactionLineItem | undefined;
+  const supplierOrders = params.order.supplierOrders.map((so) => {
+    const lines = so.lines.map((l) => {
+      if (l.id !== params.lineId) return l;
+      if (l.status === 'CANCELLED' || l.status === 'REJECTED' || l.status === 'EXPIRED' || l.status === 'REFUNDED') {
+        return l;
+      }
+      const remainingDue = Math.max(0, l.quote.netTotalVnd - l.paidAmountVnd);
+      if (payAmt > remainingDue) {
+        return l;
+      }
+      matchedVenueId = so.venueId;
+      matchedLine = {
+        ...l,
+        paidAmountVnd: l.paidAmountVnd + payAmt,
+        securityDepositHeldVnd: l.securityDepositHeldVnd + depAmt,
+        updatedAt: nowIso,
+      };
+      return matchedLine;
+    });
+    return {
+      ...so,
+      cashCollectedVnd: lines.reduce((s, l) => s + l.paidAmountVnd - l.refundedAmountVnd, 0),
+      lines,
+      updatedAt: nowIso,
+    };
+  });
+
+  if (!matchedLine) {
+    return { ok: false, ledgerEntries: [], error: 'Order line ineligible for payment or amount exceeds balance due.' };
+  }
+
+  const grandCash = supplierOrders.reduce((s, so) => s + so.cashCollectedVnd, 0);
+  const grandNet = supplierOrders.reduce((s, so) => s + so.netTotalVnd, 0);
+  const nextOrder: V3TransactionOrder = {
+    ...params.order,
+    supplierOrders,
+    grandCashCollectedVnd: grandCash,
+    paymentStatus: grandCash >= grandNet ? 'PAID_SIMULATED' : grandCash > 0 ? 'PARTIAL_SIMULATED' : 'UNPAID',
+    paymentConfirmedAt: nowIso,
+    paymentConfirmedBy: params.actorName,
+    updatedAt: nowIso,
+  };
+
+  const ledgerEntries: CanonicalLedgerEntry[] = [];
+  const txnId = `TXN-${params.order.orderNumber}-PAY-${params.idempotencyKey.slice(-4)}`;
+  if (payAmt > 0) {
+    ledgerEntries.push({
+      id: createStableId('cle'),
+      idempotencyKey: `pay:${params.idempotencyKey}`,
+      canonicalTxnId: txnId,
+      account: 'CASH_COLLECTED',
+      direction: 'DEBIT',
+      signedAmountVnd: payAmt,
+      orderId: params.order.id,
+      lineId: params.lineId,
+      venueId: matchedVenueId,
+      actorName: params.actorName,
+      note: `Simulated payment confirmed (DEMO): ${matchedLine.title}`,
+      createdAt: nowIso,
+    });
+    ledgerEntries.push({
+      id: createStableId('cle'),
+      idempotencyKey: `payadv:${params.idempotencyKey}`,
+      canonicalTxnId: txnId,
+      account: 'ADVANCE_PAYMENT',
+      direction: 'CREDIT',
+      signedAmountVnd: payAmt,
+      orderId: params.order.id,
+      lineId: params.lineId,
+      venueId: matchedVenueId,
+      actorName: params.actorName,
+      note: `Advance payment applied (DEMO): ${matchedLine.title}`,
+      createdAt: nowIso,
+    });
+    ledgerEntries.push({
+      id: createStableId('cle'),
+      idempotencyKey: `payar:${params.idempotencyKey}`,
+      canonicalTxnId: txnId,
+      account: 'ACCOUNTS_RECEIVABLE',
+      direction: 'CREDIT',
+      signedAmountVnd: -payAmt,
+      orderId: params.order.id,
+      lineId: params.lineId,
+      venueId: matchedVenueId,
+      actorName: params.actorName,
+      note: `Receivable settled (DEMO): ${matchedLine.title}`,
+      createdAt: nowIso,
+    });
+  }
+  if (depAmt > 0) {
+    ledgerEntries.push({
+      id: createStableId('cle'),
+      idempotencyKey: `paydep:${params.idempotencyKey}`,
+      canonicalTxnId: txnId,
+      account: 'REFUNDABLE_DEPOSIT_LIABILITY',
+      direction: 'CREDIT',
+      signedAmountVnd: depAmt,
+      orderId: params.order.id,
+      lineId: params.lineId,
+      venueId: matchedVenueId,
+      actorName: params.actorName,
+      note: `Security deposit held (DEMO): ${matchedLine.title}`,
+      createdAt: nowIso,
+    });
+  }
+
+  return { ok: true, order: nextOrder, ledgerEntries };
+}
+
+/**
+ * Release 04: Cancels a HELD or CONFIRMED line cleanly, releasing deferred revenue if unpaid.
+ */
+export function cancelV3OrderLine(params: {
+  order: V3TransactionOrder;
+  lineId: string;
+  reason: string;
+  actorName: string;
+  existingLedger: CanonicalLedgerEntry[];
+  nowIso?: string;
+}): { ok: boolean; order?: V3TransactionOrder; ledgerEntries: CanonicalLedgerEntry[]; error?: string } {
+  const nowIso = params.nowIso ?? new Date().toISOString();
+  let matchedVenueId = '';
+  let prevLine: V3TransactionLineItem | undefined;
+
+  const supplierOrders = params.order.supplierOrders.map((so) => {
+    const lines = so.lines.map((l) => {
+      if (l.id !== params.lineId) return l;
+      if (l.status !== 'CONFIRMED' && l.status !== 'HELD' && l.status !== 'QUOTED') return l;
+      if (l.paidAmountVnd - l.refundedAmountVnd > 0) return l; // Paid lines must go through refund workflow
+      matchedVenueId = so.venueId;
+      prevLine = l;
+      return {
+        ...l,
+        status: 'CANCELLED' as const,
+        statusReason: params.reason,
+        updatedAt: nowIso,
+      };
+    });
+    const activeLines = lines.filter((l) => !TERMINAL_UNFULFILLED.has(l.status));
+    return {
+      ...so,
+      status: deriveSupplierOrderStatus(lines),
+      netTotalVnd: activeLines.reduce((s, l) => s + l.quote.netTotalVnd, 0),
+      taxTotalVnd: activeLines.reduce((s, l) => s + l.quote.taxAmountVnd, 0),
+      serviceFeeTotalVnd: activeLines.reduce((s, l) => s + l.quote.serviceFeeVnd, 0),
+      lines,
+      updatedAt: nowIso,
+    };
+  });
+
+  if (!prevLine) {
+    return { ok: false, ledgerEntries: [], error: 'Line cannot be cancelled (must be QUOTED/HELD/CONFIRMED with 0 net paid balance; use refund workflow if paid).' };
+  }
+
+  const nextOrder: V3TransactionOrder = {
+    ...params.order,
+    status: deriveOrderStatusFromSuppliers(supplierOrders),
+    supplierOrders,
+    grandNetTotalVnd: supplierOrders.reduce((s, so) => s + so.netTotalVnd, 0),
+    grandTaxVnd: supplierOrders.reduce((s, so) => s + so.taxTotalVnd, 0),
+    grandServiceFeeVnd: supplierOrders.reduce((s, so) => s + so.serviceFeeTotalVnd, 0),
+    updatedAt: nowIso,
+  };
+
+  const ledgerEntries: CanonicalLedgerEntry[] = [];
+  const exTax = Math.max(0, prevLine.quote.netTotalVnd - prevLine.quote.taxAmountVnd);
+  if (
+    prevLine.status === 'CONFIRMED' &&
+    params.existingLedger.some((e) => e.idempotencyKey === `def:${params.order.id}:${prevLine!.id}`) &&
+    !params.existingLedger.some((e) => e.idempotencyKey === `defrel:${params.order.id}:${prevLine!.id}`)
+  ) {
+    ledgerEntries.push({
+      id: createStableId('cle'),
+      idempotencyKey: `defrel:${params.order.id}:${prevLine.id}`,
+      canonicalTxnId: `TXN-${params.order.orderNumber}-CAN`,
+      account: 'DEFERRED_REVENUE',
+      direction: 'DEBIT',
+      signedAmountVnd: -exTax,
+      orderId: params.order.id,
+      lineId: prevLine.id,
+      venueId: matchedVenueId,
+      actorName: params.actorName,
+      note: `Release deferred revenue on cancellation: ${params.reason}`,
+      createdAt: nowIso,
+    });
+  }
+
+  return { ok: true, order: nextOrder, ledgerEntries };
 }

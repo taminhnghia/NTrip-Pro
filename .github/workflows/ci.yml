@@ -1,0 +1,35 @@
+name: NTrip Pro CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate 4-locale i18n parity
+        run: npm run check:i18n
+
+      - name: TypeScript type check
+        run: npm run lint
+
+      - name: Run unit and integration tests
+        run: npm run test:run
+
+      - name: Production Vite build
+        run: npm run build

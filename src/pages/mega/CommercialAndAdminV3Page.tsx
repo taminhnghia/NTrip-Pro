@@ -1,11 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Layers, Shield, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import {
+  CheckCircle2,
+  Database,
+  Layers,
+  RotateCcw,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { useI18n } from '../../hooks/useI18n';
+import {
+  exportDemoDatabaseJson,
+  isWebLocksSupported,
+  previewBackupJsonSummary,
+  saveBackupSnapshot,
+} from '../../repositories/demoDb';
 import { COMMERCIAL_PLANS_V3 } from '../../services/affiliateAndCommercialService';
 import { runFinancialReconciliationV3 } from '../../services/financialIntegrityV3';
 import { generateNaviProInsightsV3 } from '../../services/naviProV3Service';
+import { runMultiDimensionalReconciliationV4 } from '../../services/reconciliationV4';
 import { useMultiServiceStore } from '../../stores/useMultiServiceStore';
 import type { OperationalRole9, Release03FeatureFlags } from '../../types/release03';
+import type { PermissionActorRole } from '../../types/release04';
 
 const ROLE_WORKSPACES_9: Array<{ role: OperationalRole9; label: string; scope: string; actions: string[] }> = [
   { role: 'OWNER', label: 'Owner', scope: 'All organization venues', actions: ['Commercial plans', 'Financial V3 reports', 'Partner agreements'] },
@@ -28,17 +45,23 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
     toggleFeatureFlagV3,
     moderateStorefrontV3,
     expireHoldsV3,
+    decideRefundRequestV4,
   } = useMultiServiceStore();
 
-  const [tab, setTab] = useState<'PLANS' | 'AFFILIATE' | 'ROLES' | 'ADMIN' | 'NAVI'>(defaultTab);
+  const [tab, setTab] = useState<'PLANS' | 'AFFILIATE' | 'ROLES' | 'REFUNDS' | 'ADMIN' | 'NAVI'>(defaultTab);
   const [selectedRole, setSelectedRole] = useState<OperationalRole9>('OWNER');
+  const [approvalRole, setApprovalRole] = useState<PermissionActorRole>('FINANCE');
+  const [backupJsonInput, setBackupJsonInput] = useState('');
+  const [backupPreview, setBackupPreview] = useState<ReturnType<typeof previewBackupJsonSummary> | null>(null);
   const [msg, setMsg] = useState('');
+  const [msgOk, setMsgOk] = useState(true);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
   const recon = useMemo(() => (ms ? runFinancialReconciliationV3(ms) : null), [ms]);
+  const multiRecon = useMemo(() => (ms ? runMultiDimensionalReconciliationV4(ms) : null), [ms]);
   const insights = useMemo(() => (ms ? generateNaviProInsightsV3(ms) : []), [ms]);
 
   if (!ms || !ms.release03) {
@@ -46,7 +69,10 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
   }
 
   const r3 = ms.release03;
+  const r4 = ms.release04;
   const activeRole = ROLE_WORKSPACES_9.find((r) => r.role === selectedRole) ?? ROLE_WORKSPACES_9[0];
+  const refundRequests = r4?.refundRequests ?? [];
+  const pendingRefundCount = refundRequests.filter((r) => r.status === 'PENDING').length;
 
   const flagKeys: Array<keyof Omit<Release03FeatureFlags, 'realPaymentsLockedFalse' | 'realNotificationsLockedFalse'>> = [
     'universalTransactionV3',
@@ -56,6 +82,11 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
     'naviProRuleEngineV3',
     'catalogImporterV2',
   ];
+
+  const notify = (ok: boolean, text: string) => {
+    setMsgOk(ok);
+    setMsg(text);
+  };
 
   return (
     <div className="space-y-6 p-4 sm:p-6 max-w-7xl mx-auto">
@@ -70,7 +101,7 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
           type="button"
           onClick={async () => {
             const res = await expireHoldsV3();
-            setMsg(`Released ${res.expiredCount} overdue V3 hold(s).`);
+            notify(true, `Released ${res.expiredCount} overdue V3 hold(s).`);
           }}
           className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
         >
@@ -79,7 +110,13 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
       </div>
 
       {msg && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+        <div
+          className={`p-3 rounded-lg border text-xs flex items-center gap-2 ${
+            msgOk
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+          }`}
+        >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{msg}</span>
         </div>
@@ -91,6 +128,7 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
             ['PLANS', Layers, 'Commercial Plans'],
             ['AFFILIATE', Users, `Affiliate (${r3.affiliateLinks.length})`],
             ['ROLES', Shield, '9 Role Workspaces'],
+            ['REFUNDS', RotateCcw, `Refund Queue (${pendingRefundCount})`],
             ['ADMIN', ShieldCheck, 'Super Admin & Ledger V3'],
             ['NAVI', Sparkles, 'Navi Pro V3'],
           ] as const
@@ -144,7 +182,7 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
                   disabled={active}
                   onClick={async () => {
                     await changeSubscriptionPlanV3(plan.code);
-                    setMsg(`Simulated plan switched to ${plan.name}. No real billing occurred.`);
+                    notify(true, `Simulated plan switched to ${plan.name}. No real billing occurred.`);
                   }}
                   className="w-full py-2 rounded-lg bg-[#0066FF] text-white text-xs font-semibold disabled:bg-emerald-600"
                 >
@@ -220,6 +258,87 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
         </div>
       )}
 
+      {tab === 'REFUNDS' && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-sm">Customer Refund Approval Queue (V4)</h2>
+              <p className="text-xs text-slate-500">
+                Requires MANAGER, FINANCE, or ADMIN DEMO role. Capped refund ledger validation prevents over-refunds.
+              </p>
+            </div>
+            <select
+              value={approvalRole}
+              onChange={(e) => setApprovalRole(e.target.value as PermissionActorRole)}
+              className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200"
+            >
+              <option value="FINANCE">Act as DEMO Role: FINANCE</option>
+              <option value="MANAGER">Act as DEMO Role: MANAGER</option>
+              <option value="ADMIN">Act as DEMO Role: ADMIN</option>
+              <option value="EMPLOYEE">Act as DEMO Role: EMPLOYEE (blocked)</option>
+              <option value="CUSTOMER">Act as DEMO Role: CUSTOMER (blocked)</option>
+            </select>
+          </div>
+          {refundRequests.length === 0 ? (
+            <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500">
+              No refund requests submitted yet.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {refundRequests.map((req) => (
+                <div key={req.id} className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="space-y-0.5">
+                    <div className="font-bold">
+                      {req.customerName} — {money(req.requestedAmountVnd)}
+                      {req.requestedSecurityDepositVnd > 0 && ` (+ ${money(req.requestedSecurityDepositVnd)} deposit)`}
+                    </div>
+                    <div className="text-slate-500">
+                      Status: <strong>{req.status}</strong> • Order {req.orderId.slice(-8)} • {req.reason}
+                    </div>
+                  </div>
+                  {req.status === 'PENDING' && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const r = await decideRefundRequestV4({
+                            requestId: req.id,
+                            decision: 'APPROVED',
+                            actorName: `Super Admin (${approvalRole})`,
+                            actorRole: approvalRole,
+                            note: 'Approved in Super Admin V3',
+                          });
+                          notify(r.ok, r.ok ? `Approved refund ${req.id.slice(-6)}.` : r.error ?? 'Denied.');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const r = await decideRefundRequestV4({
+                            requestId: req.id,
+                            decision: 'REJECTED',
+                            actorName: `Super Admin (${approvalRole})`,
+                            actorRole: approvalRole,
+                            note: 'Rejected in Super Admin V3',
+                          });
+                          notify(r.ok, r.ok ? `Rejected refund ${req.id.slice(-6)}.` : r.error ?? 'Denied.');
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {tab === 'ADMIN' && recon && (
         <div className="space-y-4">
           <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
@@ -238,6 +357,133 @@ export default function CommercialAndAdminV3Page({ defaultTab = 'PLANS' }: { def
               ))}
             </div>
           </section>
+
+          {/* Multi-Dimensional Reconciliation (V4) */}
+          {multiRecon && (
+            <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+              <h2 className="font-bold text-sm">Multi-Dimensional Reconciliation (Order / Customer / Venue / Unit)</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                  <div className="font-bold mb-1">By Order ({multiRecon.byOrder.length})</div>
+                  {multiRecon.byOrder.slice(0, 4).map((o) => (
+                    <div key={o.key} className="flex justify-between py-0.5 font-mono-num">
+                      <span className="truncate">{o.orderNumber}</span>
+                      <span>{money(o.earnedVnd + o.deferredVnd)}</span>
+                    </div>
+                  ))}
+                  {multiRecon.byOrder.length === 0 && <div className="text-slate-500">No V3/V4 orders</div>}
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                  <div className="font-bold mb-1">By Customer ({multiRecon.byCustomer.length})</div>
+                  {multiRecon.byCustomer.slice(0, 4).map((c) => (
+                    <div key={c.key} className="flex justify-between py-0.5">
+                      <span className="truncate">{c.customerName}</span>
+                      <span className="font-mono-num">{money(c.cashVnd)}</span>
+                    </div>
+                  ))}
+                  {multiRecon.byCustomer.length === 0 && <div className="text-slate-500">No customer data</div>}
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                  <div className="font-bold mb-1">By Venue ({multiRecon.byVenue.length})</div>
+                  {multiRecon.byVenue.slice(0, 4).map((v) => (
+                    <div key={v.key} className="flex justify-between py-0.5">
+                      <span className="truncate">{v.venueName}</span>
+                      <span className="font-mono-num">{money(v.earnedVnd)}</span>
+                    </div>
+                  ))}
+                  {multiRecon.byVenue.length === 0 && <div className="text-slate-500">No venue data</div>}
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                  <div className="font-bold mb-1">By Unit ({multiRecon.byUnit.length})</div>
+                  {multiRecon.byUnit.slice(0, 4).map((u) => (
+                    <div key={u.key} className="flex justify-between py-0.5 font-mono-num">
+                      <span className="truncate">{u.businessUnitId}</span>
+                      <span>{money(u.earnedVnd + u.deferredVnd)}</span>
+                    </div>
+                  ))}
+                  {multiRecon.byUnit.length === 0 && <div className="text-slate-500">No unit data</div>}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Partner Leads & System Health / Backup Preview */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+              <h2 className="font-bold text-sm">Partner Acquisition Leads ({r4?.partnerLeads.length ?? 0})</h2>
+              {(r4?.partnerLeads ?? []).length === 0 ? (
+                <div className="text-xs text-slate-500">No partner inquiries submitted yet via /partners.</div>
+              ) : (
+                (r4?.partnerLeads ?? []).slice(0, 6).map((lead) => (
+                  <div key={lead.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 text-xs flex justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{lead.businessName} ({lead.track})</div>
+                      <div className="text-slate-500 truncate">{lead.contactName} • {lead.email}</div>
+                    </div>
+                    <span className="font-mono-num font-bold shrink-0">{lead.status}</span>
+                  </div>
+                ))
+              )}
+            </section>
+
+            <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-sm flex items-center gap-1.5">
+                  <Database className="w-4 h-4 text-[#0066FF]" /> Local DB Health &amp; Backup Preview
+                </h2>
+                <span className="font-mono-num text-[11px] text-slate-500">
+                  Web Locks: {isWebLocksSupported() ? 'SUPPORTED' : 'FIFO_FALLBACK'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const meta = await saveBackupSnapshot();
+                    notify(true, `Backup snapshot saved (${meta.sizeBytes} bytes, v${meta.version}).`);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#0066FF] text-white font-semibold"
+                >
+                  Save Snapshot
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const json = await exportDemoDatabaseJson();
+                    setBackupJsonInput(json);
+                    setBackupPreview(previewBackupJsonSummary(json));
+                    notify(true, 'Loaded current DB JSON for non-destructive preview.');
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold"
+                >
+                  Export &amp; Preview JSON
+                </button>
+              </div>
+              <textarea
+                rows={3}
+                value={backupJsonInput}
+                onChange={(e) => setBackupJsonInput(e.target.value)}
+                placeholder="Paste backup JSON to validate before restore..."
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-2 font-mono-num text-[11px]"
+              />
+              {backupJsonInput.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setBackupPreview(previewBackupJsonSummary(backupJsonInput))}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold"
+                >
+                  Validate JSON Preview
+                </button>
+              )}
+              {backupPreview && (
+                <div className={`p-2.5 rounded-lg ${backupPreview.ok ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200' : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-200'}`}>
+                  {backupPreview.ok
+                    ? `Valid backup: schema v${backupPreview.schemaVersion}, ${backupPreview.propertyCount} properties, ${backupPreview.reservationCount} reservations, ${backupPreview.multiServiceBookingCount} MS bookings, ${backupPreview.v3OrderCount} V3 orders, R4 v${backupPreview.release04Version ?? 'N/A'}.`
+                    : `Invalid backup: ${backupPreview.error}`}
+                </div>
+              )}
+            </section>
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">

@@ -107,7 +107,12 @@ export interface BookingValidationIssue {
     | 'INVALID_VARIANT'
     | 'INVALID_ADDON'
     | 'OVER_REFUND'
-    | 'HOLD_EXPIRED';
+    | 'HOLD_EXPIRED'
+    | 'IDEMPOTENCY_CONFLICT'
+    | 'QUOTE_EXPIRED'
+    | 'PERMISSION_DENIED'
+    | 'PAYMENT_REQUIRED'
+    | 'ADAPTER_ERROR';
   field?: string;
   message: string;
 }
@@ -201,6 +206,11 @@ export interface V3TransactionOrder {
   grandRefundedVnd: number;
   atomicAcrossSuppliers: false;
   holdExpiresAt?: string;
+  quoteExpiresAt?: string;
+  payloadFingerprint?: string;
+  paymentStatus?: 'UNPAID' | 'PARTIAL_SIMULATED' | 'PAID_SIMULATED' | 'REFUNDED';
+  paymentConfirmedAt?: string;
+  paymentConfirmedBy?: string;
   refunds: V3RefundRecord[];
   createdAt: string;
   updatedAt: string;

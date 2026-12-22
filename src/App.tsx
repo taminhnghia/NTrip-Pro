@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-
 import type { SupportedLocale } from './config/app';
 import { AppLayout } from './layouts/AppLayout';
 import { ToastContainer } from './components/common/ToastContainer';
+import { OfflineIndicator } from './components/common/PWAControls';
 
 // v1.0.0 PMS Pages (Preserved)
 import { CalendarPage } from './pages/CalendarPage';
@@ -91,6 +92,9 @@ const UniversalCartPage = React.lazy(() => import('./pages/marketplace/Universal
 const CustomerSuperAppPage = React.lazy(() => import('./pages/marketplace/CustomerSuperAppPage'));
 const BusinessStudioPage = React.lazy(() => import('./pages/mega/BusinessStudioPage'));
 const CommercialAndAdminV3Page = React.lazy(() => import('./pages/mega/CommercialAndAdminV3Page'));
+// Mega Release 04: Operations Command Center & Partner Acquisition (Lazy-loaded)
+const OperationsCommandCenterPage = React.lazy(() => import('./pages/mega/OperationsCommandCenterPage'));
+const PartnerAcquisitionPage = React.lazy(() => import('./pages/business/PartnerAcquisitionPage'));
 
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
 
@@ -268,9 +272,12 @@ export default function App() {
           <Route path="/:locale/super-app" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><CustomerSuperAppPage /></React.Suspense></LocaleSync>} />
           <Route path="/:locale/account" element={<LocaleSync><CustomerAccountPage /></LocaleSync>} />
 
-          {/* FE02: Independent SaaS Marketing Site & Partner Registration */}
+          {/* FE02: Independent SaaS Marketing Site, Partner Acquisition & Registration */}
           <Route path="/:locale/business" element={<LocaleSync><BusinessMarketingPage /></LocaleSync>} />
           <Route path="/:locale/business/*" element={<LocaleSync><BusinessMarketingPage /></LocaleSync>} />
+          <Route path="/:locale/partners" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><PartnerAcquisitionPage defaultTrack="PARTNER" /></React.Suspense></LocaleSync>} />
+          <Route path="/:locale/become-partner" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><PartnerAcquisitionPage defaultTrack="LIST_BUSINESS" /></React.Suspense></LocaleSync>} />
+          <Route path="/:locale/affiliates" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><PartnerAcquisitionPage defaultTrack="AFFILIATE" /></React.Suspense></LocaleSync>} />
           <Route path="/:locale/partner/register" element={<LocaleSync><PartnerRegisterPage /></LocaleSync>} />
           <Route path="/:locale/login" element={<LocaleSync><LoginPage /></LocaleSync>} />
 
@@ -440,6 +447,8 @@ export default function App() {
             <Route path="business-studio" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><BusinessStudioPage /></React.Suspense>} />
             <Route path="commercial-plans" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><CommercialAndAdminV3Page defaultTab="PLANS" /></React.Suspense>} />
             <Route path="super-admin-v3" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><CommercialAndAdminV3Page defaultTab="ADMIN" /></React.Suspense>} />
+            {/* Mega Release 04: Operations Command Center */}
+            <Route path="command-center" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><OperationsCommandCenterPage /></React.Suspense>} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 
@@ -455,6 +464,7 @@ export default function App() {
           <Route path="*" element={<Navigate to={`/${locale}`} replace />} />
         </Routes>
         <ToastContainer />
+        <OfflineIndicator />
       </BrowserRouter>
     </AppErrorBoundary>
   );
