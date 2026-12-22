@@ -738,12 +738,16 @@ export interface DemoDatabase {
   currentPlanCode: 'FREE' | 'STARTER' | 'GROWTH' | 'BUSINESS' | 'PROFESSIONAL' | 'PREMIUM' | 'ENTERPRISE';
   marketplace?: import('./marketplace').MarketplaceDatabase;
   v14?: import('./v14').HospitalityV14Database;
+  mega?: import('./mega').MegaReleaseDatabase;
+  multiService?: import('./multiService').MultiServiceDatabase;
 }
 
 export * from './marketplace';
 export * from './v12';
 export * from './v13';
 export * from './v14';
+export * from './mega';
+export * from './multiService';
 
 export interface OnboardingDraft {
   currentStep: number;

@@ -303,6 +303,16 @@ export const vi = {
   nav_partner_settlements: 'Đối soát đối tác xe',
   nav_owner_settlements: 'Đối soát chủ xe',
   nav_guest_services: 'Cấu hình dịch vụ cơ sở',
+
+  // v1.8.0 Mega Release 01
+  nav_group_mega: 'Vận hành & Tập đoàn (v1.8)',
+  nav_mega_operations: 'Ca thu ngân, Đối soát & Hành lý',
+  nav_mega_equipment_tours: 'Thiết bị, Tour & Vé QR',
+  nav_mega_pos_inventory: 'POS, KDS, Kho FEFO & PO',
+  nav_mega_group_crm: 'Tập đoàn, CRM & Navi AI',
+  nav_mega_scenarios: '18 Kịch bản Demo',
+  nav_ms_builder: 'Đặt lịch Đa dịch vụ 360',
+  nav_ms_ops: 'Điều phối Đa dịch vụ',
 } as const;
 
 export type TranslationKey = keyof typeof vi;

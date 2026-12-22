@@ -9,6 +9,7 @@ import {
 import { applyPaymentToFolioCharge, postFolioChargeIdempotent } from '../services/folioService';
 import { calculateFlexibleRentalPricing, calculateLateReturnFee } from '../services/rentalPricingService';
 import { calculateOwnerSettlement, createPartnerSettlementIdempotent } from '../services/settlementService';
+import { assertCanHandoverRental, calculateRentalExtensionReprice } from '../services/phase01Service';
 import type {
   DamageDisputeRecord,
   FleetVehicleRecord,
@@ -326,15 +327,18 @@ export const useMobilityStore = create<MobilityStoreState>((set, get) => {
       if (!v14) return { ok: false, error: 'Database not ready.' };
       const rental = v14.rentals.find((r) => r.id === rentalId);
       if (!rental) return { ok: false, error: 'Rental not found.' };
+      const guard = assertCanHandoverRental(rental.status);
+      if (!guard.allowed) {
+        return { ok: false, error: guard.reason ?? 'Rental cannot be handed over in its current status.' };
+      }
       const now = new Date().toISOString();
       const rentals = v14.rentals.map((r) =>
         r.id === rentalId
           ? {
               ...r,
               handoverChecklist: checklist,
-              status: 'IN_USE' as const,
-              depositCollectedVnd: r.pricingSnapshot.refundableDepositVnd,
-              depositStatus: 'COLLECTED' as const,
+              status: 'HANDED_OVER' as const,
+              // Do NOT fabricate deposit collection; keep actual collected deposit state intact
               updatedAt: now,
             }
           : r,
@@ -437,11 +441,62 @@ export const useMobilityStore = create<MobilityStoreState>((set, get) => {
       if (!avail.available) {
         return { ok: false, error: `Cannot extend: conflict detected (${avail.reason}).` };
       }
+      const isPartner = rental.ownershipType === 'PARTNER_FLEET' || rental.ownershipType === 'HYBRID_FLEET';
+      const reprice = calculateRentalExtensionReprice({
+        currentReturnAt: rental.returnAt,
+        newReturnAt,
+        dailyRateVnd: vehicle.dailyRateVnd,
+        currentTotalVnd: rental.pricingSnapshot.totalPayableVnd,
+        commissionRatePercent: isPartner ? 15 : 0,
+        supplierRatePercent: isPartner ? 75 : 0,
+      });
+      if (!reprice.ok || !reprice.result) {
+        return { ok: false, error: reprice.error ?? 'Invalid extension duration.' };
+      }
       const now = new Date().toISOString();
+      const extra = reprice.result;
+      let folioCharges = v14.folioCharges;
+      if (rental.reservationId && rental.paymentOption === 'CHARGE_TO_ROOM') {
+        const res = postFolioChargeIdempotent(folioCharges, {
+          id: `folio-ext-${rentalId}-${extra.extraDays}d`,
+          idempotencyKey: `idem-folio-ext-${rentalId}-${newReturnAt}`,
+          companyId: rental.companyId,
+          propertyId: rental.propertyId,
+          guestId: rental.guestId,
+          guestName: rental.guestName,
+          reservationId: rental.reservationId,
+          serviceOrderId: rentalId,
+          serviceCode: 'MOTORBIKE_RENTAL',
+          description: `Extension (+${extra.extraDays} day(s)) for ${rental.rentalNumber}`,
+          fulfillmentProvider: isPartner ? 'External Mobility Partner' : 'In-house Fleet',
+          chargeSource: 'MOBILITY',
+          employeeId: 'emp-current',
+          employeeName: rental.createdBy,
+          currency: 'VND',
+          amountVnd: extra.incrementalChargeVnd,
+          paidAmountVnd: 0,
+          isDeposit: false,
+          isReversed: false,
+          paymentOption: rental.paymentOption,
+          paymentStatus: 'UNPAID',
+          createdAt: now,
+        });
+        folioCharges = res.charges;
+      }
       const rentals = v14.rentals.map((r) =>
-        r.id === rentalId ? { ...r, returnAt: newReturnAt, extensionRequestedUntil: newReturnAt, extensionApproved: true, updatedAt: now } : r,
+        r.id === rentalId
+          ? {
+              ...r,
+              returnAt: newReturnAt,
+              extensionRequestedUntil: newReturnAt,
+              extensionApproved: true,
+              partnerCommissionVnd: r.partnerCommissionVnd + extra.incrementalCommissionVnd,
+              notes: `${r.notes ?? ''} [EXT +${extra.extraDays}d: +${extra.incrementalChargeVnd} VND; original snapshot preserved]`.trim(),
+              updatedAt: now,
+            }
+          : r,
       );
-      await persist({ ...v14, rentals });
+      await persist({ ...v14, rentals, folioCharges });
       return { ok: true };
     },
 

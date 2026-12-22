@@ -305,4 +305,14 @@ export const ja: TranslationDict = {
   nav_partner_settlements: 'パートナー精算',
   nav_owner_settlements: 'オーナー精算',
   nav_guest_services: '施設サービス設定',
+
+  // v1.8.0 Mega Release 01
+  nav_group_mega: 'グループ・統合運営 (v1.8)',
+  nav_mega_operations: 'レジ締め・照合・荷物',
+  nav_mega_equipment_tours: '備品・ツアー・QRチケット',
+  nav_mega_pos_inventory: 'POS・KDS・FEFO在庫・発注',
+  nav_mega_group_crm: 'グループ連結・CRM・Navi AI',
+  nav_mega_scenarios: '18デモシナリオ',
+  nav_ms_builder: 'マルチサービス360予約',
+  nav_ms_ops: 'マルチサービス360運用',
 };

@@ -1,0 +1,2701 @@
+PROJECT: NTRIP PRO
+MEGA IMPLEMENTATION RELEASE 01
+
+BASELINE VERSION: 1.4.0
+TARGET VERSION: 1.8.0
+
+PRODUCT:
+Hospitality, Travel, Mobility, F&B
+and Local Services Management Platform
+
+REPOSITORY:
+taminhnghia/NTrip-Pro
+
+REVIEWED BASELINE:
+b2d6823b97e85dd499777f64ee0ffaebcdbd73d0
+
+==================================================
+SECTION 00 — MASTER EXECUTION DIRECTIVE
+==================================================
+
+You are the Principal Software Architect, Product Director,
+Senior Full Stack Engineer, Hospitality Technology Expert,
+Travel Operations Specialist, Financial Systems Architect,
+UI/UX Designer and QA Lead for NTrip Pro.
+
+Execute ONE integrated development program covering
+eight consecutive implementation phases.
+
+PHASE 01 — v1.4.1
+Rental transaction integrity and financial control.
+
+PHASE 02 — v1.4.2
+Guest Service Hub, room QR and luggage storage.
+
+PHASE 03 — v1.4.3
+Equipment rental and asset management.
+
+PHASE 04 — v1.5.0
+Tours, attraction tickets and travel agencies.
+
+PHASE 05 — v1.5.1
+Tour operations, transportation and guides.
+
+PHASE 06 — v1.6.0
+POS, restaurant, coffee, minibar and inventory.
+
+PHASE 07 — v1.7.0
+Multi-company, multi-property and consolidation.
+
+PHASE 08 — v1.8.0
+CRM, loyalty, marketing automation and AI.
+
+Implement actual working application changes.
+
+Review the current repository first.
+
+If some requested functionality already exists,
+audit it, reuse it and implement only the missing
+or incomplete behavior.
+
+Do not recreate completed modules unnecessarily.
+
+Do not stop after completing Phase 01.
+
+Continue automatically through all eight phases
+within the available execution environment.
+
+Do not request approval between phases.
+
+Create and maintain:
+
+docs/MEGA_RELEASE_01_PROGRESS.md
+
+Track each requirement using:
+
+NOT_STARTED
+IN_PROGRESS
+IMPLEMENTED
+TESTED
+BLOCKED
+
+After each phase:
+
+- Integrate the completed functionality.
+- Run relevant tests.
+- Fix introduced regressions.
+- Update the progress document.
+- Continue to the next phase.
+
+If execution limits interrupt the implementation,
+preserve all completed changes and record the exact
+next unfinished requirement.
+
+Never mark incomplete functionality as completed.
+
+Never raise the application version to 1.8.0 until all
+mandatory phases have been implemented and verified.
+
+==================================================
+SECTION 01 — NON-NEGOTIABLE PRODUCT RULES
+==================================================
+
+NTrip Pro is an independent product.
+
+Do not merge NTrip Pro with NTrip.
+
+Do not require another application to run.
+
+Preserve all existing functionality, including:
+
+- Public travel marketplace
+- SaaS marketing website
+- Partner registration
+- Partner storefront
+- Website Builder
+- Guest Portal
+- PMS
+- Reservation calendar
+- Room Board
+- Front Desk
+- Housekeeping
+- Maintenance
+- Revenue dashboard
+- Marketplace checkout
+- Partner Network
+- B2B distribution
+- Restaurant reservations
+- Workshops
+- Sports booking
+- Vehicle rental
+- Transfers
+- Existing tour products
+- Administration
+- Subscription management
+- Demo accounts
+
+Preserve the existing brand identity.
+
+Preserve Vietnamese, English, Chinese and Japanese.
+
+Maintain responsive design.
+
+Maintain Vercel compatibility.
+
+Keep DEMO mode fully operational without:
+
+- Paid APIs
+- Mandatory production credentials
+- External production databases
+- Live payment providers
+- Commercial domains
+- Paid mapping providers
+- External messaging providers
+
+Continue using the existing React, TypeScript,
+Vite, Zustand and IndexedDB architecture.
+
+Introduce repository interfaces and domain boundaries
+for future production migration.
+
+Use non-destructive migrations.
+
+Never reset existing customer-created data automatically.
+
+==================================================
+SECTION 02 — REPOSITORY AUDIT
+==================================================
+
+Before implementation inspect:
+
+- package.json
+- App routes
+- Layouts
+- Sidebar navigation
+- Domain types
+- Existing repositories
+- Zustand stores
+- Existing business services
+- Seed migrations
+- Localization structure
+- Existing test suites
+- Existing application documentation
+
+Pay special attention to:
+
+src/stores/useMobilityStore.ts
+src/stores/useMarketplaceStore.ts
+src/stores/useAppStore.ts
+
+src/services/fleetService.ts
+src/services/folioService.ts
+src/services/rentalPricingService.ts
+src/services/settlementService.ts
+src/services/transactionEngine.ts
+src/services/voucherPricingService.ts
+
+src/pages/FrontDeskPage.tsx
+src/pages/RoomBoardPage.tsx
+src/pages/ReservationDetailPage.tsx
+src/pages/mobility/VehicleRentalsPage.tsx
+src/pages/mobility/FleetOperationsPage.tsx
+src/pages/mobility/HospitalityFinancePage.tsx
+src/pages/guest/GuestPortalPage.tsx
+
+src/repositories/mobilityRepository.ts
+src/repositories/demoDb.ts
+
+Identify duplicate entities, disconnected workflows,
+unimplemented actions and inconsistent calculations.
+
+Establish baseline results for existing build, type
+checking, localization and automated tests.
+
+Do not replace the current application with a new
+generic dashboard.
+
+==================================================
+SECTION 03 — SHARED BUSINESS ARCHITECTURE
+==================================================
+
+Establish reusable business entities across modules.
+
+Reuse existing types when compatible.
+
+Core entities:
+
+Organization
+Company
+Branch
+Property
+OperatingUnit
+Department
+Employee
+User
+Role
+Permission
+Customer
+Guest
+Partner
+Supplier
+Asset
+Product
+Service
+Reservation
+ServiceOrder
+OrderItem
+Fulfillment
+ResourceAllocation
+GuestFolio
+Payment
+Deposit
+Refund
+Commission
+Settlement
+InventoryMovement
+CashierShift
+AuditEvent
+
+Support a business operating multiple service types
+under one account.
+
+Examples:
+
+Hotel + motorcycle rental + tours + coffee shop.
+
+Resort + restaurant + spa + transport + activities.
+
+Homestay + BBQ equipment + bicycle rental + local tours.
+
+Travel agency + guides + transportation + attraction tickets.
+
+Restaurant + event spaces + workshops.
+
+Service modules must be configurable per property.
+
+Create a shared Service Capability Registry.
+
+Each service may operate under:
+
+OWNED
+MANAGED
+PARTNER
+HYBRID
+
+Each capability may be:
+
+ENABLED
+DISABLED
+TRIAL
+SUSPENDED
+
+Disabled services must not appear as available for
+new reservations.
+
+Historical records must remain accessible to authorized
+users.
+
+==================================================
+PHASE 01 — V1.4.1
+RENTAL TRANSACTION INTEGRITY
+==================================================
+
+01.01 RENTAL LIFECYCLE
+
+Fix the existing issue where PENDING_CONFIRMATION
+rentals can be handed over.
+
+Implement centralized lifecycle validation.
+
+Required statuses:
+
+DRAFT
+QUOTED
+HELD
+PENDING_CONFIRMATION
+CONFIRMED
+READY_FOR_HANDOVER
+HANDED_OVER
+IN_USE
+RETURN_OVERDUE
+RETURNED
+INSPECTED
+SETTLEMENT_PENDING
+SETTLED
+COMPLETED
+CANCELLED
+REJECTED
+NO_SHOW
+DISPUTED
+
+Prevent invalid transitions in both the user interface
+and service layer.
+
+Record immutable status history.
+
+External supplier acceptance is mandatory before
+handover.
+
+01.02 PARTNER RENTAL INBOX
+
+Implement:
+
+- Send supplier requests
+- Accept
+- Reject
+- Counteroffer
+- Alternative vehicle
+- Alternative price
+- Delivery confirmation
+- Pickup confirmation
+- Timeout
+- Reassignment
+- Cancellation
+
+Allow switching between existing hotel and supplier
+demo accounts to complete the workflows.
+
+Preserve original quotations and accepted snapshots.
+
+Do not finalize pending supplier charges.
+
+01.03 UNIFIED VEHICLE INVENTORY
+
+Ensure Marketplace, Front Desk, Guest Portal and
+Partner Website share physical vehicle availability.
+
+Use canonical physical vehicle identifiers.
+
+Validate:
+
+- Existing reservations
+- Temporary holds
+- Maintenance
+- Active rentals
+- Extensions
+- Preparation buffers
+- Delivery buffers
+- Overdue vehicles
+
+Prevent overlapping allocations from separate modules.
+
+01.04 DEPOSIT MANAGEMENT
+
+Remove automatic full deposit collection during
+vehicle handover.
+
+Track:
+
+- Required deposit
+- Actual collected amount
+- Outstanding amount
+- Authorized waiver
+- Approved deductions
+- Pending refund
+- Actual refunded amount
+- Remaining held balance
+
+Each collection and refund requires an explicit
+transaction.
+
+Balance invariant:
+
+Held deposit =
+Successful collections
+minus successful refunds
+minus approved deductions.
+
+Never allow negative remaining deposits.
+
+Reject repeated refunds, uncollected refunds and
+unauthorized adjustments.
+
+Only authorized managers may approve reduced deposits
+or waivers.
+
+Deposits must remain separate from revenue.
+
+01.05 HANDOVER AND RETURN
+
+Implement guided handover and return forms.
+
+Include:
+
+- Vehicle condition
+- Odometer
+- Fuel
+- Battery
+- Accessories
+- Helmets
+- Keys
+- Images
+- Customer acknowledgement
+- Employee
+- Timestamp
+
+Compare handover and return conditions.
+
+Calculate charges for:
+
+- Late return
+- Additional mileage
+- Fuel differences
+- Missing accessories
+- Approved damage
+
+Require confirmation before recording actual refunds.
+
+01.06 EXTENSION AND REPRICING
+
+Fix requestExtension.
+
+Validate new dates and availability.
+
+Calculate incremental price using the accepted
+pricing policy.
+
+Preserve original pricing snapshots.
+
+Update rental totals, guest folios, commissions and
+supplier obligations consistently.
+
+Example:
+
+Original two-day rental:
+300,000 VND.
+
+Two additional days:
+300,000 VND.
+
+Final rental value:
+600,000 VND.
+
+Ensure the extension charge appears exactly once.
+
+Handle conflicting future reservations through
+alternative vehicle proposals.
+
+01.07 CANCELLATION
+
+Support:
+
+- Free cancellation
+- Partial cancellation fee
+- Full cancellation fee
+- No-show fee
+- Authorized manager override
+
+Release eligible vehicle allocations.
+
+Reverse associated guest charges.
+
+Adjust unearned commissions and supplier payables.
+
+Preserve historical financial records.
+
+Use linked reversal transactions instead of deleting
+financial history.
+
+01.08 DAMAGE AND DISPUTES
+
+Support dispute evidence, manager review, customer
+response, final approval and waiver.
+
+If actual approved damage exceeds collected deposit,
+create an additional receivable.
+
+Recalculate remaining refunds after dispute resolution.
+
+Never settle a rental with unresolved financial balances.
+
+01.09 UNIFIED GUEST FOLIO
+
+Integrate all hospitality and service charges.
+
+Support:
+
+PAY_NOW
+CHARGE_TO_ROOM
+PAY_AT_CHECKOUT
+PAY_TO_PARTNER
+SPLIT_PAYMENT
+SEPARATE_SETTLEMENT
+
+Support multiple guests sharing one room.
+
+Allow partial payments and split folios.
+
+Implement stable operation IDs and idempotency keys.
+
+Prevent duplicate charges and duplicate payments.
+
+01.10 CHECKOUT WITH ACTIVE SERVICES
+
+Fix FrontDeskPage and all other checkout entry points.
+
+Update shared performCheckOut validation.
+
+Support:
+
+A. Complete services and check out.
+
+B. Check out accommodation while continuing a rental.
+
+C. Transfer remaining services to an independent
+guest settlement account.
+
+Preserve original reservation history, deposit balances,
+payments and outstanding service obligations.
+
+Release the room for housekeeping after accommodation
+checkout.
+
+Prevent duplicate financial balances after transfer.
+
+01.11 CASHIER SHIFT MANAGEMENT
+
+Implement:
+
+- Open shift
+- Opening cash
+- Cash sales
+- Cash deposit collections
+- Refunds
+- Cash payouts
+- Authorized adjustments
+- Shift handover
+- Closing cash
+- Cash discrepancy
+- Manager approval
+
+Exclude non-cash payments from physical cash balances.
+
+Protect closed shifts from direct editing.
+
+Require adjustment entries for corrections.
+
+01.12 RECONCILIATION CENTER
+
+Detect:
+
+- Duplicate charges
+- Missing charges
+- Missing payment references
+- Invalid deposit balances
+- Duplicate commissions
+- Cancelled services with active charges
+- Settled rentals with remaining balances
+- Overlapping rentals
+- Expired holds
+- Shift differences
+
+Provide filters, severity, responsible employee,
+financial impact and guided corrective actions.
+
+01.13 TRANSACTION CONSISTENCY
+
+Coordinate rental, payment, deposit, inventory,
+folio and settlement changes through a consistent
+persistence transaction.
+
+Use a shared IndexedDB transaction where practical.
+
+Otherwise implement a recoverable operation journal
+with stable IDs, retry protection and reconciliation.
+
+Avoid unrelated store updates that can leave partial
+financial transactions.
+
+Use integer VND monetary values.
+
+==================================================
+PHASE 02 — V1.4.2
+GUEST SERVICE HUB AND ROOM QR
+==================================================
+
+02.01 DIGITAL GUEST SERVICE HUB
+
+Upgrade the existing Guest Portal into an integrated
+mobile-first service center.
+
+Allow authorized guests to access services during:
+
+PRE_ARRIVAL
+EARLY_ARRIVAL
+CHECKED_IN
+PRE_DEPARTURE
+POST_CHECKOUT
+
+Available services:
+
+- View stay information
+- Request early check-in
+- Request late checkout
+- Extend stay
+- Request room change
+- Request additional towels
+- Request housekeeping
+- Report maintenance issues
+- Request laundry
+- Order restaurant food
+- Order coffee
+- Order minibar items
+- Rent motorcycles
+- Rent bicycles
+- Rent cars
+- Book airport transfer
+- Book local tours
+- Purchase attraction tickets
+- Book spa
+- Reserve activities
+- Request luggage storage
+- View guest folio
+- Submit feedback
+- Contact reception
+
+Show service availability, prices, operating hours
+and estimated fulfillment time.
+
+02.02 ROOM QR MANAGEMENT
+
+Allow property managers to create QR codes for:
+
+- Property
+- Room
+- Table
+- Restaurant
+- Pool
+- Lobby
+- Reception
+- Spa
+- Rental counter
+
+Generate printable QR assets locally.
+
+Public QR codes may open public service catalogs.
+
+Require an authorized guest session before displaying
+private reservation information, financial balances
+or room charging options.
+
+Do not embed guest personal information in QR URLs.
+
+Support configurable expiration, revocation and
+replacement of guest access sessions.
+
+02.03 SERVICE REQUEST MANAGEMENT
+
+Create shared service requests.
+
+Statuses:
+
+NEW
+ACKNOWLEDGED
+ASSIGNED
+IN_PROGRESS
+WAITING_GUEST
+COMPLETED
+CANCELLED
+ESCALATED
+
+Allow:
+
+- Employee assignment
+- Department routing
+- Priority
+- Estimated completion
+- Internal notes
+- Guest-visible notes
+- Attachments
+- Completion confirmation
+- Guest satisfaction rating
+
+Provide department dashboards.
+
+Track service response and resolution time.
+
+02.04 LUGGAGE STORAGE
+
+Implement pre-arrival and post-checkout luggage storage.
+
+Support:
+
+- Reservation guest
+- Checked-in guest
+- Checked-out guest
+- Walk-in customer
+
+Fields:
+
+- Luggage record number
+- Guest
+- Number of pieces
+- Type
+- Description
+- Color
+- Image
+- Storage location
+- Shelf or locker
+- Received time
+- Expected collection time
+- Actual collection time
+- Receiving employee
+- Releasing employee
+- Optional fee
+- Claim reference
+- Notes
+
+Generate luggage tags and printable claim receipts.
+
+Support QR claim references with staff verification.
+
+Do not authorize luggage release through a publicly
+visible QR code alone.
+
+Support:
+
+FREE
+HOURLY
+DAILY
+CUSTOM
+
+Statuses:
+
+RECEIVED
+STORED
+READY_FOR_COLLECTION
+COLLECTED
+OVERDUE
+DISPUTED
+
+Prevent repeated collection.
+
+Integrate applicable fees into Guest Folio or the
+independent guest account.
+
+02.05 GUEST JOURNEY
+
+Create a chronological guest timeline containing:
+
+- Reservation
+- Arrival
+- Service requests
+- Orders
+- Vehicle rentals
+- Deposits
+- Tour bookings
+- Luggage storage
+- Payments
+- Room checkout
+- Post-checkout services
+- Feedback
+
+==================================================
+PHASE 03 — V1.4.3
+EQUIPMENT RENTAL AND ASSET MANAGEMENT
+==================================================
+
+03.01 GENERAL RENTABLE ASSETS
+
+Extend the existing vehicle rental architecture to
+support configurable rentable equipment.
+
+Examples:
+
+- Camping tents
+- BBQ grills
+- SUP boards
+- Kayaks
+- Fishing equipment
+- Cameras
+- Action cameras
+- Portable speakers
+- Power banks
+- Chargers
+- Baby strollers
+- Baby beds
+- Wheelchairs
+- Beach equipment
+- Photography costumes
+- Sports equipment
+- Projectors
+- Meeting equipment
+
+Support both:
+
+SERIALIZED_ASSET
+QUANTITY_BASED_ASSET
+
+Do not force vehicles and general equipment to use
+identical condition fields.
+
+Share reservation, deposit, payment and settlement
+services where appropriate.
+
+03.02 EQUIPMENT CATALOG
+
+Fields:
+
+- Asset code
+- SKU
+- Category
+- Name
+- Brand
+- Model
+- Serial number
+- Barcode
+- QR code
+- Purchase date
+- Purchase cost
+- Current location
+- Owner
+- Replacement value
+- Rental rates
+- Deposit
+- Available quantity
+- Condition
+- Maintenance policy
+
+03.03 EQUIPMENT WORKFLOW
+
+Support:
+
+- Search availability
+- Reserve
+- Hold
+- Confirm
+- Collect deposit
+- Issue equipment
+- Extend rental
+- Partial return
+- Complete return
+- Inspection
+- Damage assessment
+- Missing equipment
+- Refund
+- Final settlement
+
+Support equipment packages.
+
+Example:
+
+One camping package includes:
+
+1 tent
+2 sleeping bags
+1 lamp
+1 BBQ grill
+
+Validate all components before confirming the package.
+
+Prevent partial allocation if the complete package
+is unavailable.
+
+03.04 ASSET MANAGEMENT
+
+Implement:
+
+- Asset registration
+- Property assignment
+- Department transfer
+- Storage location transfer
+- Maintenance history
+- Condition inspection
+- Repair cost
+- Lost asset report
+- Retirement
+- Utilization
+- Revenue per asset
+- Asset operating cost
+
+Provide functional asset and equipment calendars.
+
+==================================================
+PHASE 04 — V1.5.0
+TOURS, ATTRACTION TICKETS AND TRAVEL AGENCIES
+==================================================
+
+04.01 TOUR PRODUCT MANAGEMENT
+
+Upgrade existing tour functionality.
+
+Support:
+
+- Half-day tour
+- Full-day tour
+- Multi-day tour
+- Private tour
+- Group tour
+- Join-in tour
+- Customized tour
+- Adventure tour
+- Culinary tour
+- Cultural tour
+- Coffee farm experience
+- City tour
+- Island tour
+- Team building
+- Corporate travel
+- Educational tour
+
+Tour product fields:
+
+- Tour code
+- Name
+- Destination
+- Departure point
+- Pickup locations
+- Duration
+- Itinerary
+- Inclusions
+- Exclusions
+- Minimum participants
+- Maximum participants
+- Age categories
+- Languages
+- Transportation
+- Meals
+- Guide
+- Images
+- Supplier
+- Cancellation policy
+- Booking cutoff
+- Operating calendar
+
+Support multiple departure schedules per product.
+
+04.02 TOUR PRICING
+
+Support:
+
+- Adult
+- Child
+- Infant
+- Senior
+- Group
+- Private group
+- Seasonal
+- Weekend
+- Holiday
+- Early booking
+- Last minute
+- Hotel guest preferential pricing
+
+Track:
+
+- Supplier cost
+- Retail price
+- Agent price
+- Hotel commission
+- Sales commission
+- Estimated margin
+- Actual margin
+
+Store accepted booking price snapshots.
+
+04.03 ATTRACTION TICKETS
+
+Support tickets for:
+
+- Theme parks
+- Museums
+- Cultural sites
+- Cable cars
+- Entertainment shows
+- Tourist attractions
+- Water parks
+- Nature experiences
+- Events
+- Workshops
+
+Ticket types:
+
+OPEN_DATE
+FIXED_DATE
+TIME_SLOT
+SINGLE_USE
+MULTI_ENTRY
+
+Implement:
+
+- Capacity control
+- Ticket reservation
+- Ticket issuance
+- Demo QR ticket
+- Ticket validation
+- Redemption history
+- Cancellation
+- Refund
+
+Prevent invalid or repeated single-use redemption.
+
+Clearly distinguish demo tickets from real supplier
+issued tickets.
+
+04.04 HOTEL TOUR DESK
+
+Allow reception staff to:
+
+- Search nearby tours
+- Check departure availability
+- Compare approved suppliers
+- Select guest and room
+- Select participants
+- Select pickup point
+- Create quotations
+- Confirm reservations
+- Collect payments
+- Charge to room
+- Issue booking confirmation
+- Track commission
+
+Support tour bookings for customers who are not staying
+at the property.
+
+04.05 TRAVEL AGENCY MANAGEMENT
+
+Support:
+
+- Direct operator
+- Retail travel agency
+- Wholesale travel agency
+- Hotel reseller
+- Affiliate reseller
+- Local experience provider
+
+Create configurable supplier agreements with:
+
+- Negotiated pricing
+- Commission percentage
+- Fixed commission
+- Sales tiers
+- Payment terms
+- Cancellation rules
+- Settlement period
+- Credit limit
+
+Block new transactions under suspended agreements.
+
+Maintain historical records.
+
+==================================================
+PHASE 05 — V1.5.1
+TOUR OPERATIONS AND TRANSPORTATION
+==================================================
+
+05.01 TOUR DEPARTURE MANAGEMENT
+
+Create operational departure records.
+
+Track:
+
+- Tour product
+- Departure date
+- Departure time
+- Capacity
+- Confirmed participants
+- Waiting list
+- Available seats
+- Minimum operating capacity
+- Assigned guide
+- Assigned vehicle
+- Assigned driver
+- Pickup manifest
+- Supplier services
+- Estimated cost
+- Actual cost
+- Departure status
+
+Statuses:
+
+PLANNED
+OPEN_FOR_BOOKING
+MINIMUM_REACHED
+CONFIRMED
+IN_PROGRESS
+COMPLETED
+CANCELLED
+
+Prevent participant overselling.
+
+05.02 TOUR PARTICIPANT MANIFEST
+
+Support:
+
+- Passenger list
+- Booking reference
+- Guest name
+- Hotel
+- Pickup location
+- Pickup time
+- Participant category
+- Meal preference
+- Operational notes
+- Attendance
+- Check-in status
+
+Minimize sensitive customer information.
+
+Restrict manifests to authorized operational staff.
+
+05.03 TOUR GUIDE MANAGEMENT
+
+Support:
+
+- Internal guide
+- Freelance guide
+- Partner guide
+
+Track:
+
+- Supported languages
+- Destinations
+- Experience
+- Availability
+- Daily rate
+- Per-tour rate
+- Assigned tours
+- Operational feedback
+- Settlement history
+
+Prevent conflicting assignments.
+
+05.04 DRIVER AND VEHICLE DISPATCH
+
+Create dispatch management for:
+
+- Airport pickup
+- Airport drop-off
+- Hotel shuttle
+- Private transfer
+- Shared transfer
+- Tour transport
+- Intercity transportation
+- Station pickup
+
+Track:
+
+- Vehicle
+- Driver
+- Passenger count
+- Pickup location
+- Drop-off location
+- Pickup time
+- Flight reference when applicable
+- Assigned dispatcher
+- Supplier
+- Customer price
+- Driver cost
+- Supplier cost
+
+Support operational statuses:
+
+REQUESTED
+ASSIGNED
+DRIVER_CONFIRMED
+EN_ROUTE
+ARRIVED
+PASSENGER_ON_BOARD
+COMPLETED
+CANCELLED
+NO_SHOW
+
+Do not claim real-time vehicle tracking or live flight
+tracking without a connected provider.
+
+05.05 TOUR COST AND PROFIT
+
+Track expenses:
+
+- Vehicle
+- Fuel
+- Driver
+- Guide
+- Meals
+- Accommodation
+- Tickets
+- Supplier services
+- Other expenses
+
+Calculate:
+
+- Booking value
+- Recognized tour revenue
+- Direct cost
+- Gross profit
+- Gross margin
+- Break-even participants
+- Revenue per participant
+
+Avoid double counting partner pass-through amounts.
+
+==================================================
+PHASE 06 — V1.6.0
+POS, RESTAURANT, COFFEE AND INVENTORY
+==================================================
+
+06.01 UNIFIED POS
+
+Build a functional multi-outlet POS system integrated
+with existing restaurant reservations and kitchen screens.
+
+Support outlets:
+
+- Restaurant
+- Coffee shop
+- Bar
+- Pool bar
+- Breakfast counter
+- Minibar
+- Gift shop
+- Convenience shop
+- Reception sales counter
+
+Order types:
+
+DINE_IN
+TAKEAWAY
+DELIVERY
+ROOM_SERVICE
+MINIBAR
+PRE_ORDER
+EVENT_ORDER
+
+Support:
+
+- Product categories
+- Product search
+- Barcode input
+- Product images
+- Variants
+- Sizes
+- Modifiers
+- Add-ons
+- Combo products
+- Promotional pricing
+- Notes
+- Discounts
+- Service charges
+- Configurable tax fields
+
+Support:
+
+- Create order
+- Hold order
+- Resume order
+- Transfer table
+- Merge tables
+- Split bills
+- Split payments
+- Charge to room
+- Cancel items
+- Refund
+- Print receipt
+- Reprint receipt
+
+All POS actions must update actual application records.
+
+06.02 RESTAURANT AND TABLE MANAGEMENT
+
+Reuse current restaurant booking logic.
+
+Implement visual floor management.
+
+Support:
+
+- Floors
+- Zones
+- Tables
+- Seats
+- Table capacity
+- Table combinations
+- Private dining rooms
+- Outdoor areas
+- Reservations
+- Walk-in customers
+- Waiting list
+
+Statuses:
+
+AVAILABLE
+RESERVED
+OCCUPIED
+ORDERING
+SERVED
+PAYMENT_PENDING
+CLEANING
+OUT_OF_SERVICE
+
+Connect table reservations to actual POS orders.
+
+06.03 KITCHEN DISPLAY SYSTEM
+
+Upgrade existing kitchen management.
+
+Support stations:
+
+- Hot kitchen
+- Cold kitchen
+- Coffee bar
+- Beverage bar
+- Bakery
+- Room service
+
+Statuses:
+
+NEW
+ACKNOWLEDGED
+PREPARING
+READY
+SERVED
+CANCELLED
+
+Route individual order items to the correct station.
+
+Track preparation times and delayed orders.
+
+Support partial completion of orders.
+
+06.04 ROOM SERVICE AND MINIBAR
+
+Allow guests to order from Guest Service Hub.
+
+Allow housekeeping staff to record minibar consumption.
+
+Track:
+
+- Room
+- Reservation
+- Product
+- Quantity
+- Price
+- Employee
+- Timestamp
+- Stock location
+- Folio charge
+
+Support minibar replenishment and room-level inventory.
+
+Prevent duplicate charges during repeated room inspections.
+
+06.05 RECIPE AND PRODUCT COSTING
+
+Create recipe and bill-of-material management.
+
+Support:
+
+- Ingredients
+- Packaging
+- Units of measure
+- Unit conversion
+- Recipe quantities
+- Yield
+- Waste percentage
+- Standard cost
+- Actual cost
+- Selling price
+- Gross margin
+
+Example coffee products:
+
+Vietnamese black coffee
+Vietnamese iced milk coffee
+Espresso
+Americano
+Latte
+Cappuccino
+Cold brew
+
+Example recipe:
+
+Vietnamese iced milk coffee:
+
+25 g roasted coffee
+25 g condensed milk
+180 g ice
+1 serving cup when takeaway
+
+Calculate actual ingredient consumption according to
+configured recipes.
+
+06.06 INVENTORY MANAGEMENT
+
+Implement:
+
+- Warehouses
+- Storage locations
+- Stock keeping units
+- Opening balances
+- Purchase receipts
+- Inventory issues
+- Internal transfers
+- Stock adjustments
+- Physical counts
+- Waste
+- Spoilage
+- Returns
+- Lot tracking
+- Expiry dates
+- Minimum stock
+- Reorder points
+
+Support weighted average costing.
+
+Support FEFO picking for expiry-controlled products.
+
+All inventory movements require a source reference.
+
+Prevent repeated deduction when orders are retried.
+
+For cancelled orders distinguish:
+
+- Not prepared
+- Already prepared
+- Returned reusable stock
+- Waste
+
+06.07 PROCUREMENT
+
+Implement:
+
+- Suppliers
+- Purchase requests
+- Purchase orders
+- Goods receipt
+- Supplier invoices
+- Partial delivery
+- Purchase return
+- Supplier payment
+- Outstanding payable
+
+Show price history and purchase variance.
+
+06.08 F&B REPORTING
+
+Provide:
+
+- Revenue by outlet
+- Revenue by product
+- Revenue by hour
+- Best sellers
+- Low-margin products
+- Food cost
+- Beverage cost
+- Recipe cost
+- Inventory turnover
+- Waste
+- Stock discrepancies
+- Gross margin
+- Average order value
+
+Use actual transaction records.
+
+==================================================
+PHASE 07 — V1.7.0
+MULTI-COMPANY AND MULTI-PROPERTY
+==================================================
+
+07.01 ORGANIZATION HIERARCHY
+
+Support hierarchy:
+
+Group
+→ Legal Company
+→ Branch
+→ Property
+→ Operating Unit
+→ Department
+
+Example:
+
+A hospitality group owns:
+
+Company A
+- Hotel Ho Chi Minh City
+- Hotel Da Nang
+
+Company B
+- Resort Phu Quoc
+- Homestay Da Lat
+
+Company C
+- Travel Agency
+- Vehicle Rental
+- Coffee Chain
+
+Allow one authorized user to operate multiple companies.
+
+Provide a global organization and property switcher.
+
+Support:
+
+- Single property view
+- Selected properties view
+- Company view
+- Group consolidated view
+
+Never expose unauthorized company or property records.
+
+07.02 CENTRALIZED MASTER DATA
+
+Manage shared and local data:
+
+- Customers
+- Employees
+- Suppliers
+- Partners
+- Products
+- Service catalogs
+- Pricing
+- Vehicles
+- Assets
+- Warehouses
+- Locations
+- Cost centers
+- Revenue centers
+- Payment methods
+- Cancellation policies
+- Approval limits
+
+Allow inherited defaults with property-level overrides.
+
+Changes must preserve historical transaction snapshots.
+
+07.03 CENTRAL RESERVATION OFFICE
+
+Allow authorized staff to:
+
+- Search room availability across properties
+- Compare rates
+- Create reservations
+- Transfer reservations
+- Manage group bookings
+- Suggest alternative properties
+- Coordinate cross-property services
+
+Revalidate availability before completing transfers.
+
+Preserve payment and booking history.
+
+07.04 INTERCOMPANY OPERATIONS
+
+Support:
+
+- Internal service supply
+- Internal vehicle transfers
+- Inventory transfers
+- Shared expenses
+- Internal commissions
+- Intercompany receivables
+- Intercompany payables
+- Internal settlements
+
+Assign a common intercompany reference.
+
+Record both sides consistently.
+
+Prevent group revenue inflation from internal transactions.
+
+07.05 MANAGEMENT CONSOLIDATION
+
+Provide management-level financial consolidation.
+
+Include:
+
+- External revenue
+- Internal revenue
+- Internal cost
+- Eliminations
+- Operating expenses
+- Department performance
+- Gross profit
+- Operating result
+- Outstanding receivables
+- Outstanding payables
+- Refundable deposits
+- Cash position
+
+Show standalone and consolidated views.
+
+Provide drill-down to originating records.
+
+Apply internal elimination only to matched entries.
+
+Flag unmatched intercompany transactions.
+
+Separate management reporting from statutory accounting.
+
+Do not claim regulatory accounting compliance.
+
+07.06 GROUP KPI DASHBOARD
+
+Calculate:
+
+- Occupancy
+- ADR
+- RevPAR
+- Total revenue per available room
+- Ancillary revenue per occupied room
+- Average length of stay
+- Cancellation rate
+- No-show rate
+- Guest spending
+- Fleet utilization
+- Revenue per available vehicle
+- Tour occupancy
+- Restaurant average bill
+- F&B margin
+- Customer retention
+- Direct booking share
+- Partner commission
+- Property operating result
+
+Define each KPI formula and reporting period.
+
+Use weighted calculations where appropriate.
+
+Do not calculate group occupancy using an unweighted
+average of property occupancy percentages.
+
+07.07 STAFF AND APPROVAL MANAGEMENT
+
+Support:
+
+- Employee profiles
+- Property assignments
+- Department assignments
+- Shift scheduling
+- Attendance records
+- Task assignment
+- Performance statistics
+- Sales commission
+- Operational approval limits
+
+Create configurable approval workflows for:
+
+- Refunds
+- Discounts
+- Deposit waivers
+- Purchase orders
+- Stock adjustments
+- Financial corrections
+- Partner settlements
+
+==================================================
+PHASE 08 — V1.8.0
+CRM, LOYALTY, MARKETING AND AI
+==================================================
+
+08.01 CUSTOMER 360
+
+Create a unified customer profile.
+
+Include authorized information from:
+
+- Accommodation
+- Restaurants
+- Coffee
+- Tours
+- Vehicle rentals
+- Equipment rental
+- Transfers
+- Workshops
+- Tickets
+- Guest feedback
+- Payments
+- Loyalty
+
+Display:
+
+- Visit history
+- Total eligible spending
+- Average spending
+- Last visit
+- Upcoming reservations
+- Preferred services
+- Loyalty membership
+- Outstanding balances
+- Service incidents
+- Communication preferences
+
+Implement duplicate profile detection.
+
+Require authorized review before merging customers.
+
+Preserve source references and transaction history.
+
+08.02 CUSTOMER SEGMENTATION
+
+Support configurable segments:
+
+- New customer
+- Returning customer
+- Frequent guest
+- VIP
+- Corporate customer
+- Family traveler
+- Long-stay guest
+- Tour customer
+- Restaurant customer
+- High-value customer
+- Inactive customer
+- Potential churn
+- Birthday month
+- Upcoming arrival
+- Recently checked out
+
+Implement RFM analysis using actual eligible transaction
+records.
+
+08.03 LOYALTY PROGRAM
+
+Provide configurable membership levels.
+
+Default demo tiers:
+
+MEMBER
+SILVER
+GOLD
+PLATINUM
+DIAMOND
+
+Support:
+
+- Points earning
+- Points redemption
+- Tier upgrades
+- Tier review
+- Point expiration
+- Welcome rewards
+- Birthday benefits
+- Referral rewards
+- Service-specific benefits
+- Room upgrades subject to availability
+- Discount vouchers
+
+Create an immutable loyalty transaction ledger.
+
+Do not award points for refundable deposits.
+
+Handle cancellation and refund point reversals.
+
+Prevent duplicated earning events.
+
+08.04 PROMOTION MANAGEMENT
+
+Support:
+
+- Percentage discount
+- Fixed discount
+- Free service
+- Bundle promotion
+- Stay and dine
+- Stay and ride
+- Stay and tour
+- Buy one get one
+- Early booking
+- Last minute
+- Weekday promotion
+- Seasonal packages
+- Member-only vouchers
+
+Configure:
+
+- Validity
+- Eligible properties
+- Eligible services
+- Minimum spending
+- Maximum discount
+- Usage limits
+- Per-customer limits
+- Stackability
+- Blackout dates
+
+Use a shared voucher evaluation service.
+
+Displayed and committed totals must match.
+
+08.05 MARKETING AUTOMATION
+
+Create a visual campaign and automation management
+module.
+
+Support triggers:
+
+- New reservation
+- Upcoming arrival
+- Early check-in opportunity
+- Upcoming tour
+- Upcoming checkout
+- Post-checkout feedback
+- Abandoned booking
+- Birthday
+- Loyalty upgrade
+- Customer inactivity
+- Returned guest
+- Voucher expiration
+
+Channels:
+
+EMAIL
+SMS
+ZALO
+IN_APP
+PUSH
+WHATSAPP
+
+Implement local DEMO outbox and simulated delivery.
+
+Do not send real external messages without configured
+integration and explicit authorization.
+
+Maintain:
+
+- Communication consent
+- Channel preferences
+- Unsubscribe records
+- Frequency caps
+- Quiet hours
+- Delivery history
+- Campaign performance
+
+Do not treat transactional messaging permission as
+marketing consent.
+
+08.06 SALES CRM AND CORPORATE CLIENTS
+
+Support:
+
+- Corporate accounts
+- Travel agencies
+- Event organizers
+- Group bookings
+- Company contracts
+- Negotiated rates
+- Sales opportunities
+- Quotations
+- Sales activities
+- Follow-up tasks
+- Assigned sales representatives
+
+Pipeline:
+
+LEAD
+QUALIFIED
+CONTACTED
+QUOTATION
+NEGOTIATION
+WON
+LOST
+
+Support quotation conversion into actual reservations
+or service orders without duplicate customer creation.
+
+08.07 NAVI PRO AI COPILOT
+
+Upgrade the existing Navi Pro functionality.
+
+Create a context-aware management assistant.
+
+Provide local deterministic insights when no AI
+provider is configured.
+
+Examples:
+
+- Which properties have the lowest occupancy?
+- Which vehicles are underutilized?
+- Which guests have unpaid balances?
+- Which tours are below minimum participation?
+- Which products have declining margins?
+- Which minibar products require replenishment?
+- Which suppliers have overdue settlements?
+- Which cashier shifts have discrepancies?
+- Which customers are eligible for reactivation?
+- Which services generate the highest margin?
+
+Support Vietnamese natural-language examples.
+
+Each insight must link to underlying application records
+or explain its calculation.
+
+Clearly label rule-based insights and AI-generated
+responses.
+
+Do not fabricate financial data.
+
+Do not expose provider API secrets in browser code.
+
+AI suggestions must respect company and property scope.
+
+Financial actions, refunds, booking cancellations and
+external messaging must require authorized confirmation.
+
+08.08 BUSINESS INTELLIGENCE CENTER
+
+Create dashboard templates for:
+
+- Group CEO
+- Company Director
+- Property Manager
+- Front Desk Manager
+- Fleet Manager
+- Tour Operator
+- Restaurant Manager
+- Warehouse Manager
+- Sales Manager
+- Accountant
+
+Support:
+
+- Date filters
+- Comparison periods
+- Selected properties
+- Company filters
+- Service filters
+- Revenue center filters
+- Drill-down
+- CSV export
+- Print-friendly reports
+
+Use consistent source records and calculation services.
+
+==================================================
+SECTION 04 — UNIFIED UI AND NAVIGATION
+==================================================
+
+Organize existing and new modules into configurable
+navigation groups.
+
+01. OVERVIEW
+
+- Executive Dashboard
+- Operations Center
+- Notifications
+- Navi Pro
+
+02. ACCOMMODATION
+
+- Reservation Calendar
+- Reservations
+- Front Desk
+- Room Board
+- Guests
+- Housekeeping
+- Maintenance
+
+03. GUEST SERVICES
+
+- Guest Service Hub
+- Service Requests
+- Room QR
+- Luggage Storage
+- Guest Timeline
+- Post-checkout Services
+
+04. MOBILITY
+
+- Fleet Dashboard
+- Vehicles
+- Rental Calendar
+- Rental Orders
+- Handover
+- Returns
+- Transfers
+- Drivers
+- Maintenance
+- Vehicle Owners
+
+05. EQUIPMENT
+
+- Equipment Catalog
+- Asset Register
+- Rental Calendar
+- Issue and Return
+- Maintenance
+
+06. TOURS AND EXPERIENCES
+
+- Tour Products
+- Departures
+- Participants
+- Guides
+- Dispatch
+- Attractions
+- Tickets
+- Workshops
+- Sports
+- Local Experiences
+
+07. F&B AND RETAIL
+
+- POS
+- Table Management
+- Reservations
+- Kitchen Display
+- Room Service
+- Minibar
+- Products
+- Recipes
+- Promotions
+
+08. INVENTORY
+
+- Warehouses
+- Stock
+- Transfers
+- Purchasing
+- Suppliers
+- Physical Counts
+- Waste
+- Expiry
+- Inventory Reports
+
+09. PARTNERS
+
+- Partner Network
+- Supplier Requests
+- Distribution
+- Reseller Products
+- Contracts
+- Commissions
+- Settlements
+
+10. CUSTOMERS AND SALES
+
+- Customer 360
+- Segments
+- Membership
+- Loyalty
+- Vouchers
+- Campaigns
+- Automation
+- Corporate Accounts
+- Sales CRM
+
+11. FINANCE
+
+- Guest Folios
+- Independent Guest Accounts
+- Payments
+- Deposits
+- Refunds
+- Cashier Shifts
+- Receivables
+- Payables
+- Reconciliation
+- Financial Reports
+
+12. ORGANIZATION
+
+- Companies
+- Properties
+- Operating Units
+- Departments
+- Employees
+- Roles
+- Approvals
+- Consolidation
+
+13. DIGITAL CHANNELS
+
+- Marketplace
+- Partner Website
+- Website Builder
+- Guest Portal
+- Channel Management
+- Distribution
+
+14. SYSTEM
+
+- Configuration
+- Service Capabilities
+- Subscription
+- Demo Scenario Center
+- Import and Export
+- Audit Logs
+- Help Center
+
+Do not display every group to every user by default.
+
+Create role-based and business-type-based navigation.
+
+A small homestay must be able to operate with a simple
+interface.
+
+A large hospitality group must be able to activate the
+complete enterprise navigation.
+
+Provide:
+
+- Collapsible sidebar
+- Favorite modules
+- Recently visited
+- Global search
+- Quick actions
+- Keyboard navigation
+- Mobile navigation
+- Breadcrumbs
+- Contextual organization switcher
+
+==================================================
+SECTION 05 — BUSINESS ONBOARDING
+==================================================
+
+Upgrade onboarding so new users can select business
+types and automatically receive suitable modules.
+
+Templates:
+
+01. Hotel
+02. Boutique Hotel
+03. Resort
+04. Homestay
+05. Villa
+06. Hostel
+07. Serviced Apartment
+08. Motorcycle Rental
+09. Car Rental
+10. Transport Company
+11. Tour Operator
+12. Travel Agency
+13. Restaurant
+14. Coffee Shop
+15. Spa and Wellness
+16. Sports Center
+17. Workshop Provider
+18. Local Attraction
+19. Equipment Rental
+20. Multi-business Hospitality Group
+
+Allow multiple templates simultaneously.
+
+Example:
+
+A homestay owner selects:
+
+Homestay
+Motorcycle Rental
+Coffee Shop
+Local Tour Reseller
+
+Automatically activate the corresponding navigation,
+configuration and sample workflows.
+
+Allow business capabilities to be modified later.
+
+==================================================
+SECTION 06 — COMPLETE DEMO ECOSYSTEM
+==================================================
+
+Expand existing demo data with consistent connected
+business records.
+
+Use deterministic generation and idempotent migrations.
+
+Include realistic fictional businesses located in:
+
+Ho Chi Minh City
+Ha Noi
+Da Nang
+Hoi An
+Da Lat
+Nha Trang
+Phu Quoc
+Vung Tau
+Sa Pa
+Can Tho
+Ha Long
+Hue
+
+Target demo coverage:
+
+- 3 fictional business groups
+- 6 legal companies
+- 15 accommodation properties
+- 300 rooms
+- 120 vehicles
+- 150 rentable equipment assets
+- 40 tour products
+- 60 tour departures
+- 30 attraction products
+- 20 guides
+- 20 drivers
+- 10 F&B outlets
+- 150 F&B and retail products
+- 60 recipes
+- 150 inventory items
+- 30 suppliers
+- 40 commercial partners
+- 500 fictional customers
+- 200 accommodation reservations
+- 100 rental transactions
+- 100 tour bookings
+- 300 POS orders
+- 50 luggage records
+- 100 guest service requests
+- 30 cashier shifts
+- 10 marketing campaigns
+
+Existing valid records may count toward these totals.
+
+Maintain referential integrity.
+
+Avoid unnecessary large database rewrites.
+
+Use realistic local business dates relative to a
+configurable demo business date.
+
+Provide coherent historical, current and upcoming data.
+
+Never use genuine personal or confidential customer data.
+
+==================================================
+SECTION 07 — DEMO SCENARIO CENTER
+==================================================
+
+Create an interactive Demo Scenario Center.
+
+Allow authorized users to explore end-to-end workflows.
+
+SCENARIO 01
+
+Hotel guest checks in, rents a motorcycle, pays a deposit,
+orders coffee, books a local tour and checks out.
+
+SCENARIO 02
+
+Hotel has insufficient motorcycles and obtains additional
+vehicles from a local supplier.
+
+SCENARIO 03
+
+Customer extends a vehicle rental, receives updated
+pricing and pays the difference.
+
+SCENARIO 04
+
+Customer checks out at noon, leaves luggage, continues
+using the rental vehicle and returns at 18:00.
+
+SCENARIO 05
+
+Customer reserves a camping equipment package and returns
+one damaged component.
+
+SCENARIO 06
+
+Hotel reception sells a local tour, supplier confirms,
+guide checks attendance and hotel earns commission.
+
+SCENARIO 07
+
+Travel agency creates a private tour for 20 guests and
+assigns a guide, vehicle and driver.
+
+SCENARIO 08
+
+Guest scans room QR, orders coffee and breakfast,
+kitchen prepares the order and the amount is posted
+to the room.
+
+SCENARIO 09
+
+Housekeeping records minibar consumption and replenishes
+the room stock.
+
+SCENARIO 10
+
+Restaurant sells products, consumes recipe ingredients
+and generates inventory movements.
+
+SCENARIO 11
+
+Cashier collects deposits and payments, refunds a deposit
+and completes shift reconciliation.
+
+SCENARIO 12
+
+Property manager approves a damage deduction and
+remaining customer refund.
+
+SCENARIO 13
+
+Group manager compares multiple properties and reviews
+consolidated results.
+
+SCENARIO 14
+
+A returning customer earns points and redeems an
+eligible voucher.
+
+SCENARIO 15
+
+Marketing manager creates a post-checkout campaign and
+previews simulated delivery.
+
+SCENARIO 16
+
+Corporate customer requests a quotation for rooms,
+meals, transport and meeting equipment.
+
+SCENARIO 17
+
+A vehicle is reserved from Marketplace and cannot be
+reserved again through Front Desk for an overlapping
+time interval.
+
+SCENARIO 18
+
+A supplier rejects a request, a replacement is selected
+and the original provisional charge is correctly handled.
+
+Provide direct links to relevant records.
+
+Demo scenarios must use normal application business
+actions and real local persistence.
+
+==================================================
+SECTION 08 — DOCUMENTS AND REPORTS
+==================================================
+
+Provide printable, professional documents covering:
+
+- Reservation confirmation
+- Rental quotation
+- Rental agreement summary
+- Vehicle handover
+- Vehicle return
+- Equipment issue
+- Equipment return
+- Deposit receipt
+- Deposit refund
+- Damage assessment
+- Luggage claim receipt
+- Tour confirmation
+- Tour participant manifest
+- Driver dispatch sheet
+- Demo attraction ticket
+- POS receipt
+- Kitchen order ticket
+- Purchase order
+- Goods receipt
+- Stock transfer
+- Stock count
+- Guest folio
+- Independent guest statement
+- Shift closing report
+- Partner settlement
+- Vehicle owner settlement
+- Corporate quotation
+- Management consolidation summary
+
+Support property-specific branding.
+
+Support browser printing and CSV export where suitable.
+
+Label demo documents appropriately.
+
+Do not generate official tax invoices or claim live
+regulatory integration.
+
+==================================================
+SECTION 09 — PERFORMANCE AND CODE QUALITY
+==================================================
+
+Prevent application degradation as modules increase.
+
+Implement:
+
+- Route-level lazy loading
+- Shared components
+- Reusable data tables
+- Pagination
+- Search debouncing
+- Efficient selectors
+- Memoized calculations
+- Indexed local lookups
+- Efficient local persistence
+- Error boundaries
+- Empty states
+- Loading states
+- Confirmation dialogs
+- Accessible forms
+- Responsive tables
+
+Avoid placing all new business logic inside App.tsx
+or existing oversized Zustand stores.
+
+Separate domain logic from visual components.
+
+Avoid duplicate pricing, inventory and financial engines.
+
+Avoid hardcoded financial dashboard results.
+
+No decorative buttons without working handlers.
+
+No fake success messages for unavailable integrations.
+
+No unnecessary external dependencies.
+
+==================================================
+SECTION 10 — LOCALIZATION
+==================================================
+
+Maintain complete support for:
+
+vi — Vietnamese
+en — English
+zh — Chinese
+ja — Japanese
+
+Vietnamese is the primary operating language.
+
+Translate:
+
+- Navigation
+- Forms
+- Buttons
+- Validation
+- Error messages
+- Status labels
+- Reports
+- Dialogs
+- Empty states
+- Help content
+- Financial transaction descriptions
+
+Remove hardcoded language inconsistencies from existing
+mobility and hospitality pages.
+
+Use shared date, currency and number formatters.
+
+Support property-aware time zones.
+
+Run the existing localization parity validation.
+
+==================================================
+SECTION 11 — QA AND ACCEPTANCE TESTS
+==================================================
+
+Preserve all existing tests.
+
+Create meaningful automated tests covering each phase.
+
+Minimum target coverage:
+
+Phase 01:
+45 rental, deposit, settlement and cashier tests.
+
+Phase 02:
+15 guest portal, QR, request and luggage tests.
+
+Phase 03:
+12 equipment availability and return tests.
+
+Phase 04:
+15 tour, ticket and reseller tests.
+
+Phase 05:
+12 departure, guide and dispatch tests.
+
+Phase 06:
+25 POS, recipe, inventory and purchasing tests.
+
+Phase 07:
+20 company isolation and consolidation tests.
+
+Phase 08:
+16 CRM, loyalty and automation tests.
+
+Target at least 160 meaningful new acceptance cases.
+
+Do not inflate test counts with trivial assertions
+or duplicate tests.
+
+Test actual business services, store actions,
+persistence and cross-module workflows.
+
+Mandatory critical validations:
+
+- Pending supplier rentals cannot be handed over.
+- Deposits are never automatically collected.
+- Refunds cannot exceed the collected balance.
+- Duplicate financial events are prevented.
+- Extensions recalculate pricing.
+- Cancellations reverse eligible charges.
+- Room checkout can preserve independent services.
+- Equipment cannot be overallocated.
+- Luggage cannot be collected twice.
+- Single-use tickets cannot be redeemed twice.
+- Tour departures cannot exceed capacity.
+- Guides and drivers cannot be double scheduled.
+- POS checkout deducts inventory exactly once.
+- Cancelled POS orders follow correct stock policies.
+- Deposits do not become revenue.
+- Intercompany revenue is eliminated correctly.
+- Unauthorized company records are excluded.
+- Loyalty points reverse correctly on refund.
+- Marketing consent is respected.
+- Existing data survives all migrations.
+- Reloading preserves active transactions.
+- Failed writes do not leave inconsistent records.
+
+Run after relevant phases and again at final completion:
+
+npm run lint
+npm run build
+npm run test:run
+npm run check:i18n
+
+Perform browser smoke testing where available.
+
+Verify desktop and mobile layouts.
+
+Report actual outcomes and failed tests.
+
+Do not disable tests to obtain a passing report.
+
+==================================================
+SECTION 12 — PRODUCTION PREPARATION
+==================================================
+
+Maintain DEMO mode as the default operating mode.
+
+Prepare interfaces for:
+
+- Authentication provider
+- PostgreSQL or equivalent database
+- Server-side tenant authorization
+- Transactional resource locking
+- Payment gateway
+- Object storage
+- Email provider
+- SMS provider
+- Zalo integration
+- Map provider
+- AI provider
+- Background job scheduler
+- Backup and recovery
+- Monitoring
+
+External integrations must remain optional and
+disabled without configuration.
+
+Create a clear environment configuration example.
+
+Never expose private service credentials in frontend
+bundles.
+
+Do not introduce mandatory paid infrastructure.
+
+Document known demo limitations clearly.
+
+Preserve Vercel deployment behavior.
+
+==================================================
+SECTION 13 — DOCUMENTATION
+==================================================
+
+Update:
+
+README.md
+CHANGELOG.md
+KNOWN_LIMITATIONS.md
+DEMO_ACCOUNTS.md
+PRODUCTION_REQUIREMENTS.md
+
+Create or update:
+
+docs/MEGA_RELEASE_01_PROGRESS.md
+docs/MODULE_REGISTRY.md
+docs/RENTAL_LIFECYCLE.md
+docs/DEPOSIT_MANAGEMENT.md
+docs/GUEST_SETTLEMENT.md
+docs/CASHIER_SHIFT.md
+docs/GUEST_SERVICE_HUB.md
+docs/ROOM_QR.md
+docs/LUGGAGE_STORAGE.md
+docs/EQUIPMENT_RENTAL.md
+docs/TOUR_MANAGEMENT.md
+docs/TOUR_OPERATIONS.md
+docs/TRANSPORT_DISPATCH.md
+docs/POS_MANAGEMENT.md
+docs/INVENTORY_MANAGEMENT.md
+docs/MULTI_COMPANY.md
+docs/CONSOLIDATION.md
+docs/CRM_LOYALTY.md
+docs/MARKETING_AUTOMATION.md
+docs/NAVI_PRO_AI.md
+docs/DEMO_SCENARIOS.md
+docs/MEGA_RELEASE_01_TEST_REPORT.md
+
+Maintain accurate descriptions of implemented
+functionality and remaining limitations.
+
+==================================================
+SECTION 14 — FINAL EXECUTION AND DELIVERY
+==================================================
+
+Execute all phases in this order:
+
+1. Repository audit and shared architecture.
+2. Rental financial integrity.
+3. Guest Service Hub and luggage.
+4. Equipment rental.
+5. Tour and ticket management.
+6. Tour operations and transportation.
+7. POS, inventory and purchasing.
+8. Multi-company management.
+9. CRM, loyalty and AI.
+10. Demo data integration.
+11. Complete localization.
+12. Regression testing.
+13. Documentation.
+14. Final release verification.
+
+Continue through all phases without waiting for
+additional user prompts whenever execution permits.
+
+Do not stop at a design document.
+
+Do not only generate page layouts.
+
+Do not create simulated buttons that do nothing.
+
+Do not silently omit requirements.
+
+Prioritize real application behavior, reusable business
+logic and consistent financial records.
+
+At the end provide:
+
+A. Executive implementation summary.
+
+B. Completion matrix for all eight phases.
+
+C. Implemented and incomplete requirements.
+
+D. Newly created and modified files.
+
+E. New routes and navigation.
+
+F. Database migration summary.
+
+G. Automated test results.
+
+H. Build and localization results.
+
+I. Demo accounts and walkthrough.
+
+J. Existing limitations.
+
+K. Production requirements.
+
+L. Exact next unfinished task if execution was interrupted.
+
+Only mark status FULLY COMPLETED after all mandatory
+phases and acceptance requirements pass.
+
+TARGET RELEASE: NTRIP PRO V1.8.0
+
+BEGIN IMPLEMENTATION IMMEDIATELY.

@@ -6,6 +6,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { useI18n } from '../hooks/useI18n';
 import { useScopedData } from '../hooks/useScopedData';
 import { useAppStore } from '../stores/useAppStore';
+import { useMegaStore } from '../stores/useMegaStore';
 import { useMobilityStore } from '../stores/useMobilityStore';
 import { todayIso } from '../utils/date';
 
@@ -19,10 +20,13 @@ export const FrontDeskPage: React.FC = () => {
   const performCheckOut = useAppStore((s) => s.performCheckOut);
   const pushToast = useAppStore((s) => s.pushToast);
   const { v14, hydrate } = useMobilityStore();
+  const { hydrate: hydrateMega, transferToIndependentAccount } = useMegaStore();
+  const [checkoutModalResId, setCheckoutModalResId] = useState<string | null>(null);
 
   useEffect(() => {
     void hydrate();
-  }, [hydrate]);
+    void hydrateMega();
+  }, [hydrate, hydrateMega]);
 
   const [tab, setTab] = useState<TabKey>('ARRIVALS');
   const today = todayIso();
@@ -163,7 +167,7 @@ export const FrontDeskPage: React.FC = () => {
                               type="button"
                               onClick={() => {
                                 if (activeRentalCount > 0) {
-                                  pushToast('error', `Warning: Guest still has ${activeRentalCount} unreturned vehicle(s). Complete return or confirm separate settlement first.`);
+                                  setCheckoutModalResId(r.id);
                                   return;
                                 }
                                 const out = performCheckOut(r.id);
@@ -184,6 +188,85 @@ export const FrontDeskPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {checkoutModalResId && (() => {
+        const res = reservations.find((x) => x.id === checkoutModalResId);
+        if (!res) return null;
+        const linkedRentals = (v14?.rentals ?? []).filter(
+          (rent) => rent.reservationId === res.id && ['HANDED_OVER', 'IN_USE', 'RETURN_OVERDUE', 'DISPUTED'].includes(rent.status),
+        );
+        const totalDepositHeld = linkedRentals.reduce((s, x) => s + x.depositCollectedVnd, 0);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 max-w-lg w-full p-6 space-y-4 shadow-2xl">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">Checkout Coordination (Modes A / B / C)</h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {res.guestName} ({res.reservationNumber}) still has <strong>{linkedRentals.length}</strong> active vehicle rental(s).
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCheckoutModalResId(null);
+                    navigate(`/${locale}/app/vehicle-returns?reservationId=${res.id}`);
+                  }}
+                  className="w-full text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-500 transition"
+                >
+                  <div className="font-semibold text-sm text-slate-900 dark:text-white">Mode A — Return & Settle All First</div>
+                  <div className="text-xs text-slate-500 mt-0.5">Open Vehicle Returns to inspect, settle deposit, and close rentals before room check-out.</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const out = performCheckOut(res.id);
+                    setCheckoutModalResId(null);
+                    pushToast(out.ok ? 'success' : 'error', out.ok ? `Mode B: Checked out room while keeping ${linkedRentals.length} rental(s) active.` : out.message);
+                  }}
+                  className="w-full text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 transition"
+                >
+                  <div className="font-semibold text-sm text-slate-900 dark:text-white">Mode B — Check Out Room, Keep Rental Active</div>
+                  <div className="text-xs text-slate-500 mt-0.5">Close the room stay today; active vehicle rental remains open and linked to this reservation.</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await transferToIndependentAccount({
+                      sourceReservationId: res.id,
+                      guestName: res.guestName,
+                      guestPhone: res.guestPhone || '',
+                      propertyId: res.propertyId,
+                      companyId: res.companyId,
+                      transferredServiceIds: linkedRentals.map((x) => x.id),
+                      balanceDueVnd: res.outstandingBalanceVnd,
+                      depositHeldVnd: totalDepositHeld,
+                    });
+                    const out = performCheckOut(res.id);
+                    setCheckoutModalResId(null);
+                    pushToast(out.ok ? 'success' : 'error', out.ok ? `Mode C: Transferred ${linkedRentals.length} service(s) to Independent Guest Account & checked out.` : out.message);
+                  }}
+                  className="w-full text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 transition"
+                >
+                  <div className="font-semibold text-sm text-slate-900 dark:text-white">Mode C — Transfer to Independent Guest Account</div>
+                  <div className="text-xs text-slate-500 mt-0.5">Move remaining rentals & {money(totalDepositHeld)} deposit into an independent post-stay account.</div>
+                </button>
+              </div>
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCheckoutModalResId(null)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

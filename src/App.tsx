@@ -75,6 +75,16 @@ import { isPartnerPortalActor, isPlatformAdminActor } from './services/authoriza
 import { useAppStore } from './stores/useAppStore';
 import { useMarketplaceStore } from './stores/useMarketplaceStore';
 
+// v1.8.0 Mega Release 01 Hubs (Lazy-loaded)
+const OperationsHubPage = React.lazy(() => import('./pages/mega/OperationsHubPage'));
+const EquipmentToursPage = React.lazy(() => import('./pages/mega/EquipmentToursPage'));
+const PosInventoryPage = React.lazy(() => import('./pages/mega/PosInventoryPage'));
+const GroupCrmPage = React.lazy(() => import('./pages/mega/GroupCrmPage'));
+const DemoScenarioCenterPage = React.lazy(() => import('./pages/mega/DemoScenarioCenterPage'));
+// Mega Upgrade 04: Multi-Service Booking 360 (Lazy-loaded)
+const MultiServiceBuilderPage = React.lazy(() => import('./pages/mega/MultiServiceBuilderPage'));
+const MultiService360OpsPage = React.lazy(() => import('./pages/mega/MultiServiceOpsPage'));
+
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
 
 const LocaleSync: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -155,13 +165,25 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
         <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-[#F6F8FC] text-[#172B4D]">
           <h1 className="text-xl font-bold">NTrip Pro gặp sự cố hiển thị</h1>
           <p className="mt-2 text-sm text-slate-600 max-w-md">{this.state.message}</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="mt-4 px-4 py-2 rounded-lg bg-[#0066FF] text-white text-sm font-semibold"
-          >
-            Tải lại ứng dụng
-          </button>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 rounded-lg bg-[#0066FF] text-white text-sm font-semibold"
+            >
+              Tải lại ứng dụng
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({ hasError: false, message: '' });
+                window.location.assign('/');
+              }}
+              className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold"
+            >
+              Về trang chủ (Giữ nguyên dữ liệu)
+            </button>
+          </div>
         </div>
       );
     }
@@ -393,6 +415,15 @@ export default function App() {
             <Route path="subscription" element={<SubscriptionPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="help" element={<HelpPage />} />
+            {/* v1.8.0 Mega Release 01 Hubs */}
+            <Route path="mega/operations" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><OperationsHubPage /></React.Suspense>} />
+            <Route path="mega/equipment-tours" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><EquipmentToursPage /></React.Suspense>} />
+            <Route path="mega/pos-inventory" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><PosInventoryPage /></React.Suspense>} />
+            <Route path="mega/group-crm" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><GroupCrmPage /></React.Suspense>} />
+            <Route path="mega/scenarios" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><DemoScenarioCenterPage /></React.Suspense>} />
+            {/* Mega Upgrade 04: Multi-Service Booking 360 */}
+            <Route path="multi-service/builder" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><MultiServiceBuilderPage /></React.Suspense>} />
+            <Route path="multi-service/ops" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><MultiService360OpsPage /></React.Suspense>} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 

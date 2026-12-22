@@ -305,4 +305,14 @@ export const en: TranslationDict = {
   nav_partner_settlements: 'Partner Settlements',
   nav_owner_settlements: 'Owner Settlements',
   nav_guest_services: 'Service Capabilities',
+
+  // v1.8.0 Mega Release 01
+  nav_group_mega: 'Enterprise & Ops (v1.8)',
+  nav_mega_operations: 'Shifts, Reconciliation & Luggage',
+  nav_mega_equipment_tours: 'Equipment, Tours & Tickets',
+  nav_mega_pos_inventory: 'POS, KDS, FEFO & POs',
+  nav_mega_group_crm: 'Group, CRM & Navi AI',
+  nav_mega_scenarios: '18 Demo Scenarios',
+  nav_ms_builder: 'Multi-Service 360 Builder',
+  nav_ms_ops: 'Multi-Service 360 Ops',
 };

@@ -119,6 +119,19 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: 'mega_v180',
+    labelKey: 'nav_group_mega',
+    items: [
+      { key: 'nav_mega_operations', path: 'mega/operations', icon: <ShieldCheck className="w-4 h-4" /> },
+      { key: 'nav_mega_equipment_tours', path: 'mega/equipment-tours', icon: <Package className="w-4 h-4" /> },
+      { key: 'nav_mega_pos_inventory', path: 'mega/pos-inventory', icon: <ListChecks className="w-4 h-4" /> },
+      { key: 'nav_mega_group_crm', path: 'mega/group-crm', icon: <Building2 className="w-4 h-4" /> },
+      { key: 'nav_mega_scenarios', path: 'mega/scenarios', icon: <Sparkles className="w-4 h-4" /> },
+      { key: 'nav_ms_builder', path: 'multi-service/builder', icon: <CalendarDays className="w-4 h-4" /> },
+      { key: 'nav_ms_ops', path: 'multi-service/ops', icon: <Activity className="w-4 h-4" /> },
+    ],
+  },
+  {
     id: 'reservations',
     labelKey: 'nav_group_reservations',
     requiresModule: 'PMS',

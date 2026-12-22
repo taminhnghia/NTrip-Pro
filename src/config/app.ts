@@ -1,11 +1,62 @@
-export type AppMode = 'DEMO' | 'PRODUCTION';
+export type AppMode = 'DEMO' | 'STAGING' | 'PRODUCTION';
 export type SupportedLocale = 'vi' | 'en' | 'zh' | 'ja';
 export type SupportedCurrency = 'VND' | 'USD' | 'CNY' | 'JPY';
 
+export interface EnvironmentProfile {
+  mode: AppMode;
+  label: string;
+  usesLocalRepositories: boolean;
+  realPaymentsEnabled: boolean;
+  externalMessagingEnabled: boolean;
+  multiDeviceSyncEnabled: boolean;
+  productionAuthEnabled: boolean;
+  description: string;
+}
+
+export const ENVIRONMENT_PROFILES: Record<AppMode, EnvironmentProfile> = {
+  DEMO: {
+    mode: 'DEMO',
+    label: 'DEMO (Local IndexedDB)',
+    usesLocalRepositories: true,
+    realPaymentsEnabled: false,
+    externalMessagingEnabled: false,
+    multiDeviceSyncEnabled: false,
+    productionAuthEnabled: false,
+    description: 'Vercel-compatible local demonstration environment with synthetic data and simulated integrations.',
+  },
+  STAGING: {
+    mode: 'STAGING',
+    label: 'STAGING (Preview Validation)',
+    usesLocalRepositories: true,
+    realPaymentsEnabled: false,
+    externalMessagingEnabled: false,
+    multiDeviceSyncEnabled: false,
+    productionAuthEnabled: false,
+    description: 'Pre-production QA profile. External payments and real notifications remain disabled until authorized.',
+  },
+  PRODUCTION: {
+    mode: 'PRODUCTION',
+    label: 'PRODUCTION (Commercial Activation Required)',
+    usesLocalRepositories: false,
+    realPaymentsEnabled: true,
+    externalMessagingEnabled: true,
+    multiDeviceSyncEnabled: true,
+    productionAuthEnabled: true,
+    description: 'Requires backend PostgreSQL/API, verified OAuth/JWT auth, payment gateways, and explicit commercial sign-off.',
+  },
+};
+
+function resolveAppMode(): AppMode {
+  const raw = String(import.meta.env?.VITE_APP_MODE || 'DEMO').toUpperCase();
+  if (raw === 'STAGING') return 'STAGING';
+  if (raw === 'PRODUCTION') return 'PRODUCTION';
+  return 'DEMO';
+}
+
 export const APP_CONFIG = {
   appName: 'NTrip Pro',
-  version: '1.4.0',
-  mode: (import.meta.env.VITE_APP_MODE === 'PRODUCTION' ? 'PRODUCTION' : 'DEMO') as AppMode,
+  version: '1.8.0',
+  mode: resolveAppMode(),
   defaultLocale: 'vi' as SupportedLocale,
   defaultCurrency: 'VND' as SupportedCurrency,
   defaultTimezone: 'Asia/Ho_Chi_Minh',

@@ -305,4 +305,14 @@ export const zh: TranslationDict = {
   nav_partner_settlements: '合作方结算',
   nav_owner_settlements: '车主结算',
   nav_guest_services: '门店服务能力配置',
+
+  // v1.8.0 Mega Release 01
+  nav_group_mega: '集团与运营中心 (v1.8)',
+  nav_mega_operations: '班次、对账与行李',
+  nav_mega_equipment_tours: '设备、旅游与二维码票',
+  nav_mega_pos_inventory: 'POS、KDS、FEFO库存与采购',
+  nav_mega_group_crm: '集团合并、CRM与Navi AI',
+  nav_mega_scenarios: '18个演示场景',
+  nav_ms_builder: '多服务360预约构建器',
+  nav_ms_ops: '多服务360调度中心',
 };
