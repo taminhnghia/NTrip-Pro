@@ -427,8 +427,11 @@ export interface MultiServiceDatabase {
   release03?: import('./release03').Release03DatabaseSlice;
   // Release 04 additions (non-destructive migration 700)
   release04?: import('./release04').Release04DatabaseSlice;
+  // Release 05 additions (non-destructive migration 800)
+  release05?: import('./release05').Release05DatabaseSlice;
 }
 
 export * from './release02';
 export * from './release03';
 export * from './release04';
+export * from './release05';

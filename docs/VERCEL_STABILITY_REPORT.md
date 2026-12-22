@@ -1,24 +1,17 @@
-# NTrip Pro — Vercel Stability & PWA Readiness Report (Release 04)
+# Vercel & PWA Stability Report (Release 05)
 
-## Vercel Compatibility
-- **`vercel.json`**: Preserved intact with localized React Router SPA rewrites so direct deep-links and refreshes work cleanly.
-- **Production Build**: `npm run build` (`vite build`) succeeded with zero errors.
-- **Environment Policy**: Defaults strictly to `DEMO` mode (zero paid services, zero required production environment variables, zero live payments or external messaging).
-- **CI Workflow**: Added `.github/workflows/ci.yml` running `npm run check:i18n`, `npm run lint`, `npm run test:run`, and `npm run build` on GitHub Actions free tier.
+## SPA Rewrites (`vercel.json`)
+Preserved localized SPA rewrite rules for all 4 supported locales:
+- `/vi/:path*` → `/index.html`
+- `/en/:path*` → `/index.html`
+- `/zh/:path*` → `/index.html`
+- `/ja/:path*` → `/index.html`
 
-## PWA Readiness & Offline Safety
-- **Manifest (`public/manifest.json`)**:
-  - `id: "/"`, `start_url: "/"`, `scope: "/"`
-  - `short_name: "NTrip Pro"`, `display: "standalone"`
-  - Separated icon purposes: `pwa-192x192.png` (`any`), `pwa-512x512.png` (`any`), `pwa-maskable-512x512.png` (`maskable`), `apple-touch-icon.png` (`180x180`).
-- **Service Worker (`public/sw.js`)**:
-  - Zero-dependency static-only shell caching.
-  - Explicitly bypasses all non-GET requests and `/api/*` / `/auth/*` routes.
-  - **NEVER** accesses IndexedDB, caches financial/customer data, or silently queues offline bookings/payments.
-- **UI Controls (`src/components/common/PWAControls.tsx`, `src/hooks/usePWAInstall.ts`)**:
-  - `OfflineIndicator` warns users when offline that transactions are **NOT** queued silently.
-  - `PWAInstallButton` supports Chromium `beforeinstallprompt` and iOS Safari tip.
-- **Storage Concurrency (`src/repositories/demoDb.ts`)**:
-  - Non-destructive migration chain `500 → 600 → 700` preserves all existing user data.
-  - Optional Web Locks API (`navigator.locks.request('ntrip_pro_db_lock', ...)`) wraps serialized IndexedDB writes with automatic FIFO fallback.
-  - `previewBackupJsonSummary()` validates backup JSON payloads before restore.
+## Hardened Service Worker (`public/sw.js` + `vite.config.ts`)
+- **Unique Build ID Versioning**: `vite.config.ts` stamps `dist/sw.js` on `closeBundle` replacing `__SW_BUILD_ID__` with `VERCEL_GIT_COMMIT_SHA` (12 chars), `GITHUB_SHA` (12 chars), `CF_PAGES_COMMIT_SHA`, or UTC build timestamp.
+- **Scoped Cache Cleanup**: `activate` deletes ONLY caches where `k.startsWith('ntrip-pro-static-') && k !== CACHE_NAME`. Unrelated origin caches are never deleted.
+- **Strict Static Allowlist**: Precaches only verified shell assets (`/`, `/index.html`, `/manifest.json`, `/favicon.svg`, `/pwa-192x192.png`, `/pwa-512x512.png`, `/pwa-maskable-512x512.png`, `/apple-touch-icon.png`). Explicitly bypasses non-GET requests, `/api/*`, `/auth/*`, and all `.json` files except `/manifest.json`.
+- **Visible Install Failures**: Uses `Promise.allSettled` and notifies active clients via `SW_INSTALL_WARNING`; fails install explicitly if `/index.html` cannot be cached.
+- **Safe App Update Handshake**: Removed unconditional `self.skipWaiting()`; waits for explicit `SKIP_WAITING` `postMessage`.
+- **Checkout-Safe Update Prompt (`src/components/common/PWAControls.tsx`)**: `<PWAUpdateBanner />` mounted in `src/App.tsx` warns users if an update arrives during `/cart` or `/checkout` and never auto-reloads unsaved work.
+- **Offline Honesty**: `<OfflineIndicator />` clearly states mutations are NOT silently queued offline.

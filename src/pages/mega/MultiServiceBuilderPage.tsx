@@ -811,6 +811,44 @@ export default function MultiServiceBuilderPage() {
             )}
           </section>
         </div>
+
+        {/* Phase 06 — Multi-Supplier Experience & Coffee Visit Overview */}
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#10233F] dark:text-white">
+                Multi-Supplier Itinerary &amp; Mid-Visit Add-on Orchestration
+              </h2>
+              <p className="text-xs text-slate-500">
+                Link independent suppliers (Hotel + Airport Pickup + Motorbike + Spa + Restaurant + Local Tour) without forcing all items into a single venue. Each supplier maintains its own confirmation status, deposit policy, and timeline.
+              </p>
+            </div>
+            <Link
+              to={`/${locale}/cart`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#10233F] hover:bg-[#1a345a] text-white px-3 py-1.5 text-xs font-semibold"
+            >
+              Open Universal Multi-Supplier Cart
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+            {[
+              { step: '01 · Stay', title: 'Hotel Check-In', supplier: 'PMS Property Supplier', status: 'INDEPENDENT', note: 'Date-range availability' },
+              { step: '02 · Transfer', title: 'Airport Pickup', supplier: 'Mobility Partner', status: 'SEPARATE_HOLD', note: 'Flight buffer synced' },
+              { step: '03 · Mobility', title: 'Motorbike Rental', supplier: 'Fleet Operator', status: 'DEPOSIT_HELD', note: 'Security deposit separate' },
+              { step: '04 · Wellness', title: 'Spa Seq / Parallel', supplier: 'Serene Lotus Center', status: 'RESOURCE_LOCKED', note: 'Staff + bed + room' },
+              { step: '05 · Dining', title: 'Coffee + Pre-Order', supplier: 'Roastery & Bistro', status: 'COMBINED_BILL', note: 'Mid-visit add-ons ready' },
+              { step: '06 · Tour', title: 'Local Day Tour', supplier: 'Tour Departure Desk', status: 'CAPACITY_CHECKED', note: 'Exact seat count' },
+            ].map((leg) => (
+              <div key={leg.step} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#0066FF]">{leg.step}</div>
+                <div className="font-bold text-[#10233F] dark:text-white">{leg.title}</div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-300">{leg.supplier}</div>
+                <div className="text-[10px] font-mono-num text-emerald-700 dark:text-emerald-400">{leg.status}</div>
+                <div className="text-[10px] text-slate-500">{leg.note}</div>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

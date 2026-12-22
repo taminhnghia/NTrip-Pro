@@ -19,6 +19,12 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../hooks/useI18n';
 import { runFinancialReconciliationV3 } from '../../services/financialIntegrityV3';
+import { reconcileRelease05Integrity } from '../../services/domainStateMachineV5';
+import {
+  findCalendarConflictsAndExpiredHolds,
+  releaseExpiredCalendarHolds,
+} from '../../services/universalResourceCalendar';
+import { saveDemoDatabase } from '../../repositories/demoDb';
 import { useAppStore } from '../../stores/useAppStore';
 import { useMultiServiceStore } from '../../stores/useMultiServiceStore';
 import type { PermissionActorRole } from '../../types/release04';
@@ -46,6 +52,16 @@ export default function OperationsCommandCenterPage() {
   }, [hydrate]);
 
   const recon = useMemo(() => (ms ? runFinancialReconciliationV3(ms) : null), [ms]);
+  const r5Recon = useMemo(() => (db ? reconcileRelease05Integrity(db) : null), [db]);
+  const calStatus = useMemo(
+    () =>
+      db
+        ? findCalendarConflictsAndExpiredHolds(db, {
+            venueId: selectedVenueId === 'ALL' ? undefined : selectedVenueId,
+          })
+        : { conflicts: [], expiredHolds: [] },
+    [db, selectedVenueId]
+  );
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -129,6 +145,36 @@ export default function OperationsCommandCenterPage() {
     (o) =>
       o.status === 'HELD' &&
       (selectedVenueId === 'ALL' || o.supplierOrders.some((so) => so.venueId === selectedVenueId))
+  );
+  const upcomingReservations = (db?.reservations ?? []).filter(
+    (r) =>
+      r.arrivalDate >= todayIso &&
+      r.status !== 'CANCELLED' &&
+      r.status !== 'COMPLETED' &&
+      r.status !== 'NO_SHOW' &&
+      (selectedVenueId === 'ALL' || r.propertyId === selectedVenueId)
+  );
+  const tableReservations = (r4?.tableReservations ?? []).filter(
+    (t) =>
+      (selectedVenueId === 'ALL' || t.venueId === selectedVenueId) &&
+      (t.status === 'HELD' || t.status === 'CONFIRMED' || t.status === 'SEATED')
+  );
+  const pendingSupplierConfirmations = v3Orders.reduce(
+    (count, ord) =>
+      count +
+      ord.supplierOrders.filter(
+        (so) =>
+          (selectedVenueId === 'ALL' || so.venueId === selectedVenueId) &&
+          (so.status === 'HELD' || so.status === 'PENDING_CONFIRMATION' || so.status === 'PARTIALLY_CONFIRMED')
+      ).length,
+    0
+  );
+  const depositObligationsVnd = allOrderLines.reduce(
+    (sum, { line }) => sum + Math.max(0, line.securityDepositHeldVnd - line.securityDepositRefundedVnd),
+    0
+  );
+  const staffResources = ms.resources.filter(
+    (r) => r.kind === 'STAFF' && (selectedVenueId === 'ALL' || r.venueId === selectedVenueId)
   );
 
   const showNotice = (ok: boolean, text: string) => setFeedback({ ok, text });
@@ -241,10 +287,21 @@ export default function OperationsCommandCenterPage() {
         <KpiCard
           icon={Package}
           label="Ledger Integrity"
-          value={recon?.balanced ? 'BALANCED' : 'VARIANCE'}
+          value={recon?.balanced && r5Recon?.balanced ? 'BALANCED' : 'VARIANCE'}
           sub={recon ? `Earned ${money(recon.actualEarnedRevenueVnd)}` : 'N/A'}
-          highlight={Boolean(recon && !recon.balanced)}
+          highlight={Boolean((recon && !recon.balanced) || (r5Recon && !r5Recon.balanced))}
           to={`/${locale}/app/super-admin-v3`}
+        />
+        <KpiCard icon={Clock} label="Upcoming Stays" value={String(upcomingReservations.length)} sub="Future non-cancelled" to={`/${locale}/app/reservations`} />
+        <KpiCard icon={Utensils} label="Table Occupancy" value={String(tableReservations.length)} sub="Held / confirmed / seated" />
+        <KpiCard icon={AlertCircle} label="Pending Suppliers" value={String(pendingSupplierConfirmations)} sub="Awaiting confirmation" highlight={pendingSupplierConfirmations > 0} />
+        <KpiCard icon={CreditCard} label="Deposit Obligations" value={money(depositObligationsVnd)} sub="Refundable liabilities" />
+        <KpiCard
+          icon={AlertCircle}
+          label="Calendar Conflicts"
+          value={String(calStatus.conflicts.length)}
+          sub={`${calStatus.expiredHolds.length} expired hold(s)`}
+          highlight={calStatus.conflicts.length > 0 || calStatus.expiredHolds.length > 0}
         />
       </div>
 
@@ -468,6 +525,96 @@ export default function OperationsCommandCenterPage() {
               <span>Public Partner Acquisition</span><ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
+        </section>
+      </div>
+
+      {/* Release 05 Resource Calendar, Employee Schedules & Reconciliation Exceptions */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-bold text-sm">Calendar Conflicts &amp; Holds</h3>
+            {calStatus.expiredHolds.length > 0 && operatorRole !== 'CUSTOMER' && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!db) return;
+                  const res = releaseExpiredCalendarHolds(db);
+                  if (res.releasedCount > 0) {
+                    await saveDemoDatabase(res.db);
+                    useAppStore.setState({ db: res.db });
+                    await refresh();
+                    showNotice(true, `Released ${res.releasedCount} expired calendar hold(s) safely.`);
+                  }
+                }}
+                className="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px]"
+              >
+                Release Expired ({calStatus.expiredHolds.length})
+              </button>
+            )}
+          </div>
+          {calStatus.conflicts.length === 0 && calStatus.expiredHolds.length === 0 ? (
+            <p className="text-emerald-700 dark:text-emerald-400">0 active resource conflicts or expired holds.</p>
+          ) : (
+            <div className="space-y-1.5">
+              {calStatus.conflicts.slice(0, 3).map((c) => (
+                <div key={`${c.entryAId}-${c.entryBId}`} className="p-2 rounded bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200">
+                  <div className="font-semibold">{c.resourceKind} · {c.resourceId}</div>
+                  <div>{c.reason}</div>
+                </div>
+              ))}
+              {calStatus.expiredHolds.slice(0, 3).map((h) => (
+                <div key={h.id} className="p-2 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200">
+                  <div className="font-semibold">Expired Hold · {h.resourceKind}</div>
+                  <div className="font-mono-num">{h.resourceId}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 className="font-bold text-sm">Employee Schedules ({staffResources.length})</h3>
+          {staffResources.length === 0 ? (
+            <p className="text-slate-500">No staff resources in selected scope.</p>
+          ) : (
+            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+              {staffResources.slice(0, 6).map((st) => (
+                <div key={st.id} className="flex items-center justify-between p-2 rounded bg-slate-50 dark:bg-slate-800/50 gap-2">
+                  <span className="font-semibold truncate">{st.name}</span>
+                  <span className="font-mono-num text-slate-500 shrink-0">
+                    {st.openTime ?? '09:00'}–{st.closeTime ?? '20:00'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 className="font-bold text-sm">
+            Reconciliation Exceptions ({r5Recon?.exceptions.length ?? 0})
+          </h3>
+          {!r5Recon || r5Recon.exceptions.length === 0 ? (
+            <p className="text-emerald-700 dark:text-emerald-400">
+              All orders, payments, refunds, deposits, and calendar records reconcile cleanly.
+            </p>
+          ) : (
+            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+              {r5Recon.exceptions.slice(0, 5).map((exc) => (
+                <div
+                  key={exc.id}
+                  className={`p-2 rounded border ${
+                    exc.severity === 'ERROR'
+                      ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                      : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                  }`}
+                >
+                  <div className="font-semibold">{exc.category}</div>
+                  <div>{exc.message}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

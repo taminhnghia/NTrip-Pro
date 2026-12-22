@@ -8,6 +8,7 @@ import { applyV180Migration, V180_MIGRATION_VERSION } from '../data/seeds/v180Se
 import { applyMultiServiceMigration, MULTI_SERVICE_MIGRATION_VERSION } from '../data/seeds/multiServiceSeed';
 import { applyRelease03Migration, RELEASE_03_MIGRATION_VERSION } from '../data/seeds/release03Seed';
 import { applyRelease04Migration, RELEASE_04_MIGRATION_VERSION } from '../data/seeds/release04Seed';
+import { applyRelease05Migration, RELEASE_05_MIGRATION_VERSION } from '../data/seeds/release05Seed';
 import { generateV13Seed } from '../data/seeds/v13Seed';
 import type { DemoDatabase, OnboardingDraft } from '../types/domain';
 
@@ -66,6 +67,12 @@ function ensureMarketplaceSlice(db: DemoDatabase): DemoDatabase {
     nextDb = {
       ...nextDb,
       multiService: applyRelease04Migration(nextDb.multiService),
+    };
+  }
+  if (nextDb.multiService && (!nextDb.multiService.release05 || nextDb.multiService.release05.migrationVersion !== RELEASE_05_MIGRATION_VERSION)) {
+    nextDb = {
+      ...nextDb,
+      multiService: applyRelease05Migration(nextDb.multiService),
     };
   }
   return nextDb;

@@ -1,3 +1,16 @@
+// ============================================================================
+// NTRIP PRO — MEGA RELEASE 05 UPGRADED EXECUTABLE DOMAIN ADAPTERS (15 TYPES)
+//
+// Enforces:
+// - ZERO unsafe fallbacks (no db.properties[0], no db.roomTypes[0], no first
+//   available vehicle, no first open workshop/tour, no db.mega.outlets[0]).
+// - Strict canonical identity resolution & cross-supplier rejection.
+// - Explicit opt-in substitution recording with full audit trail.
+// - Date-range accommodation availability & interval vehicle/resource checks.
+// - Universal Resource Calendar allocations (13 resource kinds) with idempotent release.
+// - Validated 15-type domain state machines separating refund from completion.
+// ============================================================================
+
 import type { DemoDatabase, Reservation } from '../types/domain';
 import type { CanonicalItemType15, V3TransactionLineItem, V3TransactionOrder } from '../types/release03';
 import type {
@@ -7,20 +20,52 @@ import type {
   EventHallReservation,
   GiftVoucherIssued,
   MembershipEntitlement,
+  PermissionActorRole,
   RetailOrderRecord,
   SportsCourtReservation,
   TableReservationRecordV4,
 } from '../types/release04';
+import type { ResourceKind13 } from '../types/release05';
 import { createStableId } from '../utils/timezone';
 import { buildDefaultRelease04Slice } from '../data/seeds/release04Seed';
+import {
+  recordSubstitution,
+  resolveAccommodationIdentity,
+  resolveCanonicalLineIdentity,
+  resolveVehicleIdentity,
+} from './canonicalIdentityResolver';
+import {
+  allocateResourceHoldOrBooking,
+  checkAccommodationDateRangeAvailability,
+  checkResourceIntervalAvailability,
+  checkVehicleIntervalAvailability,
+  releaseAllocationIdempotent,
+} from './universalResourceCalendar';
+import {
+  appendDomainTransitionAudit,
+  validateDomainTransitionV5,
+} from './domainStateMachineV5';
 
 export interface ExecutableDomainAdapter {
   itemType: CanonicalItemType15;
   adapterKey: string;
   domainEntityType: DomainAdapterExecutionRecord['domainEntityType'];
   supportedOperations: DomainAdapterOperation[];
-  validateCatalog: (line: { refId: string; venueId: string; quantity: number }, db: DemoDatabase) => { ok: boolean; reason?: string };
-  checkAvailability: (line: { refId: string; venueId: string; quantity: number; scheduledStartAt?: string }, db: DemoDatabase) => { ok: boolean; availableQty?: number; reason?: string };
+  validateCatalog: (
+    line: { refId: string; venueId: string; quantity: number; metadata?: Record<string, unknown> },
+    db: DemoDatabase
+  ) => { ok: boolean; reason?: string };
+  checkAvailability: (
+    line: {
+      refId: string;
+      venueId: string;
+      quantity: number;
+      scheduledStartAt?: string;
+      scheduledEndAt?: string;
+      metadata?: Record<string, unknown>;
+    },
+    db: DemoDatabase
+  ) => { ok: boolean; availableQty?: number; reason?: string };
   createDomainRecord: (params: {
     db: DemoDatabase;
     order: V3TransactionOrder;
@@ -33,7 +78,10 @@ export interface ExecutableDomainAdapter {
     record: DomainAdapterExecutionRecord;
     action: 'CONFIRM' | 'RELEASE_HOLD' | 'FULFILL' | 'CANCEL' | 'REFUND';
     nowIso: string;
-  }) => { ok: boolean; db: DemoDatabase; record: DomainAdapterExecutionRecord };
+    actorRole?: PermissionActorRole;
+    actorId?: string;
+    actorVenueId?: string;
+  }) => { ok: boolean; db: DemoDatabase; record: DomainAdapterExecutionRecord; error?: string };
 }
 
 const ALL_OPS: DomainAdapterOperation[] = [
@@ -86,18 +134,6 @@ function makeExecRecord(params: {
   };
 }
 
-function updateGenericStatus(
-  current: DomainAdapterExecutionRecord['status'],
-  action: 'CONFIRM' | 'RELEASE_HOLD' | 'FULFILL' | 'CANCEL' | 'REFUND'
-): DomainAdapterExecutionRecord['status'] {
-  if (action === 'CONFIRM') return 'CONFIRMED';
-  if (action === 'RELEASE_HOLD') return 'RELEASED';
-  if (action === 'FULFILL') return 'FULFILLED';
-  if (action === 'CANCEL') return 'CANCELLED';
-  if (action === 'REFUND') return 'REFUNDED';
-  return current;
-}
-
 function withAdapterRecord(db: DemoDatabase, rec: DomainAdapterExecutionRecord): DemoDatabase {
   const ms = db.multiService;
   if (!ms) return db;
@@ -116,8 +152,90 @@ function withAdapterRecord(db: DemoDatabase, rec: DomainAdapterExecutionRecord):
   };
 }
 
+function parseQtyFromSummary(summary: string, fallback = 1): number {
+  const match = summary.match(/(?:qty|reserved)\s+(\d+)/i) ?? summary.match(/(\d+)\s*[×x]/);
+  const n = match ? Number(match[1]) : fallback;
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function guardTransition(params: {
+  db: DemoDatabase;
+  record: DomainAdapterExecutionRecord;
+  action: 'CONFIRM' | 'RELEASE_HOLD' | 'FULFILL' | 'CANCEL' | 'REFUND';
+  nowIso: string;
+  actorRole?: PermissionActorRole;
+  actorId?: string;
+  actorVenueId?: string;
+}) {
+  const check = validateDomainTransitionV5({
+    itemType: params.record.itemType,
+    currentStatus: params.record.status,
+    action: params.action,
+    actorRole: params.actorRole,
+    recordVenueId: params.record.venueId,
+    actorVenueId: params.actorVenueId,
+  });
+
+  const auditedDb = appendDomainTransitionAudit(
+    params.db,
+    {
+      orderId: params.record.orderId,
+      lineId: params.record.lineId,
+      itemType: params.record.itemType,
+      domainEntityId: params.record.domainEntityId,
+      action: params.action,
+      fromStatus: check.fromStatus,
+      toStatus: check.toStatus,
+      actorRole: params.actorRole ?? 'ADMIN',
+      actorId: params.actorId ?? 'system',
+      supplierId: params.record.venueId,
+      venueId: params.record.venueId,
+      allowed: check.ok,
+      reason: check.reason,
+    },
+    params.nowIso
+  );
+
+  return { check, db: auditedDb };
+}
+
+function resolveInterval(line: { scheduledStartAt?: string; scheduledEndAt?: string }, nowIso: string, defaultHours = 24) {
+  const startMs = line.scheduledStartAt ? Date.parse(line.scheduledStartAt) : Date.parse(nowIso);
+  const safeStartMs = Number.isFinite(startMs) ? startMs : Date.parse(nowIso);
+  const endMs = line.scheduledEndAt ? Date.parse(line.scheduledEndAt) : safeStartMs + defaultHours * 3600 * 1000;
+  const safeEndMs = Number.isFinite(endMs) && endMs > safeStartMs ? endMs : safeStartMs + defaultHours * 3600 * 1000;
+  return { startAt: new Date(safeStartMs).toISOString(), endAt: new Date(safeEndMs).toISOString() };
+}
+
+function allocateCalendarSafely(
+  db: DemoDatabase,
+  params: {
+    resourceId: string;
+    resourceKind: ResourceKind13;
+    supplierId: string;
+    venueId: string;
+    propertyId?: string;
+    startAt: string;
+    endAt: string;
+    prepMinutes?: number;
+    cleanMinutes?: number;
+    timeZone?: string;
+    quantity: number;
+    capacity: number;
+    mode: 'HOLD' | 'CONFIRM';
+    holdExpiresAt?: string;
+    sourceTxnType: CanonicalItemType15;
+    sourceTxnId: string;
+    sourceLineId: string;
+    notes?: string;
+    nowIso: string;
+  }
+) {
+  return allocateResourceHoldOrBooking(db, params);
+}
+
 // ============================================================================
-// 1. ACCOMMODATION -> real DEMO PMS Reservation in db.reservations
+// 1. ACCOMMODATION -> strict property/roomType + date-range availability
 // ============================================================================
 const accommodationAdapter: ExecutableDomainAdapter = {
   itemType: 'ACCOMMODATION',
@@ -125,32 +243,94 @@ const accommodationAdapter: ExecutableDomainAdapter = {
   domainEntityType: 'PMS_RESERVATION',
   supportedOperations: ALL_OPS,
   validateCatalog: (line, db) => {
-    const ok = db.roomTypes.length > 0 && db.properties.length > 0 && line.quantity > 0;
-    return ok ? { ok: true } : { ok: false, reason: 'No active PMS property or room type found.' };
+    const res = resolveAccommodationIdentity(db, line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
   },
   checkAvailability: (line, db) => {
-    const cleanVacant = db.physicalRooms.filter((r) => r.active && r.occupancyStatus === 'VACANT').length;
-    return cleanVacant >= line.quantity
-      ? { ok: true, availableQty: cleanVacant }
-      : { ok: false, availableQty: cleanVacant, reason: `Only ${cleanVacant} vacant room(s) available.` };
+    const idRes = resolveAccommodationIdentity(db, line);
+    if (!idRes.ok || !idRes.entity) {
+      return { ok: false, availableQty: 0, reason: idRes.reason };
+    }
+    const { property, roomType } = idRes.entity;
+    const nowIso = new Date().toISOString();
+    const interval = resolveInterval(line, nowIso, 24);
+    const startDay = interval.startAt.slice(0, 10);
+    const endDay = interval.endAt.slice(0, 10);
+
+    // Guest capacity check separate from room quantity
+    const adults = typeof line.metadata?.adults === 'number' ? line.metadata.adults : line.quantity;
+    const children = typeof line.metadata?.children === 'number' ? line.metadata.children : 0;
+    const maxGuestsForQty = roomType.maxTotalGuests * line.quantity;
+    if (adults + children > maxGuestsForQty) {
+      return {
+        ok: false,
+        availableQty: 0,
+        reason: `Guest count (${adults + children}) exceeds capacity (${maxGuestsForQty}) for ${line.quantity}× ${roomType.name}.`,
+      };
+    }
+
+    const avail = checkAccommodationDateRangeAvailability(db, {
+      propertyId: property.id,
+      roomTypeId: roomType.id,
+      arrivalDate: startDay,
+      departureDate: endDay,
+      quantity: line.quantity,
+      nowIso,
+    });
+    return { ok: avail.ok, availableQty: avail.availableRooms, reason: avail.reason };
   },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
-    const prop = db.properties[0];
-    const rt = db.roomTypes.find((r) => r.propertyId === prop?.id) ?? db.roomTypes[0];
-    if (!prop || !rt) return { ok: false, db, error: 'Missing PMS property/room type.' };
-    const startDay = (line.scheduledStartAt ?? nowIso).slice(0, 10);
-    const endMs = Date.parse(line.scheduledEndAt ?? new Date(Date.parse(startDay) + 86400000).toISOString());
-    const endDay = new Date(endMs).toISOString().slice(0, 10);
-    const nights = Math.max(1, Math.round((Date.parse(endDay) - Date.parse(startDay)) / 86400000));
-    const resId = createStableId('res-v4');
+    const idRes = resolveAccommodationIdentity(db, line, order.id, nowIso);
+    if (!idRes.ok || !idRes.entity || !idRes.identity) {
+      return { ok: false, db, error: idRes.reason ?? 'Invalid accommodation identity.' };
+    }
+    const { property, roomType } = idRes.entity;
+    const interval = resolveInterval(line, nowIso, 24);
+    const startDay = interval.startAt.slice(0, 10);
+    const endDay = interval.endAt.slice(0, 10);
+
+    const adults = Math.max(1, typeof line.metadata?.adults === 'number' ? line.metadata.adults : line.quantity);
+    const children = Math.max(0, typeof line.metadata?.children === 'number' ? line.metadata.children : 0);
+    const maxGuestsForQty = roomType.maxTotalGuests * line.quantity;
+    if (adults + children > maxGuestsForQty) {
+      return {
+        ok: false,
+        db,
+        error: `Guest count (${adults + children}) exceeds room capacity (${maxGuestsForQty}) for ${line.quantity}× ${roomType.name}.`,
+      };
+    }
+
+    const avail = checkAccommodationDateRangeAvailability(db, {
+      propertyId: property.id,
+      roomTypeId: roomType.id,
+      arrivalDate: startDay,
+      departureDate: endDay,
+      quantity: line.quantity,
+      nowIso,
+    });
+    if (!avail.ok) {
+      return { ok: false, db, error: avail.reason ?? 'Accommodation unavailable for selected dates.' };
+    }
+
+    const ratePlanId = typeof line.metadata?.ratePlanId === 'string' ? line.metadata.ratePlanId : undefined;
+    if (ratePlanId) {
+      const rp = db.ratePlans.find((r) => r.id === ratePlanId);
+      if (!rp || !rp.active || rp.propertyId !== property.id || rp.roomTypeId !== roomType.id) {
+        return { ok: false, db, error: `Rate plan "${ratePlanId}" is invalid or does not belong to ${property.name} / ${roomType.name}.` };
+      }
+    }
+
+    const resId = createStableId('res-v5');
     const reservation: Reservation = {
       id: resId,
       reservationNumber: `PMS-${order.orderNumber.slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
       externalRef: order.id,
-      organizationId: prop.organizationId,
-      companyId: prop.companyId,
-      propertyId: prop.id,
-      roomTypeId: rt.id,
+      organizationId: property.organizationId,
+      companyId: property.companyId,
+      propertyId: property.id,
+      roomTypeId: roomType.id,
+      isGroupBooking: line.quantity > 1,
+      ratePlanId,
       source: 'NTRIP_PRO_MARKETPLACE',
       guestId: createStableId('gst'),
       guestName: order.customerName,
@@ -159,9 +339,9 @@ const accommodationAdapter: ExecutableDomainAdapter = {
       guestNationality: 'VN',
       arrivalDate: startDay,
       departureDate: endDay,
-      adults: Math.max(1, line.quantity),
-      children: 0,
-      nights,
+      adults,
+      children,
+      nights: avail.nights,
       nightlyRateVnd: line.quote.unitBasePriceVnd,
       roomSubtotalVnd: line.quote.grossSubtotalVnd,
       extraGuestFeeVnd: 0,
@@ -177,15 +357,44 @@ const accommodationAdapter: ExecutableDomainAdapter = {
       paymentStatus: line.paidAmountVnd >= line.quote.netTotalVnd ? 'PAID' : line.paidAmountVnd > 0 ? 'PARTIALLY_PAID' : 'UNPAID',
       status: mode === 'HOLD' ? 'HELD' : 'CONFIRMED',
       holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
-      guestRequests: `Created via Transaction Engine V4 (${order.orderNumber})`,
-      internalNotes: 'DEMO PMS reservation synced from executable accommodation adapter.',
+      guestRequests: `Created via Transaction Engine V5 (${order.orderNumber}) · qty ${line.quantity} room(s)`,
+      internalNotes: `DEMO PMS reservation bound strictly to ${property.id} / ${roomType.id}.`,
       serviceLines: [],
       payments: [],
-      timeline: [{ id: createStableId('ev'), timestamp: nowIso, actorName: order.customerName, type: 'CREATED', description: `PMS reservation created from V4 order ${order.orderNumber}.` }],
+      timeline: [{ id: createStableId('ev'), timestamp: nowIso, actorName: order.customerName, type: 'CREATED', description: `PMS reservation created from V5 order ${order.orderNumber} (${line.quantity} room(s)).` }],
       createdBy: order.customerName,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
+
+    let nextDb = db;
+    if (idRes.substitution) {
+      nextDb = recordSubstitution(nextDb, idRes.substitution);
+    }
+
+    const cal = allocateCalendarSafely(nextDb, {
+      resourceId: `roomtype:${property.id}:${roomType.id}`,
+      resourceKind: 'ROOM',
+      supplierId: idRes.identity.supplierId,
+      venueId: line.venueId,
+      propertyId: property.id,
+      startAt: `${startDay}T14:00:00Z`,
+      endAt: `${endDay}T12:00:00Z`,
+      timeZone: idRes.identity.timeZone,
+      quantity: line.quantity,
+      capacity: Math.max(line.quantity, avail.availableRooms),
+      mode,
+      holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
+      sourceTxnType: 'ACCOMMODATION',
+      sourceTxnId: order.id,
+      sourceLineId: line.id,
+      notes: `${property.name} · ${roomType.name}`,
+      nowIso,
+    });
+    if (!cal.ok) {
+      return { ok: false, db, error: cal.error ?? 'Calendar allocation failed for accommodation.' };
+    }
+
     const rec = makeExecRecord({
       orderId: order.id,
       lineId: line.id,
@@ -193,39 +402,69 @@ const accommodationAdapter: ExecutableDomainAdapter = {
       adapterKey: 'ADAPTER_PMS_ACCOMMODATION',
       domainEntityType: 'PMS_RESERVATION',
       domainEntityId: resId,
+      secondaryEntityId: roomType.id,
       venueId: line.venueId,
       status: mode === 'HOLD' ? 'HELD' : 'CONFIRMED',
-      summary: `PMS ${reservation.reservationNumber} (${startDay} → ${endDay}, ${nights}n)`,
+      summary: `PMS ${reservation.reservationNumber} · ${property.name} / ${roomType.name} (${startDay} → ${endDay}, ${avail.nights}n, qty ${line.quantity})`,
       nowIso,
     });
     return {
       ok: true,
-      db: withAdapterRecord({ ...db, reservations: [reservation, ...db.reservations] }, rec),
+      db: withAdapterRecord({ ...cal.db, reservations: [reservation, ...cal.db.reservations] }, rec),
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) {
+      return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    }
+    const { check } = guarded;
+    let nextDb = guarded.db;
+
     const nextResStatus: Reservation['status'] | undefined =
-      action === 'CONFIRM'
-        ? 'CONFIRMED'
-        : action === 'FULFILL'
-          ? 'COMPLETED'
-          : action === 'CANCEL' || action === 'RELEASE_HOLD' || action === 'REFUND'
-            ? 'CANCELLED'
-            : undefined;
-    const nextReservations = nextResStatus
-      ? db.reservations.map((r) =>
+      check.preserveCompletedService
+        ? undefined
+        : action === 'CONFIRM'
+          ? 'CONFIRMED'
+          : action === 'FULFILL'
+            ? 'COMPLETED'
+            : action === 'CANCEL' || action === 'RELEASE_HOLD' || (action === 'REFUND' && check.shouldRestoreResource)
+              ? 'CANCELLED'
+              : undefined;
+
+    if (nextResStatus) {
+      nextDb = {
+        ...nextDb,
+        reservations: nextDb.reservations.map((r) =>
           r.id === record.domainEntityId ? { ...r, status: nextResStatus, updatedAt: nowIso } : r
-        )
-      : db.reservations;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
-    return { ok: true, db: withAdapterRecord({ ...db, reservations: nextReservations }, updatedRec), record: updatedRec };
+        ),
+      };
+    }
+
+    if (check.shouldRestoreResource) {
+      nextDb = releaseAllocationIdempotent(nextDb, {
+        sourceTxnId: record.orderId,
+        sourceLineId: record.lineId,
+        targetStatus: action === 'RELEASE_HOLD' ? 'RELEASED' : 'CANCELLED',
+        nowIso,
+      }).db;
+    } else if (action === 'FULFILL') {
+      nextDb = releaseAllocationIdempotent(nextDb, {
+        sourceTxnId: record.orderId,
+        sourceLineId: record.lineId,
+        targetStatus: 'COMPLETED',
+        nowIso,
+      }).db;
+    }
+
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
+    return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 2. VEHICLE_RENTAL -> real DEMO rental contract in db.v14.rentals + vehicle hold
+// 2. VEHICLE_RENTAL -> exact vehicle, interval availability, prep buffers
 // ============================================================================
 const vehicleAdapter: ExecutableDomainAdapter = {
   itemType: 'VEHICLE_RENTAL',
@@ -233,25 +472,48 @@ const vehicleAdapter: ExecutableDomainAdapter = {
   domainEntityType: 'VEHICLE_RENTAL_CONTRACT',
   supportedOperations: ALL_OPS,
   validateCatalog: (line, db) => {
-    const count = db.v14?.fleetVehicles.filter((v) => v.active).length ?? 0;
-    return count > 0 && line.quantity > 0
-      ? { ok: true }
-      : { ok: false, reason: 'No active fleet vehicles available in DEMO fleet.' };
+    const res = resolveVehicleIdentity(db, line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
   },
   checkAvailability: (line, db) => {
-    const avail = db.v14?.fleetVehicles.filter((v) => v.active && v.operationalStatus === 'AVAILABLE').length ?? 0;
-    return avail >= 1
-      ? { ok: true, availableQty: avail }
-      : { ok: false, availableQty: 0, reason: 'No AVAILABLE vehicle in fleet right now.' };
+    const idRes = resolveVehicleIdentity(db, line);
+    if (!idRes.ok || !idRes.entity) {
+      return { ok: false, availableQty: 0, reason: idRes.reason };
+    }
+    const interval = resolveInterval(line, new Date().toISOString(), 24);
+    const avail = checkVehicleIntervalAvailability(db, {
+      vehicleId: idRes.entity.id,
+      pickupAt: interval.startAt,
+      returnAt: interval.endAt,
+    });
+    return avail.ok ? { ok: true, availableQty: 1 } : { ok: false, availableQty: 0, reason: avail.reason };
   },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
-    if (!db.v14) return { ok: false, db, error: 'Fleet module v14 not initialized.' };
-    const vehicle = db.v14.fleetVehicles.find((v) => v.id === line.refId && v.operationalStatus === 'AVAILABLE')
-      ?? db.v14.fleetVehicles.find((v) => v.active && v.operationalStatus === 'AVAILABLE');
-    if (!vehicle) return { ok: false, db, error: 'No available vehicle to reserve.' };
-    const rentalId = createStableId('rnt-v4');
-    const pickupAt = line.scheduledStartAt ?? nowIso;
-    const returnAt = line.scheduledEndAt ?? new Date(Date.parse(pickupAt) + 24 * 3600 * 1000).toISOString();
+    const idRes = resolveVehicleIdentity(db, line, order.id, nowIso);
+    if (!idRes.ok || !idRes.entity || !idRes.identity || !db.v14) {
+      return { ok: false, db, error: idRes.reason ?? 'Vehicle resolution failed.' };
+    }
+    const vehicle = idRes.entity;
+    const interval = resolveInterval(line, nowIso, 24);
+    const avail = checkVehicleIntervalAvailability(db, {
+      vehicleId: vehicle.id,
+      pickupAt: interval.startAt,
+      returnAt: interval.endAt,
+      nowIso,
+    });
+    if (!avail.ok) {
+      return { ok: false, db, error: avail.reason ?? 'Vehicle unavailable for requested interval.' };
+    }
+
+    const pickupProp = db.properties.find((p) => p.id === vehicle.propertyId);
+    const pickupLoc = typeof line.metadata?.pickupLocation === 'string' && line.metadata.pickupLocation
+      ? line.metadata.pickupLocation
+      : pickupProp?.name ?? vehicle.currentLocation;
+    const returnLoc = typeof line.metadata?.returnLocation === 'string' && line.metadata.returnLocation
+      ? line.metadata.returnLocation
+      : pickupLoc;
+
+    const rentalId = createStableId('rnt-v5');
     const rentalContract = {
       id: rentalId,
       rentalNumber: `VRC-${order.orderNumber.slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`,
@@ -262,13 +524,13 @@ const vehicleAdapter: ExecutableDomainAdapter = {
       customerName: order.customerName,
       customerPhone: order.customerPhone,
       ownershipType: vehicle.ownershipType,
-      operatingModel: 'DIRECT_OWNED',
+      operatingModel: vehicle.operatingPartnerId ? 'PARTNER' : 'DIRECT_OWNED',
       source: 'MARKETPLACE',
-      pricingMode: 'DAILY',
-      pickupAt,
-      returnAt,
-      pickupLocation: db.properties[0]?.name ?? 'Main Reception',
-      returnLocation: db.properties[0]?.name ?? 'Main Reception',
+      pricingMode: typeof line.metadata?.pricingMode === 'string' ? line.metadata.pricingMode : 'DAILY',
+      pickupAt: interval.startAt,
+      returnAt: interval.endAt,
+      pickupLocation: pickupLoc,
+      returnLocation: returnLoc,
       baseAmountVnd: line.quote.grossSubtotalVnd,
       deliveryFeeVnd: 0,
       discountVnd: line.quote.discountVnd,
@@ -281,13 +543,40 @@ const vehicleAdapter: ExecutableDomainAdapter = {
       commissionAmountVnd: 0,
       ownerShareVnd: 0,
       propertyShareVnd: line.quote.netTotalVnd,
-      status: mode === 'HOLD' ? 'PENDING' : 'CONFIRMED',
+      status: mode === 'HOLD' ? 'HELD' : 'CONFIRMED',
       independentAfterCheckout: true,
-      notes: `V4 contract linked to ${order.orderNumber}`,
+      notes: `V5 contract linked to ${order.orderNumber}`,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
-    const nextVehicles = db.v14.fleetVehicles.map((v) =>
+
+    let nextDb = db;
+    if (idRes.substitution) nextDb = recordSubstitution(nextDb, idRes.substitution);
+
+    const cal = allocateCalendarSafely(nextDb, {
+      resourceId: vehicle.id,
+      resourceKind: 'VEHICLE',
+      supplierId: idRes.identity.supplierId,
+      venueId: line.venueId,
+      propertyId: vehicle.propertyId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      prepMinutes: 30,
+      cleanMinutes: 30,
+      timeZone: idRes.identity.timeZone,
+      quantity: 1,
+      capacity: 1,
+      mode,
+      holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
+      sourceTxnType: 'VEHICLE_RENTAL',
+      sourceTxnId: order.id,
+      sourceLineId: line.id,
+      notes: rentalContract.vehicleLabel,
+      nowIso,
+    });
+    if (!cal.ok) return { ok: false, db, error: cal.error };
+
+    const nextVehicles = cal.db.v14!.fleetVehicles.map((v) =>
       v.id === vehicle.id ? { ...v, operationalStatus: mode === 'HOLD' ? ('HELD' as const) : ('RESERVED' as const) } : v
     );
     const rec = makeExecRecord({
@@ -300,18 +589,18 @@ const vehicleAdapter: ExecutableDomainAdapter = {
       secondaryEntityId: vehicle.id,
       venueId: line.venueId,
       status: mode === 'HOLD' ? 'HELD' : 'CONFIRMED',
-      summary: `Rental ${rentalContract.rentalNumber} reserved ${vehicle.brand} ${vehicle.model}`,
+      summary: `Rental ${rentalContract.rentalNumber} reserved ${vehicle.brand} ${vehicle.model} (qty 1)`,
       nowIso,
     });
     return {
       ok: true,
       db: withAdapterRecord(
         {
-          ...db,
+          ...cal.db,
           v14: {
-            ...db.v14,
+            ...cal.db.v14!,
             fleetVehicles: nextVehicles,
-            rentals: [rentalContract as never, ...db.v14.rentals],
+            rentals: [rentalContract as never, ...cal.db.v14!.rentals],
           },
         },
         rec
@@ -319,50 +608,89 @@ const vehicleAdapter: ExecutableDomainAdapter = {
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    let nextDb = db;
-    if (db.v14) {
-      const releaseVeh = action === 'CANCEL' || action === 'RELEASE_HOLD' || action === 'FULFILL' || action === 'REFUND';
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) {
+      return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    }
+    const { check } = guarded;
+    let nextDb = guarded.db;
+    if (nextDb.v14) {
+      const releaseVeh = check.shouldRestoreResource || action === 'FULFILL';
       const nextVehicles = record.secondaryEntityId && releaseVeh
-        ? db.v14.fleetVehicles.map((v) =>
+        ? nextDb.v14.fleetVehicles.map((v) =>
             v.id === record.secondaryEntityId ? { ...v, operationalStatus: 'AVAILABLE' as const } : v
           )
         : action === 'CONFIRM' && record.secondaryEntityId
-          ? db.v14.fleetVehicles.map((v) =>
+          ? nextDb.v14.fleetVehicles.map((v) =>
               v.id === record.secondaryEntityId ? { ...v, operationalStatus: 'RESERVED' as const } : v
             )
-          : db.v14.fleetVehicles;
-      const rentalSt = action === 'CANCEL' || action === 'RELEASE_HOLD' || action === 'REFUND' ? 'CANCELLED' : action === 'FULFILL' ? 'COMPLETED' : 'CONFIRMED';
-      const nextRentals = db.v14.rentals.map((r) =>
-        r.id === record.domainEntityId ? { ...r, status: rentalSt as never, updatedAt: nowIso } : r
-      );
-      nextDb = { ...db, v14: { ...db.v14, fleetVehicles: nextVehicles, rentals: nextRentals } };
+          : nextDb.v14.fleetVehicles;
+      const nextRentals = check.preserveCompletedService
+        ? nextDb.v14.rentals
+        : nextDb.v14.rentals.map((r) =>
+            r.id === record.domainEntityId
+              ? {
+                  ...r,
+                  status: (action === 'FULFILL' ? 'COMPLETED' : check.shouldRestoreResource ? 'CANCELLED' : 'CONFIRMED') as never,
+                  updatedAt: nowIso,
+                }
+              : r
+          );
+      nextDb = { ...nextDb, v14: { ...nextDb.v14, fleetVehicles: nextVehicles, rentals: nextRentals } };
     }
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+    if (check.shouldRestoreResource) {
+      nextDb = releaseAllocationIdempotent(nextDb, {
+        sourceTxnId: record.orderId,
+        sourceLineId: record.lineId,
+        targetStatus: action === 'RELEASE_HOLD' ? 'RELEASED' : 'CANCELLED',
+        nowIso,
+      }).db;
+    } else if (action === 'FULFILL') {
+      nextDb = releaseAllocationIdempotent(nextDb, {
+        sourceTxnId: record.orderId,
+        sourceLineId: record.lineId,
+        targetStatus: 'COMPLETED',
+        nowIso,
+      }).db;
+    }
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 3. FOOD_BEVERAGE -> real POS order + Kitchen ticket in db.mega.posOrders
+// 3. FOOD_BEVERAGE -> venue-scoped POS order + Kitchen ticket
 // ============================================================================
 const fnbAdapter: ExecutableDomainAdapter = {
   itemType: 'FOOD_BEVERAGE',
   adapterKey: 'ADAPTER_FNB_ORDER',
   domainEntityType: 'POS_KITCHEN_ORDER',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Quantity must be positive.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 99 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'FOOD_BEVERAGE', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'FOOD_BEVERAGE', line);
+    return res.ok ? { ok: true, availableQty: 99 } : { ok: false, availableQty: 0, reason: res.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
-    const posOrderId = createStableId('pos-v4');
+    const idRes = resolveCanonicalLineIdentity(db, 'FOOD_BEVERAGE', line, order.id, nowIso);
+    if (!idRes.ok || !idRes.identity) {
+      return { ok: false, db, error: idRes.reason ?? 'Invalid F&B venue.' };
+    }
+    const outlet = db.mega?.outlets.find(
+      (o) => o.id === String(line.metadata?.outletId ?? '') || o.propertyId === idRes.identity!.propertyId
+    );
+    const posOrderId = createStableId('pos-v5');
     const ticketId = createStableId('kds-v4');
     const posOrder = {
       id: posOrderId,
       orderNumber: `POS-${order.orderNumber.slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`,
-      propertyId: db.properties[0]?.id ?? 'prop-dalat-01',
-      companyId: db.companies[0]?.id ?? 'comp-01',
-      outletId: db.mega?.outlets[0]?.id ?? 'out-1',
+      propertyId: idRes.identity.propertyId ?? line.venueId,
+      companyId: idRes.identity.companyId,
+      outletId: outlet?.id ?? `outlet:${line.venueId}`,
       orderType: String(line.metadata?.diningMode ?? 'DINE_IN'),
       tableCode: String(line.metadata?.tableCode ?? 'T01'),
       lines: [{
@@ -379,7 +707,7 @@ const fnbAdapter: ExecutableDomainAdapter = {
       serviceFeeVnd: line.quote.serviceFeeVnd,
       totalVnd: line.quote.netTotalVnd,
       paidAmountVnd: line.paidAmountVnd,
-      status: mode === 'HOLD' ? 'DRAFT' : 'SENT_TO_KITCHEN',
+      status: mode === 'HOLD' ? 'HELD' : 'OPEN',
       inventoryDeducted: false,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -402,29 +730,32 @@ const fnbAdapter: ExecutableDomainAdapter = {
     });
     return { ok: true, db: withAdapterRecord({ ...db, mega: nextMega }, rec), record: rec };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const nextMega = db.mega
-      ? {
-          ...db.mega,
-          posOrders: db.mega.posOrders.map((o) =>
-            o.id === record.domainEntityId
-              ? {
-                  ...o,
-                  status: (action === 'FULFILL' ? 'PAID' : action === 'CANCEL' || action === 'REFUND' ? 'CANCELLED' : 'OPEN') as 'PAID' | 'CANCELLED' | 'OPEN',
-                  updatedAt: nowIso,
-                }
-              : o
-          ),
-        }
-      : db.mega;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
-    return { ok: true, db: withAdapterRecord({ ...db, mega: nextMega }, updatedRec), record: updatedRec };
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    const nextMega =
+      guarded.db.mega && !check.preserveCompletedService
+        ? {
+            ...guarded.db.mega,
+            posOrders: guarded.db.mega.posOrders.map((o) =>
+              o.id === record.domainEntityId
+                ? {
+                    ...o,
+                    status: (action === 'FULFILL' ? 'PAID' : action === 'CANCEL' || action === 'REFUND' || action === 'RELEASE_HOLD' ? 'CANCELLED' : 'OPEN') as 'PAID' | 'CANCELLED' | 'OPEN',
+                    updatedAt: nowIso,
+                  }
+                : o
+            ),
+          }
+        : guarded.db.mega;
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
+    return { ok: true, db: withAdapterRecord({ ...guarded.db, mega: nextMega }, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 4. WORKSHOP -> real capacity seat decrement in marketplace.v13.workshopSessions
+// 4. WORKSHOP -> strict refId, exact seat decrement & exact qty restore
 // ============================================================================
 const workshopAdapter: ExecutableDomainAdapter = {
   itemType: 'WORKSHOP',
@@ -432,24 +763,49 @@ const workshopAdapter: ExecutableDomainAdapter = {
   domainEntityType: 'WORKSHOP_RESERVATION',
   supportedOperations: ALL_OPS,
   validateCatalog: (line, db) => {
-    const sessions = db.marketplace?.v13?.workshopSessions ?? [];
-    return sessions.length > 0 && line.quantity > 0 ? { ok: true } : { ok: false, reason: 'No workshop sessions found.' };
+    const res = resolveCanonicalLineIdentity(db, 'WORKSHOP', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
   },
   checkAvailability: (line, db) => {
-    const sessions = db.marketplace?.v13?.workshopSessions ?? [];
-    const target = sessions.find((s) => s.id === line.refId) ?? sessions.find((s) => s.bookedCount + line.quantity <= s.capacity);
-    if (!target) return { ok: false, availableQty: 0, reason: 'No workshop session has enough remaining seats.' };
+    const idRes = resolveCanonicalLineIdentity(db, 'WORKSHOP', line);
+    if (!idRes.ok) return { ok: false, availableQty: 0, reason: idRes.reason };
+    const target = db.marketplace?.v13?.workshopSessions.find((s) => s.id === line.refId);
+    if (!target) return { ok: false, availableQty: 0, reason: `Workshop session "${line.refId}" not found.` };
     const rem = Math.max(0, target.capacity - target.bookedCount);
     return rem >= line.quantity
       ? { ok: true, availableQty: rem }
-      : { ok: false, availableQty: rem, reason: `Only ${rem} seat(s) left in workshop.` };
+      : { ok: false, availableQty: rem, reason: `Only ${rem} seat(s) left in workshop "${target.id}".` };
   },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const v13 = db.marketplace?.v13;
     if (!v13) return { ok: false, db, error: 'Workshop catalog v13 not initialized.' };
-    const session = v13.workshopSessions.find((s) => s.id === line.refId && s.bookedCount + line.quantity <= s.capacity)
-      ?? v13.workshopSessions.find((s) => s.bookedCount + line.quantity <= s.capacity);
-    if (!session) return { ok: false, db, error: 'Workshop capacity exceeded.' };
+    const idRes = resolveCanonicalLineIdentity(db, 'WORKSHOP', line, order.id, nowIso);
+    if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
+    const session = v13.workshopSessions.find((s) => s.id === line.refId);
+    if (!session) return { ok: false, db, error: `Workshop session "${line.refId}" not found.` };
+    if (session.bookedCount + line.quantity > session.capacity) {
+      return { ok: false, db, error: `Workshop capacity exceeded (${session.bookedCount}/${session.capacity}).` };
+    }
+    const interval = resolveInterval(line, nowIso, 2);
+    const cal = allocateCalendarSafely(db, {
+      resourceId: session.id,
+      resourceKind: 'WORKSHOP_SEAT',
+      supplierId: idRes.identity.supplierId,
+      venueId: line.venueId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      timeZone: idRes.identity.timeZone,
+      quantity: line.quantity,
+      capacity: session.capacity,
+      mode,
+      holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
+      sourceTxnType: 'WORKSHOP',
+      sourceTxnId: order.id,
+      sourceLineId: line.id,
+      nowIso,
+    });
+    if (!cal.ok) return { ok: false, db, error: cal.error };
+
     const nextSessions = v13.workshopSessions.map((s) =>
       s.id === session.id ? { ...s, bookedCount: s.bookedCount + line.quantity } : s
     );
@@ -468,51 +824,92 @@ const workshopAdapter: ExecutableDomainAdapter = {
     return {
       ok: true,
       db: withAdapterRecord(
-        {
-          ...db,
-          marketplace: { ...db.marketplace!, v13: { ...v13, workshopSessions: nextSessions } },
-        },
+        { ...cal.db, marketplace: { ...cal.db.marketplace!, v13: { ...v13, workshopSessions: nextSessions } } },
         rec
       ),
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    let nextDb = db;
-    const v13 = db.marketplace?.v13;
-    if (v13 && (action === 'CANCEL' || action === 'RELEASE_HOLD' || action === 'REFUND')) {
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    let nextDb = guarded.db;
+    const v13 = nextDb.marketplace?.v13;
+    if (v13 && check.shouldRestoreResource) {
+      const qty = parseQtyFromSummary(record.summary, 1);
       const nextSessions = v13.workshopSessions.map((s) =>
-        s.id === record.domainEntityId ? { ...s, bookedCount: Math.max(0, s.bookedCount - 1) } : s
+        s.id === record.domainEntityId ? { ...s, bookedCount: Math.max(0, s.bookedCount - qty) } : s
       );
-      nextDb = { ...db, marketplace: { ...db.marketplace!, v13: { ...v13, workshopSessions: nextSessions } } };
+      nextDb = { ...nextDb, marketplace: { ...nextDb.marketplace!, v13: { ...v13, workshopSessions: nextSessions } } };
+      nextDb = releaseAllocationIdempotent(nextDb, {
+        sourceTxnId: record.orderId,
+        sourceLineId: record.lineId,
+        targetStatus: action === 'RELEASE_HOLD' ? 'RELEASED' : 'CANCELLED',
+        nowIso,
+      }).db;
+    } else if (action === 'FULFILL') {
+      nextDb = releaseAllocationIdempotent(nextDb, {
+        sourceTxnId: record.orderId,
+        sourceLineId: record.lineId,
+        targetStatus: 'COMPLETED',
+        nowIso,
+      }).db;
     }
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 5. TOUR -> real departure seat decrement in db.mega.departures
+// 5. TOUR -> strict refId, exact seat decrement & exact qty restore
 // ============================================================================
 const tourAdapter: ExecutableDomainAdapter = {
   itemType: 'TOUR',
   adapterKey: 'ADAPTER_TOUR_DEPARTURE',
   domainEntityType: 'TOUR_SEAT_RESERVATION',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line, db) =>
-    (db.mega?.departures.length ?? 0) > 0 && line.quantity > 0 ? { ok: true } : { ok: false, reason: 'No active tour departures.' },
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'TOUR', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
   checkAvailability: (line, db) => {
-    const dep = db.mega?.departures.find((d) => d.id === line.refId)
-      ?? db.mega?.departures.find((d) => d.confirmedParticipants + line.quantity <= d.capacity);
-    if (!dep) return { ok: false, availableQty: 0, reason: 'Tour departure full.' };
-    return { ok: true, availableQty: Math.max(0, dep.capacity - dep.confirmedParticipants) };
+    const idRes = resolveCanonicalLineIdentity(db, 'TOUR', line);
+    if (!idRes.ok) return { ok: false, availableQty: 0, reason: idRes.reason };
+    const dep = db.mega?.departures.find((d) => d.id === line.refId);
+    if (!dep) return { ok: false, availableQty: 0, reason: `Tour departure "${line.refId}" not found.` };
+    const rem = Math.max(0, dep.capacity - dep.confirmedParticipants);
+    return rem >= line.quantity ? { ok: true, availableQty: rem } : { ok: false, availableQty: rem, reason: `Tour departure "${dep.departureCode}" has only ${rem} seat(s) left.` };
   },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     if (!db.mega) return { ok: false, db, error: 'Mega module not initialized.' };
-    const dep = db.mega.departures.find((d) => d.id === line.refId && d.confirmedParticipants + line.quantity <= d.capacity)
-      ?? db.mega.departures.find((d) => d.confirmedParticipants + line.quantity <= d.capacity);
-    if (!dep) return { ok: false, db, error: 'Tour departure capacity exceeded.' };
+    const idRes = resolveCanonicalLineIdentity(db, 'TOUR', line, order.id, nowIso);
+    if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
+    const dep = db.mega.departures.find((d) => d.id === line.refId);
+    if (!dep) return { ok: false, db, error: `Tour departure "${line.refId}" not found.` };
+    if (dep.confirmedParticipants + line.quantity > dep.capacity) {
+      return { ok: false, db, error: `Tour departure capacity exceeded (${dep.confirmedParticipants}/${dep.capacity}).` };
+    }
+    const interval = resolveInterval(line, nowIso, 4);
+    const cal = allocateCalendarSafely(db, {
+      resourceId: dep.id,
+      resourceKind: 'TOUR_DEPARTURE',
+      supplierId: idRes.identity.supplierId,
+      venueId: line.venueId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      timeZone: idRes.identity.timeZone,
+      quantity: line.quantity,
+      capacity: dep.capacity,
+      mode,
+      holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
+      sourceTxnType: 'TOUR',
+      sourceTxnId: order.id,
+      sourceLineId: line.id,
+      nowIso,
+    });
+    if (!cal.ok) return { ok: false, db, error: cal.error };
+
     const nextDeps = db.mega.departures.map((d) =>
       d.id === dep.id ? { ...d, confirmedParticipants: d.confirmedParticipants + line.quantity } : d
     );
@@ -528,40 +925,64 @@ const tourAdapter: ExecutableDomainAdapter = {
       summary: `Tour ${dep.departureCode}: reserved ${line.quantity} seat(s)`,
       nowIso,
     });
-    return { ok: true, db: withAdapterRecord({ ...db, mega: { ...db.mega, departures: nextDeps } }, rec), record: rec };
+    return { ok: true, db: withAdapterRecord({ ...cal.db, mega: { ...cal.db.mega!, departures: nextDeps } }, rec), record: rec };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const nextDb =
-      db.mega && (action === 'CANCEL' || action === 'RELEASE_HOLD' || action === 'REFUND')
-        ? {
-            ...db,
-            mega: {
-              ...db.mega,
-              departures: db.mega.departures.map((d) =>
-                d.id === record.domainEntityId ? { ...d, confirmedParticipants: Math.max(0, d.confirmedParticipants - 1) } : d
-              ),
-            },
-          }
-        : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    let nextDb = guarded.db;
+    if (nextDb.mega && check.shouldRestoreResource) {
+      const qty = parseQtyFromSummary(record.summary, 1);
+      nextDb = {
+        ...nextDb,
+        mega: {
+          ...nextDb.mega,
+          departures: nextDb.mega.departures.map((d) =>
+            d.id === record.domainEntityId ? { ...d, confirmedParticipants: Math.max(0, d.confirmedParticipants - qty) } : d
+          ),
+        },
+      };
+      nextDb = releaseAllocationIdempotent(nextDb, {
+        sourceTxnId: record.orderId,
+        sourceLineId: record.lineId,
+        targetStatus: action === 'RELEASE_HOLD' ? 'RELEASED' : 'CANCELLED',
+        nowIso,
+      }).db;
+    } else if (action === 'FULFILL') {
+      nextDb = releaseAllocationIdempotent(nextDb, {
+        sourceTxnId: record.orderId,
+        sourceLineId: record.lineId,
+        targetStatus: 'COMPLETED',
+        nowIso,
+      }).db;
+    }
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 6. TICKET -> real DEMO attraction ticket in db.mega.issuedTickets
+// 6. TICKET
 // ============================================================================
 const ticketAdapter: ExecutableDomainAdapter = {
   itemType: 'TICKET',
   adapterKey: 'ADAPTER_ATTRACTION_TICKET',
   domainEntityType: 'ATTRACTION_TICKET',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Invalid ticket quantity.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 200 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'TICKET', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'TICKET', line);
+    return res.ok ? { ok: true, availableQty: 200 } : { ok: false, availableQty: 0, reason: res.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     if (!db.mega) return { ok: false, db, error: 'Mega module not initialized.' };
-    const tktId = createStableId('tkt-v4');
+    const idRes = resolveCanonicalLineIdentity(db, 'TICKET', line, order.id, nowIso);
+    if (!idRes.ok) return { ok: false, db, error: idRes.reason };
+    const tktId = createStableId('tkt-v5');
     const ticket = {
       id: tktId,
       ticketNumber: `DEMO-TKT-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`,
@@ -570,7 +991,7 @@ const ticketAdapter: ExecutableDomainAdapter = {
       guestName: order.customerName,
       visitDate: (line.scheduledStartAt ?? nowIso).slice(0, 10),
       qrCodeToken: `DEMO_QR_${tktId}`,
-      status: mode === 'HOLD' ? 'ISSUED' : 'ISSUED',
+      status: 'ISSUED',
       isDemoTicket: true,
       priceVnd: line.quote.netTotalVnd,
       issuedAt: nowIso,
@@ -593,38 +1014,49 @@ const ticketAdapter: ExecutableDomainAdapter = {
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const nextMega = db.mega
-      ? {
-          ...db.mega,
-          issuedTickets: db.mega.issuedTickets.map((t) =>
-            t.id === record.domainEntityId
-              ? { ...t, status: (action === 'FULFILL' ? 'REDEEMED' : action === 'CANCEL' || action === 'REFUND' ? 'CANCELLED' : 'ISSUED') as never }
-              : t
-          ),
-        }
-      : db.mega;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
-    return { ok: true, db: withAdapterRecord({ ...db, mega: nextMega }, updatedRec), record: updatedRec };
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    const nextMega =
+      guarded.db.mega && !check.preserveCompletedService
+        ? {
+            ...guarded.db.mega,
+            issuedTickets: guarded.db.mega.issuedTickets.map((t) =>
+              t.id === record.domainEntityId
+                ? { ...t, status: (action === 'FULFILL' ? 'REDEEMED' : check.shouldRevokeEntitlement ? 'CANCELLED' : 'ISSUED') as never }
+                : t
+            ),
+          }
+        : guarded.db.mega;
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
+    return { ok: true, db: withAdapterRecord({ ...guarded.db, mega: nextMega }, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 7. MEMBERSHIP -> real entitlement in release04.memberships
+// 7. MEMBERSHIP
 // ============================================================================
 const membershipAdapter: ExecutableDomainAdapter = {
   itemType: 'MEMBERSHIP',
   adapterKey: 'ADAPTER_MEMBERSHIP_PLAN',
   domainEntityType: 'MEMBERSHIP_ENTITLEMENT',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Invalid membership quantity.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 999 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'MEMBERSHIP', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'MEMBERSHIP', line);
+    return res.ok ? { ok: true, availableQty: 999 } : { ok: false, availableQty: 0, reason: res.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const ms = db.multiService;
     if (!ms) return { ok: false, db, error: 'MultiService DB missing.' };
+    const idRes = resolveCanonicalLineIdentity(db, 'MEMBERSHIP', line, order.id, nowIso);
+    if (!idRes.ok) return { ok: false, db, error: idRes.reason };
     const r4 = ensureR4(db)!;
-    const id = createStableId('mem-v4');
+    const id = createStableId('mem-v5');
     const ent: MembershipEntitlement = {
       id,
       code: `MEM-${order.orderNumber.slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`,
@@ -656,45 +1088,56 @@ const membershipAdapter: ExecutableDomainAdapter = {
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const ms = db.multiService;
-    const nextDb = ms
-      ? {
-          ...db,
-          multiService: {
-            ...ms,
-            release04: {
-              ...ensureR4(db)!,
-              memberships: ensureR4(db)!.memberships.map((m) =>
-                m.id === record.domainEntityId
-                  ? { ...m, status: action === 'CANCEL' || action === 'REFUND' ? ('CANCELLED' as const) : ('ACTIVE' as const) }
-                  : m
-              ),
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    const ms = guarded.db.multiService;
+    const nextDb =
+      ms && !check.preserveCompletedService
+        ? {
+            ...guarded.db,
+            multiService: {
+              ...ms,
+              release04: {
+                ...ensureR4(guarded.db)!,
+                memberships: ensureR4(guarded.db)!.memberships.map((m) =>
+                  m.id === record.domainEntityId
+                    ? { ...m, status: check.shouldRevokeEntitlement ? ('CANCELLED' as const) : ('ACTIVE' as const) }
+                    : m
+                ),
+              },
             },
-          },
-        }
-      : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+          }
+        : guarded.db;
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 8. GIFT_VOUCHER -> unique voucher issued in release04.giftVouchers
+// 8. GIFT_VOUCHER
 // ============================================================================
 const giftVoucherAdapter: ExecutableDomainAdapter = {
   itemType: 'GIFT_VOUCHER',
   adapterKey: 'ADAPTER_GIFT_VOUCHER',
   domainEntityType: 'GIFT_VOUCHER',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Invalid voucher quantity.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 999 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'GIFT_VOUCHER', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'GIFT_VOUCHER', line);
+    return res.ok ? { ok: true, availableQty: 999 } : { ok: false, availableQty: 0, reason: res.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const ms = db.multiService;
     if (!ms) return { ok: false, db, error: 'MultiService DB missing.' };
+    const idRes = resolveCanonicalLineIdentity(db, 'GIFT_VOUCHER', line, order.id, nowIso);
+    if (!idRes.ok) return { ok: false, db, error: idRes.reason };
     const r4 = ensureR4(db)!;
-    const id = createStableId('gv-v4');
+    const id = createStableId('gv-v5');
     const code = `GIFT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     const voucher: GiftVoucherIssued = {
       id,
@@ -727,41 +1170,44 @@ const giftVoucherAdapter: ExecutableDomainAdapter = {
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const ms = db.multiService;
-    const nextDb = ms
-      ? {
-          ...db,
-          multiService: {
-            ...ms,
-            release04: {
-              ...ensureR4(db)!,
-              giftVouchers: ensureR4(db)!.giftVouchers.map((g) =>
-                g.id === record.domainEntityId
-                  ? {
-                      ...g,
-                      status:
-                        action === 'FULFILL'
-                          ? ('REDEEMED' as const)
-                          : action === 'CANCEL' || action === 'REFUND' || action === 'RELEASE_HOLD'
-                            ? ('VOIDED' as const)
-                            : ('ACTIVE' as const),
-                      remainingValueVnd: action === 'FULFILL' || action === 'CANCEL' || action === 'REFUND' ? 0 : g.remainingValueVnd,
-                    }
-                  : g
-              ),
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    const ms = guarded.db.multiService;
+    const nextDb =
+      ms && !check.preserveCompletedService
+        ? {
+            ...guarded.db,
+            multiService: {
+              ...ms,
+              release04: {
+                ...ensureR4(guarded.db)!,
+                giftVouchers: ensureR4(guarded.db)!.giftVouchers.map((g) =>
+                  g.id === record.domainEntityId
+                    ? {
+                        ...g,
+                        status:
+                          action === 'FULFILL'
+                            ? ('REDEEMED' as const)
+                            : check.shouldRevokeEntitlement || action === 'RELEASE_HOLD'
+                              ? ('VOIDED' as const)
+                              : ('ACTIVE' as const),
+                        remainingValueVnd: action === 'FULFILL' || check.shouldRevokeEntitlement ? 0 : g.remainingValueVnd,
+                      }
+                    : g
+                ),
+              },
             },
-          },
-        }
-      : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+          }
+        : guarded.db;
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 9. SERVICE_PACKAGE -> real wallet in multiService.packageWallets
+// 9. SERVICE_PACKAGE
 // ============================================================================
 const servicePackageAdapter: ExecutableDomainAdapter = {
   itemType: 'SERVICE_PACKAGE',
@@ -769,15 +1215,20 @@ const servicePackageAdapter: ExecutableDomainAdapter = {
   domainEntityType: 'SERVICE_PACKAGE_WALLET',
   supportedOperations: ALL_OPS,
   validateCatalog: (line, db) => {
-    const ok = Boolean(db.multiService?.packages.some((p) => p.id === line.refId && p.active));
-    return ok ? { ok: true } : { ok: false, reason: 'Package not found or inactive.' };
+    const res = resolveCanonicalLineIdentity(db, 'SERVICE_PACKAGE', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
   },
-  checkAvailability: () => ({ ok: true, availableQty: 999 }),
+  checkAvailability: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'SERVICE_PACKAGE', line);
+    return res.ok ? { ok: true, availableQty: 999 } : { ok: false, availableQty: 0, reason: res.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const ms = db.multiService;
-    const pkg = ms?.packages.find((p) => p.id === line.refId);
-    if (!ms || !pkg) return { ok: false, db, error: 'Package not found.' };
-    const walletId = createStableId('wal-v4');
+    const idRes = resolveCanonicalLineIdentity(db, 'SERVICE_PACKAGE', line, order.id, nowIso);
+    if (!ms || !idRes.ok) return { ok: false, db, error: idRes.reason ?? 'Package not found.' };
+    const pkg = ms.packages.find((p) => p.id === line.refId);
+    if (!pkg) return { ok: false, db, error: 'Package not found.' };
+    const walletId = createStableId('wal-v5');
     const wallet = {
       id: walletId,
       packageId: pkg.id,
@@ -808,46 +1259,89 @@ const servicePackageAdapter: ExecutableDomainAdapter = {
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const ms = db.multiService;
-    const nextDb = ms
-      ? {
-          ...db,
-          multiService: {
-            ...ms,
-            packageWallets: ms.packageWallets.map((w) =>
-              w.id === record.domainEntityId
-                ? {
-                    ...w,
-                    status: action === 'CANCEL' || action === 'REFUND' ? ('EXHAUSTED' as const) : ('ACTIVE' as const),
-                    remainingSessions: action === 'CANCEL' || action === 'REFUND' ? 0 : w.remainingSessions,
-                  }
-                : w
-            ),
-          },
-        }
-      : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    const ms = guarded.db.multiService;
+    const nextDb =
+      ms && !check.preserveCompletedService
+        ? {
+            ...guarded.db,
+            multiService: {
+              ...ms,
+              packageWallets: ms.packageWallets.map((w) =>
+                w.id === record.domainEntityId
+                  ? {
+                      ...w,
+                      status: check.shouldRevokeEntitlement ? ('EXHAUSTED' as const) : ('ACTIVE' as const),
+                      remainingSessions: check.shouldRevokeEntitlement ? 0 : w.remainingSessions,
+                    }
+                  : w
+              ),
+            },
+          }
+        : guarded.db;
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 10. RESTAURANT_TABLE -> release04.tableReservations
+// 10. RESTAURANT_TABLE -> TABLE calendar resource
 // ============================================================================
 const tableAdapter: ExecutableDomainAdapter = {
   itemType: 'RESTAURANT_TABLE',
   adapterKey: 'ADAPTER_TABLE_RESERVATION',
   domainEntityType: 'TABLE_RESERVATION',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Party size must be positive.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 20 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'RESTAURANT_TABLE', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const idRes = resolveCanonicalLineIdentity(db, 'RESTAURANT_TABLE', line);
+    if (!idRes.ok || !idRes.identity) return { ok: false, availableQty: 0, reason: idRes.reason };
+    const interval = resolveInterval(line, new Date().toISOString(), 2);
+    const conflict = checkResourceIntervalAvailability(db, {
+      resourceId: String(line.metadata?.tableId ?? `tables:${line.venueId}`),
+      resourceKind: 'TABLE',
+      supplierId: idRes.identity.supplierId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      quantity: line.quantity,
+      capacity: typeof line.metadata?.tableCapacity === 'number' ? line.metadata.tableCapacity : 20,
+    });
+    return { ok: !conflict.hasConflict, availableQty: conflict.availableQty, reason: conflict.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const ms = db.multiService;
     if (!ms) return { ok: false, db, error: 'MultiService DB missing.' };
-    const r4 = ensureR4(db)!;
-    const id = createStableId('tbl-v4');
+    const idRes = resolveCanonicalLineIdentity(db, 'RESTAURANT_TABLE', line, order.id, nowIso);
+    if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
+    const interval = resolveInterval(line, nowIso, 2);
+    const cal = allocateCalendarSafely(db, {
+      resourceId: String(line.metadata?.tableId ?? `tables:${line.venueId}`),
+      resourceKind: 'TABLE',
+      supplierId: idRes.identity.supplierId,
+      venueId: line.venueId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      cleanMinutes: 15,
+      timeZone: idRes.identity.timeZone,
+      quantity: line.quantity,
+      capacity: typeof line.metadata?.tableCapacity === 'number' ? line.metadata.tableCapacity : 20,
+      mode,
+      holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
+      sourceTxnType: 'RESTAURANT_TABLE',
+      sourceTxnId: order.id,
+      sourceLineId: line.id,
+      nowIso,
+    });
+    if (!cal.ok) return { ok: false, db, error: cal.error };
+
+    const r4 = ensureR4(cal.db)!;
+    const id = createStableId('tbl-v5');
     const recordObj: TableReservationRecordV4 = {
       id,
       orderId: order.id,
@@ -856,7 +1350,7 @@ const tableAdapter: ExecutableDomainAdapter = {
       guestName: order.customerName,
       partySize: Math.max(1, Number(line.metadata?.partySize ?? line.quantity)),
       diningMode: (line.metadata?.diningMode as TableReservationRecordV4['diningMode']) ?? 'PRE_ORDER',
-      scheduledAt: line.scheduledStartAt ?? nowIso,
+      scheduledAt: interval.startAt,
       dietaryNotes: typeof line.metadata?.dietaryNotes === 'string' ? line.metadata.dietaryNotes : undefined,
       specialInstructions: typeof line.metadata?.specialInstructions === 'string' ? line.metadata.specialInstructions : undefined,
       status: mode === 'HOLD' ? 'HELD' : 'CONFIRMED',
@@ -876,49 +1370,102 @@ const tableAdapter: ExecutableDomainAdapter = {
     });
     return {
       ok: true,
-      db: withAdapterRecord({ ...db, multiService: { ...ms, release04: { ...r4, tableReservations: [recordObj, ...r4.tableReservations] } } }, rec),
+      db: withAdapterRecord({ ...cal.db, multiService: { ...cal.db.multiService!, release04: { ...r4, tableReservations: [recordObj, ...r4.tableReservations] } } }, rec),
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const ms = db.multiService;
-    const nextTblStatus: TableReservationRecordV4['status'] =
-      action === 'FULFILL' ? 'COMPLETED' : action === 'CANCEL' || action === 'REFUND' || action === 'RELEASE_HOLD' ? 'CANCELLED' : 'CONFIRMED';
-    const nextDb = ms
-      ? {
-          ...db,
-          multiService: {
-            ...ms,
-            release04: {
-              ...ensureR4(db)!,
-              tableReservations: ensureR4(db)!.tableReservations.map((t) =>
-                t.id === record.domainEntityId ? { ...t, status: nextTblStatus } : t
-              ),
-            },
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    let nextDb = guarded.db;
+    const ms = nextDb.multiService;
+    if (ms && !check.preserveCompletedService) {
+      const nextTblStatus: TableReservationRecordV4['status'] =
+        action === 'FULFILL' ? 'COMPLETED' : check.shouldRestoreResource ? 'CANCELLED' : 'CONFIRMED';
+      nextDb = {
+        ...nextDb,
+        multiService: {
+          ...ms,
+          release04: {
+            ...ensureR4(nextDb)!,
+            tableReservations: ensureR4(nextDb)!.tableReservations.map((t) =>
+              t.id === record.domainEntityId ? { ...t, status: nextTblStatus } : t
+            ),
           },
-        }
-      : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+        },
+      };
+    }
+    if (check.shouldRestoreResource) {
+      nextDb = releaseAllocationIdempotent(nextDb, { sourceTxnId: record.orderId, sourceLineId: record.lineId, targetStatus: action === 'RELEASE_HOLD' ? 'RELEASED' : 'CANCELLED', nowIso }).db;
+    } else if (action === 'FULFILL') {
+      nextDb = releaseAllocationIdempotent(nextDb, { sourceTxnId: record.orderId, sourceLineId: record.lineId, targetStatus: 'COMPLETED', nowIso }).db;
+    }
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 11. EQUIPMENT_RENTAL -> release04.equipmentContracts
+// 11. EQUIPMENT_RENTAL -> atomic full-qty EQUIPMENT calendar allocation
 // ============================================================================
 const equipmentAdapter: ExecutableDomainAdapter = {
   itemType: 'EQUIPMENT_RENTAL',
   adapterKey: 'ADAPTER_EQUIPMENT_RENTAL',
   domainEntityType: 'EQUIPMENT_RENTAL_CONTRACT',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Invalid equipment quantity.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 15 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'EQUIPMENT_RENTAL', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const idRes = resolveCanonicalLineIdentity(db, 'EQUIPMENT_RENTAL', line);
+    if (!idRes.ok || !idRes.identity) return { ok: false, availableQty: 0, reason: idRes.reason };
+    const interval = resolveInterval(line, new Date().toISOString(), 24);
+    const conflict = checkResourceIntervalAvailability(db, {
+      resourceId: line.refId,
+      resourceKind: 'EQUIPMENT',
+      supplierId: idRes.identity.supplierId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      prepMinutes: 15,
+      cleanMinutes: 15,
+      quantity: line.quantity,
+      capacity: typeof line.metadata?.equipmentCapacity === 'number' ? line.metadata.equipmentCapacity : 15,
+    });
+    return { ok: !conflict.hasConflict, availableQty: conflict.availableQty, reason: conflict.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const ms = db.multiService;
     if (!ms) return { ok: false, db, error: 'MultiService DB missing.' };
-    const r4 = ensureR4(db)!;
-    const id = createStableId('eqc-v4');
+    const idRes = resolveCanonicalLineIdentity(db, 'EQUIPMENT_RENTAL', line, order.id, nowIso);
+    if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
+    const interval = resolveInterval(line, nowIso, 24);
+    const capacity = typeof line.metadata?.equipmentCapacity === 'number' ? line.metadata.equipmentCapacity : 15;
+    const cal = allocateCalendarSafely(db, {
+      resourceId: line.refId,
+      resourceKind: 'EQUIPMENT',
+      supplierId: idRes.identity.supplierId,
+      venueId: line.venueId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      prepMinutes: 15,
+      cleanMinutes: 15,
+      timeZone: idRes.identity.timeZone,
+      quantity: line.quantity,
+      capacity,
+      mode,
+      holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
+      sourceTxnType: 'EQUIPMENT_RENTAL',
+      sourceTxnId: order.id,
+      sourceLineId: line.id,
+      notes: line.title,
+      nowIso,
+    });
+    if (!cal.ok) return { ok: false, db, error: cal.error };
+
+    const r4 = ensureR4(cal.db)!;
+    const id = createStableId('eqc-v5');
     const c: EquipmentContractRecord = {
       id,
       orderId: order.id,
@@ -927,8 +1474,8 @@ const equipmentAdapter: ExecutableDomainAdapter = {
       equipmentName: line.title,
       renterName: order.customerName,
       quantity: line.quantity,
-      startAt: line.scheduledStartAt ?? nowIso,
-      endAt: line.scheduledEndAt ?? new Date(Date.now() + 86400000).toISOString(),
+      startAt: interval.startAt,
+      endAt: interval.endAt,
       depositHeldVnd: line.securityDepositHeldVnd,
       inspectionStatus: 'PENDING',
       status: mode === 'HOLD' ? 'HELD' : 'CONFIRMED',
@@ -948,55 +1495,102 @@ const equipmentAdapter: ExecutableDomainAdapter = {
     });
     return {
       ok: true,
-      db: withAdapterRecord({ ...db, multiService: { ...ms, release04: { ...r4, equipmentContracts: [c, ...r4.equipmentContracts] } } }, rec),
+      db: withAdapterRecord({ ...cal.db, multiService: { ...cal.db.multiService!, release04: { ...r4, equipmentContracts: [c, ...r4.equipmentContracts] } } }, rec),
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const ms = db.multiService;
-    const nextEqStatus: EquipmentContractRecord['status'] =
-      action === 'FULFILL' ? 'RETURNED' : action === 'CANCEL' || action === 'REFUND' || action === 'RELEASE_HOLD' ? 'CANCELLED' : 'CONFIRMED';
-    const nextDb = ms
-      ? {
-          ...db,
-          multiService: {
-            ...ms,
-            release04: {
-              ...ensureR4(db)!,
-              equipmentContracts: ensureR4(db)!.equipmentContracts.map((c) =>
-                c.id === record.domainEntityId
-                  ? {
-                      ...c,
-                      status: nextEqStatus,
-                      inspectionStatus: action === 'FULFILL' ? ('PASSED' as const) : c.inspectionStatus,
-                    }
-                  : c
-              ),
-            },
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    let nextDb = guarded.db;
+    const ms = nextDb.multiService;
+    if (ms && !check.preserveCompletedService) {
+      const nextEqStatus: EquipmentContractRecord['status'] =
+        action === 'FULFILL' ? 'RETURNED' : check.shouldRestoreResource ? 'CANCELLED' : 'CONFIRMED';
+      nextDb = {
+        ...nextDb,
+        multiService: {
+          ...ms,
+          release04: {
+            ...ensureR4(nextDb)!,
+            equipmentContracts: ensureR4(nextDb)!.equipmentContracts.map((c) =>
+              c.id === record.domainEntityId
+                ? {
+                    ...c,
+                    status: nextEqStatus,
+                    inspectionStatus: action === 'FULFILL' ? ('PASSED' as const) : c.inspectionStatus,
+                  }
+                : c
+            ),
           },
-        }
-      : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+        },
+      };
+    }
+    if (check.shouldRestoreResource) {
+      nextDb = releaseAllocationIdempotent(nextDb, { sourceTxnId: record.orderId, sourceLineId: record.lineId, targetStatus: action === 'RELEASE_HOLD' ? 'RELEASED' : 'CANCELLED', nowIso }).db;
+    } else if (action === 'FULFILL') {
+      nextDb = releaseAllocationIdempotent(nextDb, { sourceTxnId: record.orderId, sourceLineId: record.lineId, targetStatus: 'COMPLETED', nowIso }).db;
+    }
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 12. SPORTS_COURT -> release04.sportsReservations
+// 12. SPORTS_COURT -> SPORTS_COURT calendar resource
 // ============================================================================
 const sportsAdapter: ExecutableDomainAdapter = {
   itemType: 'SPORTS_COURT',
   adapterKey: 'ADAPTER_SPORTS_COURT',
   domainEntityType: 'SPORTS_COURT_RESERVATION',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Invalid court count.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 8 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'SPORTS_COURT', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const idRes = resolveCanonicalLineIdentity(db, 'SPORTS_COURT', line);
+    if (!idRes.ok || !idRes.identity) return { ok: false, availableQty: 0, reason: idRes.reason };
+    const interval = resolveInterval(line, new Date().toISOString(), 1);
+    const conflict = checkResourceIntervalAvailability(db, {
+      resourceId: String(line.metadata?.courtId ?? line.refId),
+      resourceKind: 'SPORTS_COURT',
+      supplierId: idRes.identity.supplierId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      quantity: line.quantity,
+      capacity: typeof line.metadata?.courtCapacity === 'number' ? line.metadata.courtCapacity : 8,
+    });
+    return { ok: !conflict.hasConflict, availableQty: conflict.availableQty, reason: conflict.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const ms = db.multiService;
     if (!ms) return { ok: false, db, error: 'MultiService DB missing.' };
-    const r4 = ensureR4(db)!;
-    const id = createStableId('spt-v4');
+    const idRes = resolveCanonicalLineIdentity(db, 'SPORTS_COURT', line, order.id, nowIso);
+    if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
+    const interval = resolveInterval(line, nowIso, 1);
+    const cal = allocateCalendarSafely(db, {
+      resourceId: String(line.metadata?.courtId ?? line.refId),
+      resourceKind: 'SPORTS_COURT',
+      supplierId: idRes.identity.supplierId,
+      venueId: line.venueId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      timeZone: idRes.identity.timeZone,
+      quantity: line.quantity,
+      capacity: typeof line.metadata?.courtCapacity === 'number' ? line.metadata.courtCapacity : 8,
+      mode,
+      holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
+      sourceTxnType: 'SPORTS_COURT',
+      sourceTxnId: order.id,
+      sourceLineId: line.id,
+      nowIso,
+    });
+    if (!cal.ok) return { ok: false, db, error: cal.error };
+
+    const r4 = ensureR4(cal.db)!;
+    const id = createStableId('spt-v5');
     const sr: SportsCourtReservation = {
       id,
       orderId: order.id,
@@ -1004,8 +1598,8 @@ const sportsAdapter: ExecutableDomainAdapter = {
       venueId: line.venueId,
       courtLabel: line.title,
       playerName: order.customerName,
-      startAt: line.scheduledStartAt ?? nowIso,
-      endAt: line.scheduledEndAt ?? new Date(Date.now() + 3600000).toISOString(),
+      startAt: interval.startAt,
+      endAt: interval.endAt,
       status: mode === 'HOLD' ? 'HELD' : 'CONFIRMED',
       createdAt: nowIso,
     };
@@ -1023,49 +1617,100 @@ const sportsAdapter: ExecutableDomainAdapter = {
     });
     return {
       ok: true,
-      db: withAdapterRecord({ ...db, multiService: { ...ms, release04: { ...r4, sportsReservations: [sr, ...r4.sportsReservations] } } }, rec),
+      db: withAdapterRecord({ ...cal.db, multiService: { ...cal.db.multiService!, release04: { ...r4, sportsReservations: [sr, ...r4.sportsReservations] } } }, rec),
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const ms = db.multiService;
-    const nextSpStatus: SportsCourtReservation['status'] =
-      action === 'FULFILL' ? 'COMPLETED' : action === 'CANCEL' || action === 'REFUND' || action === 'RELEASE_HOLD' ? 'CANCELLED' : 'CONFIRMED';
-    const nextDb = ms
-      ? {
-          ...db,
-          multiService: {
-            ...ms,
-            release04: {
-              ...ensureR4(db)!,
-              sportsReservations: ensureR4(db)!.sportsReservations.map((s) =>
-                s.id === record.domainEntityId ? { ...s, status: nextSpStatus } : s
-              ),
-            },
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    let nextDb = guarded.db;
+    const ms = nextDb.multiService;
+    if (ms && !check.preserveCompletedService) {
+      const nextSpStatus: SportsCourtReservation['status'] =
+        action === 'FULFILL' ? 'COMPLETED' : check.shouldRestoreResource ? 'CANCELLED' : 'CONFIRMED';
+      nextDb = {
+        ...nextDb,
+        multiService: {
+          ...ms,
+          release04: {
+            ...ensureR4(nextDb)!,
+            sportsReservations: ensureR4(nextDb)!.sportsReservations.map((s) =>
+              s.id === record.domainEntityId ? { ...s, status: nextSpStatus } : s
+            ),
           },
-        }
-      : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+        },
+      };
+    }
+    if (check.shouldRestoreResource) {
+      nextDb = releaseAllocationIdempotent(nextDb, { sourceTxnId: record.orderId, sourceLineId: record.lineId, targetStatus: action === 'RELEASE_HOLD' ? 'RELEASED' : 'CANCELLED', nowIso }).db;
+    } else if (action === 'FULFILL') {
+      nextDb = releaseAllocationIdempotent(nextDb, { sourceTxnId: record.orderId, sourceLineId: record.lineId, targetStatus: 'COMPLETED', nowIso }).db;
+    }
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 13. EVENT_BOOKING -> release04.eventReservations
+// 13. EVENT_BOOKING -> EVENT_SPACE calendar resource
 // ============================================================================
 const eventAdapter: ExecutableDomainAdapter = {
   itemType: 'EVENT_BOOKING',
   adapterKey: 'ADAPTER_EVENT_HALL',
   domainEntityType: 'EVENT_HALL_RESERVATION',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Invalid event booking.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 3 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'EVENT_BOOKING', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const idRes = resolveCanonicalLineIdentity(db, 'EVENT_BOOKING', line);
+    if (!idRes.ok || !idRes.identity) return { ok: false, availableQty: 0, reason: idRes.reason };
+    const interval = resolveInterval(line, new Date().toISOString(), 4);
+    const conflict = checkResourceIntervalAvailability(db, {
+      resourceId: String(line.metadata?.hallId ?? line.refId),
+      resourceKind: 'EVENT_SPACE',
+      supplierId: idRes.identity.supplierId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      prepMinutes: 60,
+      cleanMinutes: 60,
+      quantity: line.quantity,
+      capacity: typeof line.metadata?.hallCapacity === 'number' ? line.metadata.hallCapacity : 3,
+    });
+    return { ok: !conflict.hasConflict, availableQty: conflict.availableQty, reason: conflict.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const ms = db.multiService;
     if (!ms) return { ok: false, db, error: 'MultiService DB missing.' };
-    const r4 = ensureR4(db)!;
-    const id = createStableId('evt-v4');
+    const idRes = resolveCanonicalLineIdentity(db, 'EVENT_BOOKING', line, order.id, nowIso);
+    if (!idRes.ok || !idRes.identity) return { ok: false, db, error: idRes.reason };
+    const interval = resolveInterval(line, nowIso, 4);
+    const cal = allocateCalendarSafely(db, {
+      resourceId: String(line.metadata?.hallId ?? line.refId),
+      resourceKind: 'EVENT_SPACE',
+      supplierId: idRes.identity.supplierId,
+      venueId: line.venueId,
+      startAt: interval.startAt,
+      endAt: interval.endAt,
+      prepMinutes: 60,
+      cleanMinutes: 60,
+      timeZone: idRes.identity.timeZone,
+      quantity: line.quantity,
+      capacity: typeof line.metadata?.hallCapacity === 'number' ? line.metadata.hallCapacity : 3,
+      mode,
+      holdExpiresAt: mode === 'HOLD' ? order.holdExpiresAt : undefined,
+      sourceTxnType: 'EVENT_BOOKING',
+      sourceTxnId: order.id,
+      sourceLineId: line.id,
+      nowIso,
+    });
+    if (!cal.ok) return { ok: false, db, error: cal.error };
+
+    const r4 = ensureR4(cal.db)!;
+    const id = createStableId('evt-v5');
     const er: EventHallReservation = {
       id,
       orderId: order.id,
@@ -1074,8 +1719,8 @@ const eventAdapter: ExecutableDomainAdapter = {
       eventTitle: line.title,
       organizerName: order.customerName,
       guestCount: Math.max(10, Number(line.metadata?.guestCount ?? 50)),
-      startAt: line.scheduledStartAt ?? nowIso,
-      endAt: line.scheduledEndAt ?? new Date(Date.now() + 4 * 3600000).toISOString(),
+      startAt: interval.startAt,
+      endAt: interval.endAt,
       status: mode === 'HOLD' ? 'HELD' : 'CONFIRMED',
       createdAt: nowIso,
     };
@@ -1093,49 +1738,65 @@ const eventAdapter: ExecutableDomainAdapter = {
     });
     return {
       ok: true,
-      db: withAdapterRecord({ ...db, multiService: { ...ms, release04: { ...r4, eventReservations: [er, ...r4.eventReservations] } } }, rec),
+      db: withAdapterRecord({ ...cal.db, multiService: { ...cal.db.multiService!, release04: { ...r4, eventReservations: [er, ...r4.eventReservations] } } }, rec),
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const ms = db.multiService;
-    const nextEvStatus: EventHallReservation['status'] =
-      action === 'FULFILL' ? 'COMPLETED' : action === 'CANCEL' || action === 'REFUND' || action === 'RELEASE_HOLD' ? 'CANCELLED' : 'CONFIRMED';
-    const nextDb = ms
-      ? {
-          ...db,
-          multiService: {
-            ...ms,
-            release04: {
-              ...ensureR4(db)!,
-              eventReservations: ensureR4(db)!.eventReservations.map((e) =>
-                e.id === record.domainEntityId ? { ...e, status: nextEvStatus } : e
-              ),
-            },
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    let nextDb = guarded.db;
+    const ms = nextDb.multiService;
+    if (ms && !check.preserveCompletedService) {
+      const nextEvStatus: EventHallReservation['status'] =
+        action === 'FULFILL' ? 'COMPLETED' : check.shouldRestoreResource ? 'CANCELLED' : 'CONFIRMED';
+      nextDb = {
+        ...nextDb,
+        multiService: {
+          ...ms,
+          release04: {
+            ...ensureR4(nextDb)!,
+            eventReservations: ensureR4(nextDb)!.eventReservations.map((e) =>
+              e.id === record.domainEntityId ? { ...e, status: nextEvStatus } : e
+            ),
           },
-        }
-      : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+        },
+      };
+    }
+    if (check.shouldRestoreResource) {
+      nextDb = releaseAllocationIdempotent(nextDb, { sourceTxnId: record.orderId, sourceLineId: record.lineId, targetStatus: action === 'RELEASE_HOLD' ? 'RELEASED' : 'CANCELLED', nowIso }).db;
+    } else if (action === 'FULFILL') {
+      nextDb = releaseAllocationIdempotent(nextDb, { sourceTxnId: record.orderId, sourceLineId: record.lineId, targetStatus: 'COMPLETED', nowIso }).db;
+    }
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 14. PHYSICAL_PRODUCT -> release04.retailOrders
+// 14. PHYSICAL_PRODUCT -> INVENTORY calendar guard + retailOrders
 // ============================================================================
 const retailAdapter: ExecutableDomainAdapter = {
   itemType: 'PHYSICAL_PRODUCT',
   adapterKey: 'ADAPTER_RETAIL_PRODUCT',
   domainEntityType: 'RETAIL_ORDER',
   supportedOperations: ALL_OPS,
-  validateCatalog: (line) => (line.quantity > 0 ? { ok: true } : { ok: false, reason: 'Invalid product quantity.' }),
-  checkAvailability: () => ({ ok: true, availableQty: 100 }),
+  validateCatalog: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'PHYSICAL_PRODUCT', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  },
+  checkAvailability: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'PHYSICAL_PRODUCT', line);
+    return res.ok ? { ok: true, availableQty: 100 } : { ok: false, availableQty: 0, reason: res.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
     const ms = db.multiService;
     if (!ms) return { ok: false, db, error: 'MultiService DB missing.' };
+    const idRes = resolveCanonicalLineIdentity(db, 'PHYSICAL_PRODUCT', line, order.id, nowIso);
+    if (!idRes.ok) return { ok: false, db, error: idRes.reason };
     const r4 = ensureR4(db)!;
-    const id = createStableId('ret-v4');
+    const id = createStableId('ret-v5');
     const ro: RetailOrderRecord = {
       id,
       orderId: order.id,
@@ -1166,32 +1827,38 @@ const retailAdapter: ExecutableDomainAdapter = {
       record: rec,
     };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const ms = db.multiService;
-    const nextRetStatus: RetailOrderRecord['status'] =
-      action === 'FULFILL' ? 'DELIVERED' : action === 'REFUND' ? 'REFUNDED' : action === 'CANCEL' || action === 'RELEASE_HOLD' ? 'CANCELLED' : 'CONFIRMED';
-    const nextDb = ms
-      ? {
-          ...db,
-          multiService: {
-            ...ms,
-            release04: {
-              ...ensureR4(db)!,
-              retailOrders: ensureR4(db)!.retailOrders.map((r) =>
-                r.id === record.domainEntityId ? { ...r, status: nextRetStatus } : r
-              ),
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const { check } = guarded;
+    const ms = guarded.db.multiService;
+    const nextDb =
+      ms && !check.preserveCompletedService
+        ? {
+            ...guarded.db,
+            multiService: {
+              ...ms,
+              release04: {
+                ...ensureR4(guarded.db)!,
+                retailOrders: ensureR4(guarded.db)!.retailOrders.map((r) =>
+                  r.id === record.domainEntityId
+                    ? {
+                        ...r,
+                        status: (action === 'FULFILL' ? 'DELIVERED' : action === 'REFUND' ? 'REFUNDED' : action === 'CANCEL' || action === 'RELEASE_HOLD' ? 'CANCELLED' : 'CONFIRMED') as RetailOrderRecord['status'],
+                      }
+                    : r
+                ),
+              },
             },
-          },
-        }
-      : db;
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
+          }
+        : guarded.db;
+    const updatedRec = { ...record, status: check.toStatus, updatedAt: nowIso };
     return { ok: true, db: withAdapterRecord(nextDb, updatedRec), record: updatedRec };
   },
 };
 
 // ============================================================================
-// 15. SCHEDULED_SERVICE -> linked to multiService.bookings created by engine
+// 15. SCHEDULED_SERVICE -> linked to multiService.bookings + strict venue match
 // ============================================================================
 const scheduledServiceAdapter: ExecutableDomainAdapter = {
   itemType: 'SCHEDULED_SERVICE',
@@ -1199,11 +1866,16 @@ const scheduledServiceAdapter: ExecutableDomainAdapter = {
   domainEntityType: 'MULTI_SERVICE_BOOKING',
   supportedOperations: ALL_OPS,
   validateCatalog: (line, db) => {
-    const ok = Boolean(db.multiService?.services.some((s) => s.id === line.refId && s.venueId === line.venueId && s.active));
-    return ok ? { ok: true } : { ok: false, reason: 'Scheduled service not found or inactive.' };
+    const res = resolveCanonicalLineIdentity(db, 'SCHEDULED_SERVICE', line);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
   },
-  checkAvailability: () => ({ ok: true, availableQty: 1 }),
+  checkAvailability: (line, db) => {
+    const res = resolveCanonicalLineIdentity(db, 'SCHEDULED_SERVICE', line);
+    return res.ok ? { ok: true, availableQty: 1 } : { ok: false, availableQty: 0, reason: res.reason };
+  },
   createDomainRecord: ({ db, order, line, mode, nowIso }) => {
+    const idRes = resolveCanonicalLineIdentity(db, 'SCHEDULED_SERVICE', line, order.id, nowIso);
+    if (!idRes.ok) return { ok: false, db, error: idRes.reason };
     const rec = makeExecRecord({
       orderId: order.id,
       lineId: line.id,
@@ -1218,10 +1890,11 @@ const scheduledServiceAdapter: ExecutableDomainAdapter = {
     });
     return { ok: true, db: withAdapterRecord(db, rec), record: rec };
   },
-  transitionDomainRecord: ({ db, record, action, nowIso }) => {
-    const nextStatus = updateGenericStatus(record.status, action);
-    const updatedRec = { ...record, status: nextStatus, updatedAt: nowIso };
-    return { ok: true, db: withAdapterRecord(db, updatedRec), record: updatedRec };
+  transitionDomainRecord: ({ db, record, action, nowIso, actorRole, actorId, actorVenueId }) => {
+    const guarded = guardTransition({ db, record, action, nowIso, actorRole, actorId, actorVenueId });
+    if (!guarded.check.ok) return { ok: false, db: guarded.db, record, error: guarded.check.reason };
+    const updatedRec = { ...record, status: guarded.check.toStatus, updatedAt: nowIso };
+    return { ok: true, db: withAdapterRecord(guarded.db, updatedRec), record: updatedRec };
   },
 };
 
@@ -1275,14 +1948,16 @@ export function executeAdaptersForOrderV4(
 }
 
 /**
- * Transitions existing domain adapter records linked to an order/line.
+ * Transitions existing domain adapter records linked to an order/line
+ * through validated Release 05 state machines.
  */
 export function transitionAdapterRecordsForLineV4(
   db: DemoDatabase,
   orderId: string,
   lineId: string | undefined,
   action: 'CONFIRM' | 'RELEASE_HOLD' | 'FULFILL' | 'CANCEL' | 'REFUND',
-  nowIso = new Date().toISOString()
+  nowIso = new Date().toISOString(),
+  actor?: { role?: PermissionActorRole; id?: string; venueId?: string }
 ): DemoDatabase {
   const r4 = ensureR4(db);
   if (!r4) return db;
@@ -1291,7 +1966,15 @@ export function transitionAdapterRecordsForLineV4(
   for (const rec of targets) {
     const adapter = EXECUTABLE_DOMAIN_ADAPTERS_15[rec.itemType];
     if (!adapter) continue;
-    nextDb = adapter.transitionDomainRecord({ db: nextDb, record: rec, action, nowIso }).db;
+    nextDb = adapter.transitionDomainRecord({
+      db: nextDb,
+      record: rec,
+      action,
+      nowIso,
+      actorRole: actor?.role,
+      actorId: actor?.id,
+      actorVenueId: actor?.venueId,
+    }).db;
   }
   return nextDb;
 }

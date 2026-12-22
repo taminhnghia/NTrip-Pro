@@ -25,6 +25,17 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const distSw = path.resolve(distDir, 'sw.js');
+          if (fs.existsSync(distSw)) {
+            const rawSha =
+              process.env.VERCEL_GIT_COMMIT_SHA ||
+              process.env.GITHUB_SHA ||
+              process.env.CF_PAGES_COMMIT_SHA ||
+              '';
+            const buildId = (rawSha ? rawSha.slice(0, 12) : '') || `b${Date.now()}`;
+            const swContent = fs.readFileSync(distSw, 'utf8');
+            fs.writeFileSync(distSw, swContent.replaceAll('__SW_BUILD_ID__', buildId), 'utf8');
+          }
         },
       },
     ],

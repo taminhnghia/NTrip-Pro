@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-
 import type { SupportedLocale } from './config/app';
 import { AppLayout } from './layouts/AppLayout';
 import { ToastContainer } from './components/common/ToastContainer';
-import { OfflineIndicator } from './components/common/PWAControls';
+import { OfflineIndicator, PWAUpdateBanner } from './components/common/PWAControls';
 
 // v1.0.0 PMS Pages (Preserved)
 import { CalendarPage } from './pages/CalendarPage';
@@ -465,6 +465,7 @@ export default function App() {
         </Routes>
         <ToastContainer />
         <OfflineIndicator />
+        <PWAUpdateBanner />
       </BrowserRouter>
     </AppErrorBoundary>
   );

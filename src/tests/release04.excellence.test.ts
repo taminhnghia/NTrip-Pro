@@ -84,35 +84,46 @@ function makeOrderForType(
   overrides?: Partial<V3TransactionLineItem>
 ): { order: V3TransactionOrder; line: V3TransactionLineItem } {
   const nowIso = new Date().toISOString();
+  const defaultProp = db.properties[0];
+  const defaultRt = db.roomTypes.find((r) => r.propertyId === defaultProp.id)!;
   const refId =
-    itemType === 'SERVICE_PACKAGE'
-      ? db.multiService!.packages[0].id
-      : itemType === 'SCHEDULED_SERVICE'
-        ? db.multiService!.services[0].id
-        : itemType === 'WORKSHOP'
-          ? db.marketplace!.v13!.workshopSessions[0].id
-          : itemType === 'TOUR'
-            ? db.mega!.departures[0].id
-            : itemType === 'VEHICLE_RENTAL'
-              ? db.v14!.fleetVehicles.find((v) => v.operationalStatus === 'AVAILABLE')!.id
-              : `ref-${itemType.toLowerCase()}`;
+    itemType === 'ACCOMMODATION'
+      ? defaultRt.id
+      : itemType === 'SERVICE_PACKAGE'
+        ? db.multiService!.packages[0].id
+        : itemType === 'SCHEDULED_SERVICE'
+          ? db.multiService!.services[0].id
+          : itemType === 'WORKSHOP'
+            ? db.marketplace!.v13!.workshopSessions[0].id
+            : itemType === 'TOUR'
+              ? db.mega!.departures[0].id
+              : itemType === 'VEHICLE_RENTAL'
+                ? db.v14!.fleetVehicles.find((v) => v.operationalStatus === 'AVAILABLE')!.id
+                : `ref-${itemType.toLowerCase()}`;
+  const resolvedVenueId =
+    itemType === 'ACCOMMODATION' ? defaultProp.id : 'msv-lotus';
+  const defaultMeta: Record<string, string | number | boolean | string[]> | undefined =
+    itemType === 'ACCOMMODATION'
+      ? { propertyId: defaultProp.id, roomTypeId: defaultRt.id, adults: 1, children: 0 }
+      : undefined;
 
   const line: V3TransactionLineItem = {
     id: `line-${itemType.toLowerCase()}`,
     itemType,
     adapterKey: EXECUTABLE_DOMAIN_ADAPTERS_15[itemType].adapterKey,
-    venueId: 'msv-lotus',
-    venueName: 'Serene Lotus Beauty & Wellness Center',
+    venueId: resolvedVenueId,
+    venueName: itemType === 'ACCOMMODATION' ? defaultProp.name : 'Serene Lotus Beauty & Wellness Center',
     businessUnitId: 'bu-facial',
     refId,
     title: `Test ${itemType}`,
     quantity: 1,
     scheduledStartAt: nowIso,
     scheduledEndAt: new Date(Date.now() + 86400000).toISOString(),
+    metadata: defaultMeta,
     quote: {
       lineId: `line-${itemType.toLowerCase()}`,
       itemType,
-      venueId: 'msv-lotus',
+      venueId: resolvedVenueId,
       businessUnitId: 'bu-facial',
       refId,
       title: `Test ${itemType}`,
@@ -210,8 +221,8 @@ describe('Release 04 — Executable Domain Adapters (All 15 Types)', () => {
       const adapter = EXECUTABLE_DOMAIN_ADAPTERS_15[itemType];
       const { order, line } = makeOrderForType(db, itemType, 'CONFIRM');
 
-      expect(adapter.validateCatalog({ refId: line.refId, venueId: line.venueId, quantity: line.quantity }, db).ok).toBe(true);
-      expect(adapter.checkAvailability({ refId: line.refId, venueId: line.venueId, quantity: line.quantity }, db).ok).toBe(true);
+      expect(adapter.validateCatalog({ refId: line.refId, venueId: line.venueId, quantity: line.quantity, metadata: line.metadata }, db).ok).toBe(true);
+      expect(adapter.checkAvailability({ refId: line.refId, venueId: line.venueId, quantity: line.quantity, scheduledStartAt: line.scheduledStartAt, scheduledEndAt: line.scheduledEndAt, metadata: line.metadata }, db).ok).toBe(true);
 
       const created = adapter.createDomainRecord({ db, order, line, mode: 'CONFIRM', nowIso: order.createdAt });
       expect(created.ok).toBe(true);
