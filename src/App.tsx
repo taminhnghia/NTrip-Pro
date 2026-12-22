@@ -87,6 +87,10 @@ const MultiService360OpsPage = React.lazy(() => import('./pages/mega/MultiServic
 // Mega Release 02: Public Storefront 360 & Universal Cart (Lazy-loaded)
 const Storefront360Page = React.lazy(() => import('./pages/marketplace/Storefront360Page'));
 const UniversalCartPage = React.lazy(() => import('./pages/marketplace/UniversalCartPage'));
+// Mega Release 03: Super App, Business Studio, Commercial Plans & Super Admin V3 (Lazy-loaded)
+const CustomerSuperAppPage = React.lazy(() => import('./pages/marketplace/CustomerSuperAppPage'));
+const BusinessStudioPage = React.lazy(() => import('./pages/mega/BusinessStudioPage'));
+const CommercialAndAdminV3Page = React.lazy(() => import('./pages/mega/CommercialAndAdminV3Page'));
 
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
 
@@ -261,6 +265,7 @@ export default function App() {
           <Route path="/:locale/storefront-360/:venueId" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><Storefront360Page /></React.Suspense></LocaleSync>} />
           <Route path="/:locale/experience-planner" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><div className="min-h-screen bg-[#F6F8FC] dark:bg-[#0B1220] p-4 sm:p-6 max-w-7xl mx-auto"><MultiServiceBuilderPage /></div></React.Suspense></LocaleSync>} />
           <Route path="/:locale/universal-cart" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><UniversalCartPage /></React.Suspense></LocaleSync>} />
+          <Route path="/:locale/super-app" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><CustomerSuperAppPage /></React.Suspense></LocaleSync>} />
           <Route path="/:locale/account" element={<LocaleSync><CustomerAccountPage /></LocaleSync>} />
 
           {/* FE02: Independent SaaS Marketing Site & Partner Registration */}
@@ -431,6 +436,10 @@ export default function App() {
             {/* Mega Upgrade 04: Multi-Service Booking 360 */}
             <Route path="multi-service/builder" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><MultiServiceBuilderPage /></React.Suspense>} />
             <Route path="multi-service/ops" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><MultiService360OpsPage /></React.Suspense>} />
+            {/* Mega Release 03: Business Studio, Commercial Plans & Super Admin V3 */}
+            <Route path="business-studio" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><BusinessStudioPage /></React.Suspense>} />
+            <Route path="commercial-plans" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><CommercialAndAdminV3Page defaultTab="PLANS" /></React.Suspense>} />
+            <Route path="super-admin-v3" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><CommercialAndAdminV3Page defaultTab="ADMIN" /></React.Suspense>} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 

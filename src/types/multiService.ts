@@ -423,6 +423,9 @@ export interface MultiServiceDatabase {
   checkoutOrders?: import('./release02').UniversalCheckoutOrder[];
   journal?: import('./release02').TransactionJournalEntry[];
   storefrontPublishedIds?: string[];
+  // Release 03 additions (non-destructive migration 600)
+  release03?: import('./release03').Release03DatabaseSlice;
 }
 
 export * from './release02';
+export * from './release03';

@@ -6,6 +6,7 @@ import { applyV132Migration, V132_MIGRATION_VERSION } from '../data/seeds/v132Se
 import { applyV140Migration, V140_MIGRATION_VERSION } from '../data/seeds/v140Seed';
 import { applyV180Migration, V180_MIGRATION_VERSION } from '../data/seeds/v180Seed';
 import { applyMultiServiceMigration, MULTI_SERVICE_MIGRATION_VERSION } from '../data/seeds/multiServiceSeed';
+import { applyRelease03Migration, RELEASE_03_MIGRATION_VERSION } from '../data/seeds/release03Seed';
 import { generateV13Seed } from '../data/seeds/v13Seed';
 import type { DemoDatabase, OnboardingDraft } from '../types/domain';
 
@@ -51,8 +52,14 @@ function ensureMarketplaceSlice(db: DemoDatabase): DemoDatabase {
   if (!nextDb.mega || nextDb.mega.migrationVersion !== V180_MIGRATION_VERSION) {
     nextDb = applyV180Migration(nextDb);
   }
-  if (!nextDb.multiService || nextDb.multiService.migrationVersion !== MULTI_SERVICE_MIGRATION_VERSION) {
+  if (!nextDb.multiService || nextDb.multiService.migrationVersion !== MULTI_SERVICE_MIGRATION_VERSION && nextDb.multiService.migrationVersion !== RELEASE_03_MIGRATION_VERSION) {
     nextDb = applyMultiServiceMigration(nextDb);
+  }
+  if (nextDb.multiService && (!nextDb.multiService.release03 || nextDb.multiService.release03.migrationVersion !== RELEASE_03_MIGRATION_VERSION)) {
+    nextDb = {
+      ...nextDb,
+      multiService: applyRelease03Migration(nextDb.multiService),
+    };
   }
   return nextDb;
 }
@@ -142,12 +149,25 @@ export async function runSerializedDbTransaction<T>(
     const { nextDb, result } = await mutator(current, currentDbRevision);
     await saveDemoDatabaseImmediate(nextDb);
     currentDbRevision += 1;
+    broadcastRevision(currentDbRevision);
     outcome = { ok: true, result, revision: currentDbRevision };
   });
 
   writeChain = task.catch(() => undefined);
   await task;
   return outcome;
+}
+
+function broadcastRevision(rev: number): void {
+  try {
+    if (typeof window !== 'undefined' && typeof window.BroadcastChannel !== 'undefined') {
+      const ch = new window.BroadcastChannel('ntrip_pro_db_sync');
+      ch.postMessage({ type: 'DB_REVISION', revision: rev, at: Date.now() });
+      ch.close();
+    }
+  } catch {
+    // Graceful ignore if browser restricts BroadcastChannel
+  }
 }
 
 async function saveDemoDatabaseImmediate(data: DemoDatabase): Promise<void> {

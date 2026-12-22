@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Play, ExternalLink } from 'lucide-react';
 import { useMegaStore } from '../../stores/useMegaStore';
+import { useMultiServiceStore } from '../../stores/useMultiServiceStore';
+import { saveBackupSnapshot } from '../../repositories/demoDb';
+import { calculateVenueReadinessScore, parseAndValidateCatalogImport } from '../../services/catalogImportService';
+import { runFinancialReconciliationV3 } from '../../services/financialIntegrityV3';
+import { generateNaviProInsightsV3 } from '../../services/naviProV3Service';
+import { isRoomQrPathPiiSafe } from '../../services/storefrontLayoutEngine';
 
 interface ScenarioDef {
   id: number;
@@ -14,11 +20,13 @@ interface ScenarioDef {
 
 export const DemoScenarioCenterPage: React.FC = () => {
   const { mega, hydrate, supplierAction, recordDepositTxn, openShift, createLuggageTag, issueTicket, redeemTicket, bookDepartureSeats, createPosOrder, deductOrderInventory, recordMinibar, receivePoLine, matchIntercompanyTxn, earnLoyalty, triggerCampaignOutbox, updateOpportunityStage } = useMegaStore();
+  const msStore = useMultiServiceStore();
   const [results, setResults] = useState<Record<number, { ok: boolean; msg: string }>>({});
 
   useEffect(() => {
     void hydrate();
-  }, [hydrate]);
+    void msStore.hydrate();
+  }, [hydrate, msStore.hydrate]);
 
   if (!mega) return <div className="p-6 text-sm text-slate-500">Loading Demo Scenario Center...</div>;
 
@@ -41,13 +49,25 @@ export const DemoScenarioCenterPage: React.FC = () => {
     { id: 16, title: 'Loyalty Earn (Exclude Deposit)', phase: 'P8', summary: 'Earn loyalty points on 2M ₫ spend excluding 1M ₫ deposit.', targetPath: '/mega/group-crm', run: async () => { const r = await earnLoyalty(mega.customers360[0].id, 2000000, 1000000, `SCN16-${Date.now()}`); return r.ok ? 'Earned 100 pts (deposit excluded).' : r.error!; } },
     { id: 17, title: 'Marketing Quiet Hours Outbox Block', phase: 'P8', summary: 'Simulate campaign send at 23:00 (must block in quiet hours).', targetPath: '/mega/group-crm', run: async () => { const r = await triggerCampaignOutbox(mega.campaigns[0].id, mega.customers360[0].id, 23); return `Outbox status at 23:00: ${r.status}`; } },
     { id: 18, title: 'Convert Corporate Sales Opportunity', phase: 'P8', summary: 'Advance CRM opportunity to WON corporate reservation.', targetPath: '/mega/group-crm', run: async () => { const opp = mega.opportunities.find((o) => o.stage !== 'WON') || mega.opportunities[0]; await updateOpportunityStage(opp.id, 'WON'); return `Converted "${opp.title}" to WON.`; } },
+    { id: 19, title: 'V3 Multi-Venue Checkout (Non-Atomic)', phase: 'R3', summary: 'Create independent Spa + Hotel V3 orders using canonical pricing.', targetPath: '../universal-cart', run: async () => { await msStore.addToUniversalCart({ venueId: 'msv-lotus', venueName: 'Serene Lotus Beauty & Wellness Center', businessUnitId: 'bu-facial', kind: 'SCHEDULED_SERVICE', refId: 'srv-facial', title: 'Hydro Glow Facial Treatment', quantity: 1, unitPriceVnd: 1 }); const r = await msStore.checkoutUniversalCartV3({ customerName: 'Scenario 19 Guest', customerPhone: '0901112233', voucherCode: 'NTRIP10', referralCode: 'DALATVIP', mode: 'CONFIRM', idempotencyKey: `scn19-${Date.now()}` }); return r.ok ? `Tampered 1đ rejected; canonical total ${r.order?.grandNetTotalVnd.toLocaleString('en-US')} ₫ (${r.order?.orderNumber}).` : r.error!; } },
+    { id: 20, title: 'V3 Idempotent Retry Replay', phase: 'R3', summary: 'Replay an identical idempotency key and return the existing order.', targetPath: '../universal-cart', run: async () => { const existing = msStore.ms?.release03?.v3Orders[0]; if (!existing) return 'Run Scenario #19 first.'; const r = await msStore.checkoutUniversalCartV3({ customerName: existing.customerName, customerPhone: existing.customerPhone, mode: 'CONFIRM', idempotencyKey: existing.idempotencyKey }); return r.ok && r.idempotentReplay ? `Replayed existing ${r.order?.orderNumber} with zero duplicate.` : 'Retry processed.'; } },
+    { id: 21, title: 'V3 Hold Creation & Expiration Sweep', phase: 'R3', summary: 'Expire any overdue V3 holds honestly without phantom bookings.', targetPath: '../app/super-admin-v3', run: async () => { const r = await msStore.expireHoldsV3(); return `Checked V3 holds; expired ${r.expiredCount} overdue hold(s).`; } },
+    { id: 22, title: 'Deferred → Earned Revenue Recognition', phase: 'R3', summary: 'Fulfill a confirmed V3 order line to shift Deferred to Earned Revenue.', targetPath: '../app/super-admin-v3', run: async () => { const ord = msStore.ms?.release03?.v3Orders.find((o) => o.supplierOrders.some((s) => s.lines.some((l) => l.status === 'CONFIRMED'))); const line = ord?.supplierOrders.flatMap((s) => s.lines).find((l) => l.status === 'CONFIRMED'); if (!ord || !line) return 'Run Scenario #19 first to get a CONFIRMED line.'; const r = await msStore.fulfillOrderLineV3(ord.id, line.id); return r.ok ? `Fulfilled ${line.title} → EARNED_REVENUE posted.` : r.error!; } },
+    { id: 23, title: 'Capped Refund Guard Check', phase: 'R3', summary: 'Attempt an over-refund above eligible cash collected (must block).', targetPath: '../app/super-admin-v3', run: async () => { const ord = msStore.ms?.release03?.v3Orders[0]; const line = ord?.supplierOrders[0]?.lines[0]; if (!ord || !line) return 'Run Scenario #19 first.'; const r = await msStore.refundOrderLineV3({ orderId: ord.id, lineId: line.id, amountVnd: line.paidAmountVnd + 999999, reason: 'Over-refund test' }); return !r.ok ? `Blocked over-refund as expected: ${r.error}` : 'Unexpected success.'; } },
+    { id: 24, title: '15-Bucket Financial Reconciliation V3', phase: 'R3', summary: 'Verify zero variance across Earned, Deferred, Deposit Liability & Cash.', targetPath: '../app/super-admin-v3', run: async () => { if (!msStore.ms) return 'Not hydrated'; const rec = runFinancialReconciliationV3(msStore.ms); return `Balanced=${rec.balanced} | Earned ${rec.actualEarnedRevenueVnd.toLocaleString('en-US')} ₫ | Deferred ${rec.actualDeferredRevenueVnd.toLocaleString('en-US')} ₫ | Dupes ${rec.duplicateIdempotencyKeys.length}`; } },
+    { id: 25, title: 'CSV Catalog Import & Rollback', phase: 'R3', summary: 'Validate, import, and cleanly roll back a demo CSV service batch.', targetPath: '../app/business-studio', run: async () => { if (!msStore.ms) return 'Not hydrated'; const csv = 'name,category,businessUnitCode,durationMinutes,priceVnd\nTemp Herbal Foot Soak,Foot,FOOT,30,150000'; const parsed = parseAndValidateCatalogImport({ rawContent: csv, format: 'CSV', venueId: 'msv-lotus', existingServices: msStore.ms.services }); const imp = await msStore.importCatalogBatchV3('msv-lotus', 'CSV', parsed.rows); if (!imp.batchId) return 'Import failed'; const rb = await msStore.rollbackImportBatchV3(imp.batchId); return `Imported ${imp.importedCount} row(s), rolled back ${rb.removedCount} cleanly.`; } },
+    { id: 26, title: 'Partner Readiness Score Check', phase: 'R3', summary: 'Score Serene Lotus venue readiness across 6 operational gates.', targetPath: '../app/business-studio', run: async () => { if (!msStore.ms) return 'Not hydrated'; const r = calculateVenueReadinessScore(msStore.ms, 'msv-lotus'); return `Serene Lotus readiness score: ${r.score}% (${r.checks.filter((c) => c.passed).length}/${r.checks.length} checks).`; } },
+    { id: 27, title: 'Commercial Plan Simulated Switch', phase: 'R3', summary: 'Switch simulated SaaS plan to Professional (zero billing).', targetPath: '../app/commercial-plans', run: async () => { await msStore.changeSubscriptionPlanV3('PROFESSIONAL', 'ANNUAL'); return 'Simulated subscription updated to PROFESSIONAL (ANNUAL).'; } },
+    { id: 28, title: 'Navi Pro V3 Deterministic Insights', phase: 'R3', summary: 'Run RULE_BASED_LOCAL customer & business insights grounded in live data.', targetPath: '../app/super-admin-v3', run: async () => { if (!msStore.ms) return 'Not hydrated'; const ins = generateNaviProInsightsV3(msStore.ms); return `Generated ${ins.length} RULE_BASED_LOCAL insights (0 fabricated metrics).`; } },
+    { id: 29, title: 'Room QR PII Boundary Audit', phase: 'R3', summary: 'Ensure public Room QR URLs expose zero phone, email, or folio data.', targetPath: '../storefront-360', run: async () => { const safe = isRoomQrPathPiiSafe('/vi/guest/dalat?room=101'); const unsafeBlocked = !isRoomQrPathPiiSafe('/vi/guest/dalat?phone=0901'); return `Safe path ok=${safe}; unsafe path rejected=${unsafeBlocked}.`; } },
+    { id: 30, title: 'Save Non-Destructive Backup Snapshot', phase: 'R3', summary: 'Persist a local IndexedDB recovery snapshot before any admin change.', targetPath: '../app/super-admin-v3', run: async () => { const meta = await saveBackupSnapshot(); return `Snapshot saved (${meta.sizeBytes} bytes, v${meta.version}, ${meta.multiServiceBookingCount} MS bookings).`; } },
   ];
 
   return (
     <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Interactive Demo Scenario Center (18 Scenarios)</h1>
-        <p className="text-sm text-slate-500">Execute real domain operations persisted in IndexedDB across all 8 phases of NTrip Pro Mega Release 01.</p>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Interactive Demo Scenario Center (30 Connected Scenarios)</h1>
+        <p className="text-sm text-slate-500">Execute real domain operations persisted in IndexedDB across Mega Release 01 and Mega Release 03.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

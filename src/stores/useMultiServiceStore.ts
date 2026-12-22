@@ -8,11 +8,32 @@ import {
   buildMultiVenueCheckoutOrder,
   calculateCancellationRefund,
   calculateCanonicalItemPrice,
-  calculateRequiredDeposit,
   createJournalEntry,
   hasResourceOverlapConflict,
   reverseServiceItemCommissionsIdempotent,
 } from '../services/bookingIntegrityService';
+import {
+  attributeAffiliateOrder,
+  reverseAffiliateAttributionForOrder,
+  transitionSimulatedSubscription,
+} from '../services/affiliateAndCommercialService';
+import {
+  commitCatalogImportBatch,
+  rollbackCatalogImportBatch,
+} from '../services/catalogImportService';
+import {
+  resolveHierarchicalDepositPolicy,
+  validateMultiServiceBookingItemsV3,
+} from '../services/pricingValidationV3';
+import {
+  confirmHeldV3Order,
+  expireOverdueV3Holds,
+  fulfillV3OrderLine,
+  mapCartKindToCanonicalType,
+  orchestrateV3Order,
+  refundV3OrderLine,
+} from '../services/universalTransactionEngineV3';
+import { buildDefaultRelease03Slice } from '../data/seeds/release03Seed';
 import {
   cancelSingleServiceItem,
   computeServiceItemCommissions,
@@ -30,6 +51,15 @@ import type {
   UniversalCheckoutOrder,
   WalkInQueueEntry,
 } from '../types/release02';
+import type {
+  CatalogImportRow,
+  CommercialPlanCode,
+  CustomerSupportRequest,
+  Release03DatabaseSlice,
+  Release03FeatureFlags,
+  StorefrontCustomization,
+  V3TransactionOrder,
+} from '../types/release03';
 import type {
   BillingSplitMode,
   ExecutionMode,
@@ -147,6 +177,42 @@ interface MultiServiceStoreState {
 
   toggleStorefrontPublished: (venueId: string, published: boolean) => Promise<void>;
   toggleTemplateOnVenue: (venueId: string, code: IndustryTemplateCode32 | IndustryTemplateCode) => Promise<void>;
+
+  // Release 03: Transaction Engine V3, Studio, Import V2, Super App, Plans & Admin
+  checkoutUniversalCartV3: (input: {
+    customerName: string;
+    customerPhone: string;
+    customerEmail?: string;
+    customerGroup?: V3TransactionOrder['customerGroup'];
+    voucherCode?: string;
+    referralCode?: string;
+    isGuestCheckout?: boolean;
+    mode: 'QUOTE' | 'HOLD' | 'CONFIRM';
+    idempotencyKey?: string;
+    simulateSupplierRejectVenueIds?: string[];
+  }) => Promise<{ ok: boolean; order?: V3TransactionOrder; idempotentReplay?: boolean; error?: string }>;
+  confirmHeldOrderV3: (orderId: string, actorName?: string) => Promise<{ ok: boolean; error?: string }>;
+  expireHoldsV3: () => Promise<{ expiredCount: number }>;
+  fulfillOrderLineV3: (orderId: string, lineId: string, actorName?: string) => Promise<{ ok: boolean; error?: string }>;
+  refundOrderLineV3: (input: {
+    orderId: string;
+    lineId: string;
+    amountVnd: number;
+    securityDepositRefundVnd?: number;
+    reason: string;
+    actorName?: string;
+    idempotencyKey?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  saveStorefrontConfigV3: (config: StorefrontCustomization) => Promise<{ ok: boolean; error?: string }>;
+  importCatalogBatchV3: (venueId: string, format: 'CSV' | 'JSON', rows: CatalogImportRow[]) => Promise<{ ok: boolean; importedCount: number; batchId?: string }>;
+  rollbackImportBatchV3: (batchId: string) => Promise<{ ok: boolean; removedCount: number }>;
+  toggleSavedVenueV3: (venueId: string) => Promise<void>;
+  toggleFavoriteServiceV3: (serviceId: string) => Promise<void>;
+  submitSupportRequestV3: (input: Omit<CustomerSupportRequest, 'id' | 'status' | 'createdAt'>) => Promise<CustomerSupportRequest | null>;
+  updateSupportRequestStatusV3: (id: string, status: CustomerSupportRequest['status']) => Promise<void>;
+  changeSubscriptionPlanV3: (planCode: CommercialPlanCode, billingCycle?: 'MONTHLY' | 'ANNUAL') => Promise<void>;
+  toggleFeatureFlagV3: (flag: keyof Omit<Release03FeatureFlags, 'realPaymentsLockedFalse' | 'realNotificationsLockedFalse'>) => Promise<void>;
+  moderateStorefrontV3: (venueId: string, status: StorefrontCustomization['moderationStatus']) => Promise<void>;
 }
 
 export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) => {
@@ -202,7 +268,8 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
         }
         const duplicate = ms.bookings.find((b) => b.idempotencyKey && b.idempotencyKey === idempotencyKey);
         if (duplicate) {
-          throw new Error(`Duplicate booking submission blocked (${idempotencyKey}).`);
+          // Release 03: legitimate retry returns existing committed booking result idempotently
+          return { nextMs: ms, result: duplicate };
         }
 
         // Revalidate every item's canonical price & availability right before commit
@@ -219,6 +286,10 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
           if (!priceCheck.ok) {
             throw new Error(priceCheck.error ?? `Invalid pricing configuration for ${service.name}.`);
           }
+          const rawDiscount = item.discountAllocatedVnd ?? 0;
+          if (!Number.isFinite(rawDiscount) || rawDiscount < 0 || rawDiscount > priceCheck.priceVnd) {
+            throw new Error(`Invalid discountAllocatedVnd (${String(rawDiscount)}) for ${service.name}.`);
+          }
           participantsMap.set(item.participantId, { id: item.participantId, name: item.participantName });
           return {
             ...item,
@@ -226,10 +297,17 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
             parentBookingId: bookingId,
             durationMinutes: priceCheck.durationMinutes,
             priceSnapshotVnd: priceCheck.priceVnd,
-            netPriceVnd: Math.max(0, priceCheck.priceVnd - (item.discountAllocatedVnd || 0)),
+            discountAllocatedVnd: Math.round(rawDiscount),
+            netPriceVnd: Math.max(0, priceCheck.priceVnd - Math.round(rawDiscount)),
             fulfillmentStatus: input.asHold ? 'HELD' : 'CONFIRMED',
           };
         });
+
+        // Release 03 full validation (forged resources, duration mismatch, internal conflicts)
+        const v3Check = validateMultiServiceBookingItemsV3(venue.id, canonicalItems, ms);
+        if (!v3Check.ok) {
+          throw new Error(v3Check.issues.map((x) => x.message).join(' '));
+        }
 
         // Revalidate resource conflicts immediately before commit (rejects stale alternatives!)
         const conflict = hasResourceOverlapConflict(canonicalItems, ms.bookings, undefined, now);
@@ -242,7 +320,19 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
         const retailSubtotal = retailAddons.reduce((s, r) => s + Math.round(r.quantity * r.unitPriceVnd), 0);
         const total = servicesSubtotal + retailSubtotal;
         const primaryService = ms.services.find((s) => s.id === canonicalItems[0]?.serviceId);
-        const depositRequiredVnd = calculateRequiredDeposit(total, primaryService?.depositPolicy);
+        const depResolved = resolveHierarchicalDepositPolicy({
+          service: primaryService,
+          businessUnitId: primaryService?.businessUnitId,
+          venueId: venue.id,
+          itemType: 'SCHEDULED_SERVICE',
+          rules: ms.release03?.depositRules,
+        });
+        const depositRequiredVnd =
+          depResolved.policy.mode === 'NONE' || total <= 0
+            ? 0
+            : depResolved.policy.mode === 'FIXED'
+              ? Math.min(total, Math.max(0, Math.round(depResolved.policy.fixedVnd ?? 0)))
+              : Math.round((total * Math.max(0, Math.min(100, depResolved.policy.percent ?? 20))) / 100);
 
         const booking: MultiServiceBooking = {
           id: bookingId,
@@ -937,6 +1027,409 @@ export const useMultiServiceStore = create<MultiServiceStoreState>((set, get) =>
         },
         result: undefined,
       }));
+    },
+
+    checkoutUniversalCartV3: async (input) => {
+      const key = input.idempotencyKey || createStableId('idem-v3');
+      const tx = await commitMs<{ ok: boolean; order?: V3TransactionOrder; idempotentReplay?: boolean; error?: string }>((ms, rev) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const cartItems = ms.cartItems ?? [];
+        const existingReplay = r3.v3Orders.find((o) => o.idempotencyKey === key);
+        if (existingReplay) {
+          return { nextMs: ms, result: { ok: true, order: existingReplay, idempotentReplay: true } };
+        }
+        const quoteInputs = cartItems.map((ci) => ({
+          id: ci.id,
+          itemType: mapCartKindToCanonicalType(ci.kind),
+          venueId: ci.venueId,
+          businessUnitId: ci.businessUnitId,
+          refId: ci.refId,
+          title: ci.title,
+          quantity: ci.quantity,
+          clientUnitPriceVnd: ci.unitPriceVnd,
+          scheduledStartAt: ci.scheduledStartAt,
+          participantName: ci.participantName,
+        }));
+
+        const orch = orchestrateV3Order(
+          {
+            items: quoteInputs,
+            customerName: input.customerName,
+            customerPhone: input.customerPhone,
+            customerEmail: input.customerEmail,
+            customerGroup: input.customerGroup,
+            voucherCode: input.voucherCode,
+            referralCode: input.referralCode,
+            isGuestCheckout: input.isGuestCheckout,
+            idempotencyKey: key,
+            mode: input.mode,
+            simulateSupplierRejectVenueIds: input.simulateSupplierRejectVenueIds,
+          },
+          { ...ms, release03: r3 }
+        );
+
+        if (!orch.ok || !orch.order) {
+          return {
+            nextMs: ms,
+            result: { ok: false, error: orch.issues.map((i) => i.message).join(' ') || 'Checkout rejected.' },
+          };
+        }
+
+        // Affiliate attribution on confirmed supplier orders
+        let nextLinks = r3.affiliateLinks;
+        const nextAttrs = [...r3.affiliateAttributions];
+        if (input.referralCode && input.mode === 'CONFIRM') {
+          for (const so of orch.order.supplierOrders) {
+            const attrRes = attributeAffiliateOrder({
+              referralCode: input.referralCode,
+              orderId: orch.order.id,
+              orderStatus: so.status,
+              venueId: so.venueId,
+              grossOrderVnd: so.netTotalVnd,
+              links: nextLinks,
+              existingAttributions: nextAttrs,
+            });
+            nextLinks = attrRes.updatedLinks;
+            if (attrRes.attribution && !nextAttrs.some((a) => a.idempotencyKey === attrRes.attribution!.idempotencyKey)) {
+              nextAttrs.unshift(attrRes.attribution);
+            }
+          }
+        }
+
+        const jrn = createJournalEntry({
+          idempotencyKey: key,
+          operation: `V3_CHECKOUT_${input.mode}`,
+          entityType: 'V3_ORDER',
+          entityId: orch.order.id,
+          revisionBefore: rev,
+          revisionAfter: rev + 1,
+          actorName: input.customerName,
+          status: 'COMMITTED',
+          summary: `${orch.order.orderNumber} (${orch.order.status}) — ${orch.order.supplierOrders.length} venue(s), ${orch.order.grandNetTotalVnd.toLocaleString('en-US')} VND.`,
+        });
+
+        const nextMs: MultiServiceDatabase = {
+          ...ms,
+          cartItems: input.mode === 'QUOTE' ? ms.cartItems : [],
+          bookings: [...orch.createdBookings, ...ms.bookings],
+          journal: [jrn, ...(ms.journal ?? [])],
+          release03: {
+            ...r3,
+            v3Orders: [orch.order, ...r3.v3Orders],
+            canonicalLedger: [...orch.ledgerEntries, ...r3.canonicalLedger],
+            affiliateLinks: nextLinks,
+            affiliateAttributions: nextAttrs,
+          },
+        };
+        return { nextMs, result: { ok: true, order: orch.order, idempotentReplay: orch.idempotentReplay } };
+      });
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    confirmHeldOrderV3: async (orderId, actorName = 'Customer / Desk') => {
+      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const order = r3.v3Orders.find((o) => o.id === orderId);
+        if (!order) return { nextMs: ms, result: { ok: false, error: 'Order not found.' } };
+        const res = confirmHeldV3Order(order, r3.canonicalLedger, actorName);
+        if (!res.ok || !res.order) {
+          return { nextMs: ms, result: { ok: false, error: res.issue?.message ?? 'Cannot confirm hold.' } };
+        }
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              v3Orders: r3.v3Orders.map((o) => (o.id === orderId ? res.order! : o)),
+              canonicalLedger: [...res.ledgerEntries, ...r3.canonicalLedger],
+            },
+          },
+          result: { ok: true },
+        };
+      });
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    expireHoldsV3: async () => {
+      const tx = await commitMs<{ expiredCount: number }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const res = expireOverdueV3Holds(r3.v3Orders);
+        return {
+          nextMs: { ...ms, release03: { ...r3, v3Orders: res.orders } },
+          result: { expiredCount: res.expiredCount },
+        };
+      });
+      return tx.result ?? { expiredCount: 0 };
+    },
+
+    fulfillOrderLineV3: async (orderId, lineId, actorName = 'Operations Staff') => {
+      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const order = r3.v3Orders.find((o) => o.id === orderId);
+        if (!order) return { nextMs: ms, result: { ok: false, error: 'Order not found.' } };
+        const res = fulfillV3OrderLine(order, lineId, r3.canonicalLedger, actorName);
+        if (!res.ok || !res.order) return { nextMs: ms, result: { ok: false, error: res.error } };
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              v3Orders: r3.v3Orders.map((o) => (o.id === orderId ? res.order! : o)),
+              canonicalLedger: [...res.ledgerEntries, ...r3.canonicalLedger],
+            },
+          },
+          result: { ok: true },
+        };
+      });
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    refundOrderLineV3: async (input) => {
+      const key = input.idempotencyKey || createStableId('idem-ref');
+      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const order = r3.v3Orders.find((o) => o.id === input.orderId);
+        if (!order) return { nextMs: ms, result: { ok: false, error: 'Order not found.' } };
+        const res = refundV3OrderLine({
+          order,
+          lineId: input.lineId,
+          amountVnd: input.amountVnd,
+          securityDepositRefundVnd: input.securityDepositRefundVnd,
+          reason: input.reason,
+          actorName: input.actorName ?? 'Finance Officer',
+          idempotencyKey: key,
+          existingLedger: r3.canonicalLedger,
+        });
+        if (!res.ok || !res.order) return { nextMs: ms, result: { ok: false, error: res.error } };
+        const affRev =
+          res.order.status === 'REFUNDED' || res.order.status === 'CANCELLED'
+            ? reverseAffiliateAttributionForOrder(order.id, r3.affiliateAttributions)
+            : { nextAttributions: r3.affiliateAttributions };
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              v3Orders: r3.v3Orders.map((o) => (o.id === input.orderId ? res.order! : o)),
+              canonicalLedger: [...res.ledgerEntries, ...r3.canonicalLedger],
+              affiliateAttributions: affRev.nextAttributions,
+            },
+          },
+          result: { ok: true },
+        };
+      });
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    saveStorefrontConfigV3: async (config) => {
+      const tx = await commitMs<{ ok: boolean; error?: string }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const normSlug = config.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+        if (!normSlug) return { nextMs: ms, result: { ok: false, error: 'Storefront slug cannot be empty.' } };
+        const slugCollision = r3.storefrontConfigs.find((c) => c.slug === normSlug && c.venueId !== config.venueId);
+        if (slugCollision) {
+          return { nextMs: ms, result: { ok: false, error: `Slug "${normSlug}" is already assigned to another venue.` } };
+        }
+        const saved: StorefrontCustomization = { ...config, slug: normSlug, updatedAt: new Date().toISOString() };
+        const others = r3.storefrontConfigs.filter((c) => c.venueId !== config.venueId);
+        return {
+          nextMs: {
+            ...ms,
+            venues: ms.venues.map((v) => (v.id === config.venueId ? { ...v, published: config.published && !config.draft } : v)),
+            release03: { ...r3, storefrontConfigs: [saved, ...others] },
+          },
+          result: { ok: true },
+        };
+      });
+      return tx.result ?? { ok: false, error: tx.error };
+    },
+
+    importCatalogBatchV3: async (venueId, format, rows) => {
+      const tx = await commitMs<{ ok: boolean; importedCount: number; batchId?: string }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const res = commitCatalogImportBatch({ ms, venueId, format, rows, skipDuplicates: true });
+        return {
+          nextMs: {
+            ...ms,
+            services: res.nextServices,
+            businessUnits: res.nextUnits,
+            release03: { ...r3, importBatches: [res.batch, ...r3.importBatches] },
+          },
+          result: { ok: true, importedCount: res.importedCount, batchId: res.batch.id },
+        };
+      });
+      return tx.result ?? { ok: false, importedCount: 0 };
+    },
+
+    rollbackImportBatchV3: async (batchId) => {
+      const tx = await commitMs<{ ok: boolean; removedCount: number }>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const batch = r3.importBatches.find((b) => b.id === batchId);
+        if (!batch) return { nextMs: ms, result: { ok: false, removedCount: 0 } };
+        const res = rollbackCatalogImportBatch(ms.services, batch);
+        return {
+          nextMs: {
+            ...ms,
+            services: res.nextServices,
+            release03: {
+              ...r3,
+              importBatches: r3.importBatches.map((b) => (b.id === batchId ? res.nextBatch : b)),
+            },
+          },
+          result: { ok: true, removedCount: res.removedCount },
+        };
+      });
+      return tx.result ?? { ok: false, removedCount: 0 };
+    },
+
+    toggleSavedVenueV3: async (venueId) => {
+      await commitMs((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const has = r3.savedVenueIds.includes(venueId);
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              savedVenueIds: has ? r3.savedVenueIds.filter((id) => id !== venueId) : [...r3.savedVenueIds, venueId],
+            },
+          },
+          result: undefined,
+        };
+      });
+    },
+
+    toggleFavoriteServiceV3: async (serviceId) => {
+      await commitMs((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const has = r3.favoriteServiceIds.includes(serviceId);
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              favoriteServiceIds: has ? r3.favoriteServiceIds.filter((id) => id !== serviceId) : [...r3.favoriteServiceIds, serviceId],
+            },
+          },
+          result: undefined,
+        };
+      });
+    },
+
+    submitSupportRequestV3: async (input) => {
+      const tx = await commitMs<CustomerSupportRequest>((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const req: CustomerSupportRequest = {
+          ...input,
+          id: createStableId('sup'),
+          status: 'OPEN',
+          createdAt: new Date().toISOString(),
+        };
+        return {
+          nextMs: { ...ms, release03: { ...r3, supportRequests: [req, ...r3.supportRequests] } },
+          result: req,
+        };
+      });
+      return tx.result ?? null;
+    },
+
+    updateSupportRequestStatusV3: async (id, status) => {
+      await commitMs((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              supportRequests: r3.supportRequests.map((s) => (s.id === id ? { ...s, status } : s)),
+            },
+          },
+          result: undefined,
+        };
+      });
+    },
+
+    changeSubscriptionPlanV3: async (planCode, billingCycle) => {
+      await commitMs((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        const nextSub = transitionSimulatedSubscription(r3.subscription, planCode, billingCycle);
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              subscription: nextSub,
+              adminAuditLogs: [
+                {
+                  id: createStableId('adm'),
+                  at: new Date().toISOString(),
+                  actor: 'Owner (DEMO)',
+                  role: 'OWNER',
+                  action: 'CHANGE_PLAN_SIMULATED',
+                  target: planCode,
+                  summary: `Simulated subscription changed to ${planCode} (${nextSub.billingCycle}).`,
+                },
+                ...r3.adminAuditLogs,
+              ],
+            },
+          },
+          result: undefined,
+        };
+      });
+    },
+
+    toggleFeatureFlagV3: async (flag) => {
+      await commitMs((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        return {
+          nextMs: {
+            ...ms,
+            release03: {
+              ...r3,
+              featureFlags: {
+                ...r3.featureFlags,
+                [flag]: !r3.featureFlags[flag],
+                realPaymentsLockedFalse: false,
+                realNotificationsLockedFalse: false,
+              },
+            },
+          },
+          result: undefined,
+        };
+      });
+    },
+
+    moderateStorefrontV3: async (venueId, status) => {
+      await commitMs((ms) => {
+        const r3 = ms.release03 ?? buildDefaultRelease03Slice(ms);
+        return {
+          nextMs: {
+            ...ms,
+            venues: ms.venues.map((v) =>
+              v.id === venueId ? { ...v, published: status === 'APPROVED' ? v.published : false } : v
+            ),
+            release03: {
+              ...r3,
+              storefrontConfigs: r3.storefrontConfigs.map((c) =>
+                c.venueId === venueId ? { ...c, moderationStatus: status, published: status === 'APPROVED' ? c.published : false } : c
+              ),
+              adminAuditLogs: [
+                {
+                  id: createStableId('adm'),
+                  at: new Date().toISOString(),
+                  actor: 'Platform Super Admin (DEMO)',
+                  role: 'PLATFORM_ADMIN',
+                  action: 'MODERATE_STOREFRONT',
+                  target: venueId,
+                  summary: `Storefront moderation status set to ${status}.`,
+                },
+                ...r3.adminAuditLogs,
+              ],
+            },
+          },
+          result: undefined,
+        };
+      });
     },
   };
 });
