@@ -84,6 +84,9 @@ const DemoScenarioCenterPage = React.lazy(() => import('./pages/mega/DemoScenari
 // Mega Upgrade 04: Multi-Service Booking 360 (Lazy-loaded)
 const MultiServiceBuilderPage = React.lazy(() => import('./pages/mega/MultiServiceBuilderPage'));
 const MultiService360OpsPage = React.lazy(() => import('./pages/mega/MultiServiceOpsPage'));
+// Mega Release 02: Public Storefront 360 & Universal Cart (Lazy-loaded)
+const Storefront360Page = React.lazy(() => import('./pages/marketplace/Storefront360Page'));
+const UniversalCartPage = React.lazy(() => import('./pages/marketplace/UniversalCartPage'));
 
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
 
@@ -254,6 +257,10 @@ export default function App() {
           <Route path="/:locale/request-quote" element={<LocaleSync><RequestQuotePage /></LocaleSync>} />
           <Route path="/:locale/build-your-trip" element={<LocaleSync><BuildYourTripPage /></LocaleSync>} />
           <Route path="/:locale/cart" element={<LocaleSync><CartCheckoutPage /></LocaleSync>} />
+          <Route path="/:locale/storefront-360" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><Storefront360Page /></React.Suspense></LocaleSync>} />
+          <Route path="/:locale/storefront-360/:venueId" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><Storefront360Page /></React.Suspense></LocaleSync>} />
+          <Route path="/:locale/experience-planner" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><div className="min-h-screen bg-[#F6F8FC] dark:bg-[#0B1220] p-4 sm:p-6 max-w-7xl mx-auto"><MultiServiceBuilderPage /></div></React.Suspense></LocaleSync>} />
+          <Route path="/:locale/universal-cart" element={<LocaleSync><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><UniversalCartPage /></React.Suspense></LocaleSync>} />
           <Route path="/:locale/account" element={<LocaleSync><CustomerAccountPage /></LocaleSync>} />
 
           {/* FE02: Independent SaaS Marketing Site & Partner Registration */}

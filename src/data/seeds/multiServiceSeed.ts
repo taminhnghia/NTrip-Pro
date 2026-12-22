@@ -14,7 +14,7 @@ import type {
 } from '../../types/multiService';
 import { generatePrepTasksForBooking } from '../../services/multiServiceOrchestrationService';
 
-export const MULTI_SERVICE_MIGRATION_VERSION = 400;
+export const MULTI_SERVICE_MIGRATION_VERSION = 500;
 
 export const INDUSTRY_TEMPLATES_19: IndustryTemplateDef[] = [
   { code: 'SPA_WELLNESS', nameVi: 'Spa & Trị liệu', nameEn: 'Spa & Wellness', defaultUnitNames: ['Body Massage', 'Facial', 'Sauna'], sampleServices: ['Body Massage', 'Aroma Sauna'], supportsParallel: true },
@@ -53,6 +53,10 @@ export function generateMultiServiceSeed(baseDb: DemoDatabase): MultiServiceData
       address: '18 Trần Hưng Đạo, Đà Lạt',
       openTime: '08:00',
       closeTime: '22:00',
+      timeZone: 'Asia/Ho_Chi_Minh',
+      taxPercent: 8,
+      published: true,
+      description: 'Flagship multi-department beauty, herbal hair wash, massage, nail, sauna, retail & wellness beverage center in Đà Lạt.',
       activeTemplates: ['BEAUTY_CENTER', 'SPA_WELLNESS', 'HAIR_SALON', 'NAIL_SALON', 'COFFEE_SHOP'],
       businessUnitIds: ['bu-facial', 'bu-wash', 'bu-hair', 'bu-body', 'bu-foot', 'bu-nail', 'bu-sauna', 'bu-retail', 'bu-bev'],
       active: true,
@@ -67,6 +71,10 @@ export function generateMultiServiceSeed(baseDb: DemoDatabase): MultiServiceData
       address: '88 Võ Nguyên Giáp, Đà Nẵng',
       openTime: '07:00',
       closeTime: '23:00',
+      timeZone: 'Asia/Ho_Chi_Minh',
+      taxPercent: 10,
+      published: true,
+      description: 'Coastal hotel combining private VIP dining, floral event decoration, ocean spa, and concierge mobility services.',
       activeTemplates: ['HOTEL', 'RESTAURANT', 'EVENT_VENUE', 'SPA_WELLNESS', 'VEHICLE_EQUIPMENT_RENTAL'],
       businessUnitIds: ['bu-dining', 'bu-event', 'bu-hotel-spa'],
       active: true,
@@ -234,14 +242,15 @@ export function generateMultiServiceSeed(baseDb: DemoDatabase): MultiServiceData
     { id: 'rm-couple-1', venueId: 'msv-lotus', homeUnitId: 'bu-body', sharedUnitIds: ['bu-facial'], kind: 'ROOM', name: 'Couple Suite C01', resourceType: 'COUPLE_ROOM', qualifications: [], capacity: 2, openTime: '08:00', closeTime: '22:00', active: true },
     { id: 'rm-sauna-1', venueId: 'msv-lotus', homeUnitId: 'bu-sauna', sharedUnitIds: [], kind: 'ROOM', name: 'Herbal Sauna Room S01', resourceType: 'SAUNA_ROOM', qualifications: [], capacity: 4, openTime: '08:00', closeTime: '22:00', active: true },
     { id: 'rm-vip-1', venueId: 'msv-hotel', homeUnitId: 'bu-dining', sharedUnitIds: ['bu-event'], kind: 'ROOM', name: 'VIP Ocean Dining Suite', resourceType: 'VIP_ROOM', qualifications: [], capacity: 12, openTime: '07:00', closeTime: '23:00', active: true },
-    // Beds
-    { id: 'bed-1', venueId: 'msv-lotus', homeUnitId: 'bu-facial', sharedUnitIds: ['bu-wash', 'bu-body'], kind: 'BED', name: 'Treatment Bed B01', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', active: true },
-    { id: 'bed-2', venueId: 'msv-lotus', homeUnitId: 'bu-facial', sharedUnitIds: ['bu-wash', 'bu-body'], kind: 'BED', name: 'Treatment Bed B02', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', active: true },
-    { id: 'bed-3', venueId: 'msv-lotus', homeUnitId: 'bu-body', sharedUnitIds: ['bu-wash'], kind: 'BED', name: 'Treatment Bed B03', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', active: true },
-    { id: 'bed-4', venueId: 'msv-lotus', homeUnitId: 'bu-body', sharedUnitIds: ['bu-wash'], kind: 'BED', name: 'Treatment Bed B04', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', active: true },
-    // Shared Equipment
-    { id: 'eq-fac-1', venueId: 'msv-lotus', homeUnitId: 'bu-facial', sharedUnitIds: ['bu-body'], kind: 'EQUIPMENT', name: 'Hydro Facial Machine HF-01', resourceType: 'FACIAL_MACHINE', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', active: true },
-    { id: 'eq-fac-2', venueId: 'msv-lotus', homeUnitId: 'bu-facial', sharedUnitIds: [], kind: 'EQUIPMENT', name: 'Hydro Facial Machine HF-02', resourceType: 'FACIAL_MACHINE', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', active: true },
+    // Beds (linked to actual physical rooms via parentRoomId)
+    { id: 'bed-1', venueId: 'msv-lotus', homeUnitId: 'bu-facial', sharedUnitIds: ['bu-wash', 'bu-body'], kind: 'BED', name: 'Treatment Bed B01', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', parentRoomId: 'rm-fac-1', active: true },
+    { id: 'bed-2', venueId: 'msv-lotus', homeUnitId: 'bu-facial', sharedUnitIds: ['bu-wash', 'bu-body'], kind: 'BED', name: 'Treatment Bed B02', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', parentRoomId: 'rm-fac-2', active: true },
+    { id: 'bed-3', venueId: 'msv-lotus', homeUnitId: 'bu-body', sharedUnitIds: ['bu-wash'], kind: 'BED', name: 'Treatment Bed B03', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', parentRoomId: 'rm-couple-1', active: true },
+    { id: 'bed-4', venueId: 'msv-lotus', homeUnitId: 'bu-body', sharedUnitIds: ['bu-wash'], kind: 'BED', name: 'Treatment Bed B04', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', parentRoomId: 'rm-couple-1', active: true },
+    { id: 'bed-5', venueId: 'msv-lotus', homeUnitId: 'bu-body', sharedUnitIds: ['bu-wash'], kind: 'BED', name: 'Treatment Bed B05', resourceType: 'BED', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', parentRoomId: 'rm-msg-1', active: true },
+    // Shared Equipment (linked to facial rooms where mounted)
+    { id: 'eq-fac-1', venueId: 'msv-lotus', homeUnitId: 'bu-facial', sharedUnitIds: ['bu-body'], kind: 'EQUIPMENT', name: 'Hydro Facial Machine HF-01', resourceType: 'FACIAL_MACHINE', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', parentRoomId: 'rm-fac-1', active: true },
+    { id: 'eq-fac-2', venueId: 'msv-lotus', homeUnitId: 'bu-facial', sharedUnitIds: [], kind: 'EQUIPMENT', name: 'Hydro Facial Machine HF-02', resourceType: 'FACIAL_MACHINE', qualifications: [], capacity: 1, openTime: '08:00', closeTime: '22:00', parentRoomId: 'rm-fac-2', active: true },
   ];
 
   const compatibilityRules: ServiceCompatibilityRule[] = [
@@ -400,15 +409,66 @@ export function generateMultiServiceSeed(baseDb: DemoDatabase): MultiServiceData
     prepTasks,
     commissionLedger: [],
     consumableLogs: [],
+    maintenanceAndLeave: [],
+    stateAuditLog: [],
+    walkInQueue: [
+      {
+        id: 'wi-01',
+        venueId: 'msv-lotus',
+        customerName: 'Phạm Khánh Vy',
+        customerPhone: '0933445566',
+        requestedServiceIds: ['srv-mani', 'srv-pedi'],
+        channel: 'WALK_IN',
+        partySize: 1,
+        estimatedWaitMinutes: 15,
+        status: 'WAITING',
+        notes: 'Prefers parallel nail artists if available.',
+        joinedAt: now,
+        updatedAt: now,
+      },
+    ],
+    notifications: [],
+    cartItems: [],
+    checkoutOrders: [],
+    journal: [],
+    storefrontPublishedIds: ['msv-lotus', 'msv-hotel'],
   };
 }
 
+/**
+ * Non-destructive migration to version 500.
+ * Preserves existing user-created bookings, wallets, packages, commissions, and logs.
+ */
 export function applyMultiServiceMigration(db: DemoDatabase): DemoDatabase {
   if (db.multiService && db.multiService.migrationVersion === MULTI_SERVICE_MIGRATION_VERSION) {
     return db;
   }
+  if (!db.multiService) {
+    return {
+      ...db,
+      multiService: generateMultiServiceSeed(db),
+    };
+  }
+  const existing = db.multiService;
   return {
     ...db,
-    multiService: generateMultiServiceSeed(db),
+    multiService: {
+      ...existing,
+      migrationVersion: MULTI_SERVICE_MIGRATION_VERSION,
+      venues: existing.venues.map((v) => ({
+        ...v,
+        timeZone: v.timeZone ?? 'Asia/Ho_Chi_Minh',
+        taxPercent: v.taxPercent ?? 8,
+        published: v.published ?? true,
+      })),
+      maintenanceAndLeave: existing.maintenanceAndLeave ?? [],
+      stateAuditLog: existing.stateAuditLog ?? [],
+      walkInQueue: existing.walkInQueue ?? [],
+      notifications: existing.notifications ?? [],
+      cartItems: existing.cartItems ?? [],
+      checkoutOrders: existing.checkoutOrders ?? [],
+      journal: existing.journal ?? [],
+      storefrontPublishedIds: existing.storefrontPublishedIds ?? existing.venues.map((v) => v.id),
+    },
   };
 }

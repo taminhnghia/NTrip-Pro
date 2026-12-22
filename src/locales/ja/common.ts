@@ -315,4 +315,6 @@ export const ja: TranslationDict = {
   nav_mega_scenarios: '18デモシナリオ',
   nav_ms_builder: 'マルチサービス360予約',
   nav_ms_ops: 'マルチサービス360運用',
+  nav_storefront_360: '公開ストアフロント360',
+  nav_universal_cart: '複数店舗カート',
 };

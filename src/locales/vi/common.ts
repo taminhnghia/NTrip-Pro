@@ -313,6 +313,8 @@ export const vi = {
   nav_mega_scenarios: '18 Kịch bản Demo',
   nav_ms_builder: 'Đặt lịch Đa dịch vụ 360',
   nav_ms_ops: 'Điều phối Đa dịch vụ',
+  nav_storefront_360: 'Storefront 360 Công khai',
+  nav_universal_cart: 'Giỏ hàng Đa cơ sở',
 } as const;
 
 export type TranslationKey = keyof typeof vi;

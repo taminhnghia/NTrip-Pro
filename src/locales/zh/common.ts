@@ -315,4 +315,6 @@ export const zh: TranslationDict = {
   nav_mega_scenarios: '18个演示场景',
   nav_ms_builder: '多服务360预约构建器',
   nav_ms_ops: '多服务360调度中心',
+  nav_storefront_360: '公开门店 360',
+  nav_universal_cart: '多门店通用购物车',
 };

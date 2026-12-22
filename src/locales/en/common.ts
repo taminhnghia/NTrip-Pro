@@ -315,4 +315,6 @@ export const en: TranslationDict = {
   nav_mega_scenarios: '18 Demo Scenarios',
   nav_ms_builder: 'Multi-Service 360 Builder',
   nav_ms_ops: 'Multi-Service 360 Ops',
+  nav_storefront_360: 'Public Storefront 360',
+  nav_universal_cart: 'Universal Multi-Venue Cart',
 };

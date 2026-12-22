@@ -1,3 +1,4 @@
+import type { MaintenanceOrLeaveBlock } from '../types/release02';
 import type {
   BookingParticipant,
   ExecutionMode,
@@ -8,6 +9,14 @@ import type {
   SharedPhysicalResource,
   UniversalService,
 } from '../types/multiService';
+import {
+  createStableId,
+  formatTimeInTimeZone,
+  getLocalPartsInTimeZone,
+  hhmmToMinutes,
+  localTimeToUtcIso,
+  resolveOperatingWindowUtc,
+} from '../utils/timezone';
 import { canServicesRunInParallel, validateServiceCombination } from './serviceCompatibilityEngine';
 
 export interface ParticipantServiceRequest {
@@ -18,10 +27,11 @@ export interface ParticipantServiceRequest {
 
 export interface SchedulingInput {
   venueId: string;
+  timeZone?: string; // IANA timezone, defaults to Asia/Ho_Chi_Minh
   openTime: string; // HH:mm
-  closeTime: string; // HH:mm
-  dateIso: string; // YYYY-MM-DD
-  preferredStartTime: string; // HH:mm
+  closeTime: string; // HH:mm (supports overnight e.g. 18:00–02:00)
+  dateIso: string; // YYYY-MM-DD (local date in venue timezone)
+  preferredStartTime: string; // HH:mm (local time in venue timezone)
   executionMode: ExecutionMode;
   optimizationMode: OptimizationMode;
   requests: ParticipantServiceRequest[];
@@ -29,12 +39,14 @@ export interface SchedulingInput {
   resources: SharedPhysicalResource[];
   rules: ServiceCompatibilityRule[];
   existingBookings: MultiServiceBooking[];
+  maintenanceAndLeave?: MaintenanceOrLeaveBlock[];
   nowIso?: string;
 }
 
 export interface ScheduleAlternative {
   id: string;
   label: string;
+  timeZone: string;
   executionMode: ExecutionMode;
   optimizationMode: OptimizationMode;
   items: ServiceBookingItem[];
@@ -50,19 +62,13 @@ export interface ScheduleAlternative {
 
 export interface SchedulingResult {
   feasible: boolean;
+  timeZone: string;
   alternatives: ScheduleAlternative[];
   unavailableReasons: string[];
   suggestedAlternatives: Array<{ startTime: string; reason: string }>;
 }
 
 const MINUTE_MS = 60 * 1000;
-
-function toIsoOnDate(dateIso: string, hhmm: string): string {
-  const [h, m] = hhmm.split(':').map((x) => Number(x || 0));
-  const d = new Date(`${dateIso}T00:00:00.000Z`);
-  d.setUTCHours(h, m, 0, 0);
-  return d.toISOString();
-}
 
 function addMinutes(iso: string, mins: number): string {
   return new Date(new Date(iso).getTime() + mins * MINUTE_MS).toISOString();
@@ -76,18 +82,29 @@ interface BusySlot {
   resourceId: string;
   startAt: string;
   endAt: string;
+  reason?: string;
 }
 
-function buildBusySlots(existingBookings: MultiServiceBooking[], nowIso?: string): BusySlot[] {
+function buildBusySlots(
+  existingBookings: MultiServiceBooking[],
+  maintenanceAndLeave: MaintenanceOrLeaveBlock[] = [],
+  nowIso?: string
+): BusySlot[] {
   const nowMs = new Date(nowIso ?? new Date().toISOString()).getTime();
   const busy: BusySlot[] = [];
 
+  for (const block of maintenanceAndLeave) {
+    busy.push({ resourceId: block.resourceId, startAt: block.startAt, endAt: block.endAt, reason: block.kind });
+  }
+
   for (const bk of existingBookings) {
-    if (bk.status === 'CANCELLED') continue;
+    if (bk.status === 'CANCELLED' || bk.status === 'NO_SHOW') continue;
     // Expired holds do NOT block availability
-    if (bk.status === 'HOLD' && bk.holdExpiresAt && new Date(bk.holdExpiresAt).getTime() <= nowMs) continue;
+    if ((bk.status === 'HOLD' || bk.status === 'HELD') && bk.holdExpiresAt && new Date(bk.holdExpiresAt).getTime() <= nowMs) {
+      continue;
+    }
     for (const item of bk.items) {
-      if (item.fulfillmentStatus === 'CANCELLED') continue;
+      if (item.fulfillmentStatus === 'CANCELLED' || item.fulfillmentStatus === 'NO_SHOW') continue;
       const start = item.prepStartAt || item.startAt;
       const end = item.cleanEndAt || item.endAt;
       for (const sid of item.assignedStaffIds) busy.push({ resourceId: sid, startAt: start, endAt: end });
@@ -103,13 +120,70 @@ function isResourceFree(resourceId: string, startAt: string, endAt: string, busy
   return !busy.some((b) => b.resourceId === resourceId && overlaps(startAt, endAt, b.startAt, b.endAt));
 }
 
-function allocateResourcesAtomic(
+/**
+ * Checks whether a resource's shift schedule allows the [startAt, endAt] interval inside the venue time zone.
+ */
+function isWithinResourceShift(
+  resource: SharedPhysicalResource,
+  startAt: string,
+  endAt: string,
+  timeZone: string
+): boolean {
+  const localStart = getLocalPartsInTimeZone(new Date(startAt), timeZone);
+  const startDateIso = `${localStart.year}-${String(localStart.month).padStart(2, '0')}-${String(localStart.day).padStart(2, '0')}`;
+
+  if (resource.shifts && resource.shifts.length > 0) {
+    const shift = resource.shifts.find((s) => s.dayOfWeek === localStart.weekday);
+    if (!shift) return false;
+    const win = resolveOperatingWindowUtc(startDateIso, shift.startTime, shift.endTime, timeZone);
+    if (new Date(startAt).getTime() < new Date(win.openIso).getTime() || new Date(endAt).getTime() > new Date(win.closeIso).getTime()) {
+      return false;
+    }
+    if (shift.breakStart && shift.breakEnd) {
+      const brk = resolveOperatingWindowUtc(startDateIso, shift.breakStart, shift.breakEnd, timeZone);
+      if (overlaps(startAt, endAt, brk.openIso, brk.closeIso)) return false;
+    }
+    return true;
+  }
+
+  // Fallback to resource openTime / closeTime
+  if (resource.openTime && resource.closeTime) {
+    const win = resolveOperatingWindowUtc(startDateIso, resource.openTime, resource.closeTime, timeZone);
+    // Allow overnight fallback when shift starts after midnight of previous day
+    const prevWin = resolveOperatingWindowUtc(
+      `${new Date(Date.UTC(localStart.year, localStart.month - 1, localStart.day - 1)).toISOString().slice(0, 10)}`,
+      resource.openTime,
+      resource.closeTime,
+      timeZone
+    );
+    const fitsToday =
+      new Date(startAt).getTime() >= new Date(win.openIso).getTime() &&
+      new Date(endAt).getTime() <= new Date(win.closeIso).getTime();
+    const fitsPrevOvernight =
+      prevWin.isOvernight &&
+      new Date(startAt).getTime() >= new Date(prevWin.openIso).getTime() &&
+      new Date(endAt).getTime() <= new Date(prevWin.closeIso).getTime();
+    return fitsToday || fitsPrevOvernight;
+  }
+  return true;
+}
+
+/**
+ * Bounded deterministic candidate allocator respecting:
+ * - qualifications, shifts, breaks, leave, maintenance
+ * - room-to-bed / room-to-equipment parentRoomId consistency
+ * - SAME_STAFF / DIFFERENT_STAFF / SAME_ROOM compatibility constraints
+ */
+function allocateResourcesAtomicV2(
   service: UniversalService,
   prepStartAt: string,
   cleanEndAt: string,
+  timeZone: string,
   allResources: SharedPhysicalResource[],
   busy: BusySlot[],
   preferredStaffId?: string,
+  forcedStaffId?: string,
+  excludedStaffIds: string[] = [],
   requiredRoomId?: string
 ): {
   ok: boolean;
@@ -126,101 +200,99 @@ function allocateResourcesAtomic(
       (r.homeUnitId === service.businessUnitId || r.sharedUnitIds.includes(service.businessUnitId))
   );
 
-  // 1. Staff matching qualifications
+  // 1. Staff matching qualifications, shifts, leave, and SAME/DIFFERENT_STAFF constraints
   const eligibleStaff = venueRes.filter((r) => {
     if (r.kind !== 'STAFF') return false;
-    if (service.resourceReq.requiredQualifications.length === 0) return true;
-    return service.resourceReq.requiredQualifications.every((q) => r.qualifications.includes(q));
+    if (excludedStaffIds.includes(r.id)) return false;
+    if (forcedStaffId && r.id !== forcedStaffId) return false;
+    if (service.resourceReq.requiredQualifications.length > 0) {
+      if (!service.resourceReq.requiredQualifications.every((q) => r.qualifications.includes(q))) return false;
+    }
+    return isWithinResourceShift(r, prepStartAt, cleanEndAt, timeZone) && isResourceFree(r.id, prepStartAt, cleanEndAt, busy);
   });
+
   const sortedStaff = [...eligibleStaff].sort((a, b) => {
     if (preferredStaffId && a.id === preferredStaffId) return -1;
     if (preferredStaffId && b.id === preferredStaffId) return 1;
     return a.id.localeCompare(b.id);
   });
-  const chosenStaff: string[] = [];
-  for (const st of sortedStaff) {
-    if (chosenStaff.length >= service.resourceReq.staffCount) break;
-    if (isResourceFree(st.id, prepStartAt, cleanEndAt, busy)) {
-      chosenStaff.push(st.id);
-    }
-  }
-  if (chosenStaff.length < service.resourceReq.staffCount) {
+
+  if (sortedStaff.length < service.resourceReq.staffCount) {
     return {
       ok: false,
       staffIds: [],
       bedIds: [],
       equipmentIds: [],
-      reason: `Insufficient qualified staff for ${service.name} (need ${service.resourceReq.staffCount}, free ${chosenStaff.length}).`,
+      reason: `Insufficient qualified/available staff for ${service.name} (need ${service.resourceReq.staffCount}, free ${sortedStaff.length}).`,
+    };
+  }
+  const chosenStaff = sortedStaff.slice(0, service.resourceReq.staffCount).map((s) => s.id);
+
+  // 2. Room selection (bounded candidate search across free rooms so beds/equipment linked to rooms can match!)
+  const needBeds = service.resourceReq.bedCount ?? 0;
+  const needEq = service.resourceReq.equipmentCount ?? 0;
+
+  const candidateRooms: Array<SharedPhysicalResource | undefined> = service.resourceReq.roomType
+    ? venueRes
+        .filter((r) => r.kind === 'ROOM' && (r.resourceType === service.resourceReq.roomType || r.id === requiredRoomId))
+        .filter((rm) => (!requiredRoomId || rm.id === requiredRoomId) && isResourceFree(rm.id, prepStartAt, cleanEndAt, busy))
+    : requiredRoomId
+      ? venueRes.filter((r) => r.kind === 'ROOM' && r.id === requiredRoomId && isResourceFree(r.id, prepStartAt, cleanEndAt, busy))
+      : [undefined];
+
+  if (candidateRooms.length === 0) {
+    return {
+      ok: false,
+      staffIds: [],
+      bedIds: [],
+      equipmentIds: [],
+      reason: `No available ${service.resourceReq.roomType ?? requiredRoomId} room for ${service.name}.`,
     };
   }
 
-  // 2. Room
-  let chosenRoomId: string | undefined;
-  if (service.resourceReq.roomType) {
-    const rooms = venueRes.filter(
-      (r) => r.kind === 'ROOM' && (r.resourceType === service.resourceReq.roomType || r.id === requiredRoomId)
-    );
-    const orderedRooms = requiredRoomId
-      ? [...rooms].sort((a, b) => (a.id === requiredRoomId ? -1 : b.id === requiredRoomId ? 1 : 0))
-      : rooms;
-    const freeRoom = orderedRooms.find((rm) => isResourceFree(rm.id, prepStartAt, cleanEndAt, busy));
-    if (!freeRoom) {
-      return {
-        ok: false,
-        staffIds: [],
-        bedIds: [],
-        equipmentIds: [],
-        reason: `No available ${service.resourceReq.roomType} room for ${service.name}.`,
-      };
-    }
-    chosenRoomId = freeRoom.id;
-  }
-
-  // 3. Beds
-  const chosenBeds: string[] = [];
-  const needBeds = service.resourceReq.bedCount ?? 0;
-  if (needBeds > 0) {
-    const freeBeds = venueRes.filter((r) => r.kind === 'BED' && isResourceFree(r.id, prepStartAt, cleanEndAt, busy));
+  let lastReason = '';
+  for (const room of candidateRooms) {
+    // 3. Beds (prefer beds linked to this room if parentRoomId is declared)
+    const freeBeds = venueRes.filter((r) => {
+      if (r.kind !== 'BED') return false;
+      if (room && r.parentRoomId && r.parentRoomId !== room.id) return false;
+      return isResourceFree(r.id, prepStartAt, cleanEndAt, busy);
+    });
     if (freeBeds.length < needBeds) {
-      return {
-        ok: false,
-        staffIds: [],
-        bedIds: [],
-        equipmentIds: [],
-        reason: `Need ${needBeds} treatment bed(s) for ${service.name}, only ${freeBeds.length} free.`,
-      };
+      lastReason = `Need ${needBeds} compatible bed(s) for ${service.name}, only ${freeBeds.length} free.`;
+      continue;
     }
-    chosenBeds.push(...freeBeds.slice(0, needBeds).map((b) => b.id));
-  }
 
-  // 4. Equipment
-  const chosenEquip: string[] = [];
-  const needEq = service.resourceReq.equipmentCount ?? 0;
-  if (needEq > 0 && service.resourceReq.equipmentCategory) {
-    const freeEq = venueRes.filter(
-      (r) =>
-        r.kind === 'EQUIPMENT' &&
-        r.resourceType === service.resourceReq.equipmentCategory &&
-        isResourceFree(r.id, prepStartAt, cleanEndAt, busy)
-    );
-    if (freeEq.length < needEq) {
-      return {
-        ok: false,
-        staffIds: [],
-        bedIds: [],
-        equipmentIds: [],
-        reason: `Equipment conflict: ${service.resourceReq.equipmentCategory} unavailable for ${service.name}.`,
-      };
+    // 4. Equipment (respect parentRoomId if linked to a physical room)
+    const freeEq =
+      needEq > 0 && service.resourceReq.equipmentCategory
+        ? venueRes.filter((r) => {
+            if (r.kind !== 'EQUIPMENT') return false;
+            if (r.resourceType !== service.resourceReq.equipmentCategory) return false;
+            if (room && r.parentRoomId && r.parentRoomId !== room.id) return false;
+            return isResourceFree(r.id, prepStartAt, cleanEndAt, busy);
+          })
+        : [];
+    if (needEq > 0 && freeEq.length < needEq) {
+      lastReason = `Equipment conflict: ${service.resourceReq.equipmentCategory} unavailable for ${service.name}.`;
+      continue;
     }
-    chosenEquip.push(...freeEq.slice(0, needEq).map((e) => e.id));
+
+    return {
+      ok: true,
+      staffIds: chosenStaff,
+      roomId: room?.id,
+      bedIds: freeBeds.slice(0, needBeds).map((b) => b.id),
+      equipmentIds: freeEq.slice(0, needEq).map((e) => e.id),
+    };
   }
 
   return {
-    ok: true,
-    staffIds: chosenStaff,
-    roomId: chosenRoomId,
-    bedIds: chosenBeds,
-    equipmentIds: chosenEquip,
+    ok: false,
+    staffIds: [],
+    bedIds: [],
+    equipmentIds: [],
+    reason: lastReason || `Unable to allocate compatible resources atomically for ${service.name}.`,
   };
 }
 
@@ -230,14 +302,33 @@ function scheduleSingleOption(
   execMode: ExecutionMode,
   optMode: OptimizationMode
 ): { ok: boolean; alternative?: ScheduleAlternative; reason?: string } {
-  const openIso = toIsoOnDate(input.dateIso, input.openTime);
-  const closeIso = toIsoOnDate(input.dateIso, input.closeTime);
-  const anchorIso = toIsoOnDate(input.dateIso, startTimeOverride);
+  const timeZone = input.timeZone || 'Asia/Ho_Chi_Minh';
+  const { openIso, closeIso, isOvernight } = resolveOperatingWindowUtc(
+    input.dateIso,
+    input.openTime,
+    input.closeTime,
+    timeZone
+  );
+
+  // If overnight and preferred start is after midnight (e.g. 00:30 when open 18:00–02:00), place on next day
+  const openMins = hhmmToMinutes(input.openTime);
+  const reqMins = hhmmToMinutes(startTimeOverride);
+  let anchorDateIso = input.dateIso;
+  if (isOvernight && reqMins < openMins && reqMins <= hhmmToMinutes(input.closeTime)) {
+    const [y, m, d] = input.dateIso.split('-').map((n) => Number(n || 0));
+    const nextDay = new Date(Date.UTC(y, m - 1, d + 1));
+    anchorDateIso = nextDay.toISOString().slice(0, 10);
+  }
+  const anchorIso = localTimeToUtcIso(anchorDateIso, startTimeOverride, timeZone);
+
   if (new Date(anchorIso).getTime() < new Date(openIso).getTime()) {
-    return { ok: false, reason: `Preferred start ${startTimeOverride} is before venue opening (${input.openTime}).` };
+    return {
+      ok: false,
+      reason: `Preferred start ${startTimeOverride} is before venue opening (${input.openTime} ${timeZone}).`,
+    };
   }
 
-  const busy = buildBusySlots(input.existingBookings, input.nowIso);
+  const busy = buildBusySlots(input.existingBookings, input.maintenanceAndLeave, input.nowIso);
   const items: ServiceBookingItem[] = [];
   let parallelPairCount = 0;
 
@@ -249,11 +340,15 @@ function scheduleSingleOption(
     }
 
     const orderedIds =
-      execMode === 'CUSTOM_SEQUENCE' && !compat.hasCycle
-        ? req.serviceIds
-        : compat.orderedServiceIds;
+      execMode === 'CUSTOM_SEQUENCE' && !compat.hasCycle ? req.serviceIds : compat.orderedServiceIds;
 
-    const scheduledForParticipant: Array<{ serviceId: string; startAt: string; endAt: string; roomId?: string; staffIds: string[] }> = [];
+    const scheduledForParticipant: Array<{
+      serviceId: string;
+      startAt: string;
+      endAt: string;
+      roomId?: string;
+      staffIds: string[];
+    }> = [];
     let cursorIso = req.participant.preferredArrivalAt || anchorIso;
     let lastStaffId = req.preferredStaffId;
 
@@ -263,18 +358,29 @@ function scheduleSingleOption(
       if (!service) return { ok: false, reason: `Service ${sId} not found.` };
 
       let chosenStart = cursorIso;
-      let canParallelWithPrev = false;
+      let canParallelWithAny = false;
 
+      // V2: Validate against EVERY already-scheduled overlapping service for this participant (not only prev!)
       if ((execMode === 'PARALLEL' || execMode === 'HYBRID' || execMode === 'FLEXIBLE') && scheduledForParticipant.length > 0) {
-        const prev = scheduledForParticipant[scheduledForParticipant.length - 1];
-        if (canServicesRunInParallel(prev.serviceId, service.id, input.rules)) {
-          chosenStart = prev.startAt;
-          canParallelWithPrev = true;
-          parallelPairCount += 1;
+        const candidateAnchors = [...scheduledForParticipant]
+          .map((s) => s.startAt)
+          .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+
+        for (const anchor of candidateAnchors) {
+          const testEnd = addMinutes(anchor, service.standardDurationMinutes);
+          const overlapping = scheduledForParticipant.filter((s) => overlaps(anchor, testEnd, s.startAt, s.endAt));
+          if (overlapping.length === 0) continue;
+          const allCompatible = overlapping.every((ov) => canServicesRunInParallel(ov.serviceId, service.id, input.rules));
+          if (allCompatible) {
+            chosenStart = anchor;
+            canParallelWithAny = true;
+            parallelPairCount += overlapping.length;
+            break;
+          }
         }
       }
 
-      // Check MIN_WAIT_INTERVAL / PREP_RECOVERY_INTERVAL from already-scheduled items
+      // Enforce MIN_WAIT_INTERVAL / PREP_RECOVERY_INTERVAL against ALL previously scheduled services
       for (const prev of scheduledForParticipant) {
         const waitGap =
           compat.minWaitIntervals.get(`${prev.serviceId}->${service.id}`) ??
@@ -284,6 +390,17 @@ function scheduleSingleOption(
           const minAllowed = addMinutes(prev.endAt, waitGap);
           if (new Date(chosenStart).getTime() < new Date(minAllowed).getTime()) {
             chosenStart = minAllowed;
+            canParallelWithAny = false;
+          }
+        }
+      }
+
+      // Re-verify non-parallel overlap safety across ALL prior items for this participant
+      if (!canParallelWithAny) {
+        const testEnd = addMinutes(chosenStart, service.standardDurationMinutes);
+        for (const prev of scheduledForParticipant) {
+          if (overlaps(chosenStart, testEnd, prev.startAt, prev.endAt) && !canServicesRunInParallel(prev.serviceId, service.id, input.rules)) {
+            chosenStart = prev.endAt;
           }
         }
       }
@@ -292,20 +409,65 @@ function scheduleSingleOption(
       const prepStartAt = addMinutes(chosenStart, -service.prepMinutes);
       const cleanEndAt = addMinutes(endAt, service.cleanMinutes);
 
+      // Venue closing check (supports overnight)
       if (new Date(cleanEndAt).getTime() > new Date(closeIso).getTime()) {
-        return { ok: false, reason: `${service.name} finishes after venue closing time (${input.closeTime}).` };
+        return { ok: false, reason: `${service.name} finishes after venue closing time (${input.closeTime} ${timeZone}).` };
+      }
+
+      // Service-specific opening hours override
+      if (service.openTime && service.closeTime) {
+        const srvWin = resolveOperatingWindowUtc(anchorDateIso, service.openTime, service.closeTime, timeZone);
+        if (
+          new Date(chosenStart).getTime() < new Date(srvWin.openIso).getTime() ||
+          new Date(endAt).getTime() > new Date(srvWin.closeIso).getTime()
+        ) {
+          return {
+            ok: false,
+            reason: `${service.name} is outside service operating hours (${service.openTime}–${service.closeTime} ${timeZone}).`,
+          };
+        }
+      }
+
+      // Check preferredDepartureAt constraint
+      if (req.participant.preferredDepartureAt && new Date(endAt).getTime() > new Date(req.participant.preferredDepartureAt).getTime()) {
+        return {
+          ok: false,
+          reason: `${service.name} exceeds participant ${req.participant.name}'s preferred departure time.`,
+        };
+      }
+
+      // Enforce SAME_EMPLOYEE / DIFFERENT_EMPLOYEE / SAME_ROOM rules
+      let forcedStaffId: string | undefined;
+      const excludedStaffIds: string[] = [];
+      let requiredRoomId: string | undefined;
+
+      for (const [a, b] of compat.sameEmployeePairs) {
+        const peer = a === service.id ? scheduledForParticipant.find((p) => p.serviceId === b) : b === service.id ? scheduledForParticipant.find((p) => p.serviceId === a) : undefined;
+        if (peer?.staffIds[0]) forcedStaffId = peer.staffIds[0];
+      }
+      for (const [a, b] of compat.differentEmployeePairs) {
+        const peer = a === service.id ? scheduledForParticipant.find((p) => p.serviceId === b) : b === service.id ? scheduledForParticipant.find((p) => p.serviceId === a) : undefined;
+        if (peer) excludedStaffIds.push(...peer.staffIds);
+      }
+      for (const [a, b] of compat.sameRoomPairs) {
+        const peer = a === service.id ? scheduledForParticipant.find((p) => p.serviceId === b) : b === service.id ? scheduledForParticipant.find((p) => p.serviceId === a) : undefined;
+        if (peer?.roomId) requiredRoomId = peer.roomId;
       }
 
       const staffPref =
         optMode === 'SAME_EMPLOYEE_WHEN_POSSIBLE' ? lastStaffId ?? req.preferredStaffId : req.preferredStaffId;
 
-      const alloc = allocateResourcesAtomic(
+      const alloc = allocateResourcesAtomicV2(
         service,
         prepStartAt,
         cleanEndAt,
+        timeZone,
         input.resources,
         busy,
-        staffPref
+        staffPref,
+        forcedStaffId,
+        excludedStaffIds,
+        requiredRoomId
       );
       if (!alloc.ok) {
         return { ok: false, reason: alloc.reason };
@@ -318,17 +480,19 @@ function scheduleSingleOption(
       for (const eid of alloc.equipmentIds) busy.push({ resourceId: eid, startAt: prepStartAt, endAt: cleanEndAt });
 
       const waitBeforeMinutes =
-        scheduledForParticipant.length > 0 && !canParallelWithPrev
+        scheduledForParticipant.length > 0 && !canParallelWithAny
           ? Math.max(
               0,
               Math.round(
-                (new Date(chosenStart).getTime() - new Date(scheduledForParticipant[scheduledForParticipant.length - 1].endAt).getTime()) / MINUTE_MS
+                (new Date(chosenStart).getTime() -
+                  new Date(scheduledForParticipant[scheduledForParticipant.length - 1].endAt).getTime()) /
+                  MINUTE_MS
               )
             )
           : 0;
 
       const item: ServiceBookingItem = {
-        id: `sbi-${req.participant.id}-${service.id}-${i}`,
+        id: createStableId(`sbi-${req.participant.id}`),
         parentBookingId: 'DRAFT',
         serviceId: service.id,
         serviceName: service.name,
@@ -350,7 +514,7 @@ function scheduleSingleOption(
         discountAllocatedVnd: 0,
         netPriceVnd: service.basePriceVnd,
         preparationStatus: 'PENDING',
-        fulfillmentStatus: 'SCHEDULED',
+        fulfillmentStatus: 'CONFIRMED',
         cancellationPolicy: service.cancellationPolicy,
         consumablesDeducted: false,
       };
@@ -364,7 +528,7 @@ function scheduleSingleOption(
       });
       if (alloc.staffIds[0]) lastStaffId = alloc.staffIds[0];
 
-      if (!canParallelWithPrev) {
+      if (!canParallelWithAny) {
         cursorIso = endAt;
       } else {
         cursorIso = new Date(endAt).getTime() > new Date(cursorIso).getTime() ? endAt : cursorIso;
@@ -390,6 +554,7 @@ function scheduleSingleOption(
     alternative: {
       id: `alt-${execMode}-${optMode}-${startTimeOverride.replace(':', '')}`,
       label: `${execMode} • ${startTimeOverride} (${actualVisitDurationMinutes}m visit)`,
+      timeZone,
       executionMode: execMode,
       optimizationMode: optMode,
       items,
@@ -400,16 +565,22 @@ function scheduleSingleOption(
       estimatedCompletionAt: maxEnd,
       parallelPairCount,
       totalPriceVnd,
-      notes: parallelPairCount > 0 ? [`Runs ${parallelPairCount} compatible service pair(s) in parallel.`] : ['Sequential itinerary respecting precedence & resource buffers.'],
+      notes: [
+        `Time zone: ${timeZone}${isOvernight ? ' (overnight hours active)' : ''}.`,
+        parallelPairCount > 0
+          ? `Runs ${parallelPairCount} explicitly compatible service pair(s) in parallel.`
+          : 'Sequential itinerary respecting precedence, shifts, and resource buffers.',
+      ],
     },
   };
 }
 
 /**
- * Main deterministic Smart Scheduling Engine.
- * Never fabricates availability — checks real resource slots + prep/clean buffers.
+ * Main deterministic Smart Scheduling Engine V2.
+ * Never fabricates availability — checks real shifts, leave, maintenance, buffers, and non-adjacent overlaps.
  */
 export function generateSmartSchedules(input: SchedulingInput): SchedulingResult {
+  const timeZone = input.timeZone || 'Asia/Ho_Chi_Minh';
   const unavailableReasons: string[] = [];
   const alternatives: ScheduleAlternative[] = [];
 
@@ -428,16 +599,22 @@ export function generateSmartSchedules(input: SchedulingInput): SchedulingResult
     }
   }
 
-  // Probe next slots (+30m, +60m, +90m, +120m) for realistic alternative start times
+  // Probe bounded future slots (+30m, +60m, +90m, +120m) in venue local timezone
   const suggestedAlternatives: Array<{ startTime: string; reason: string }> = [];
-  const [bh, bm] = input.preferredStartTime.split(':').map((x) => Number(x || 0));
+  const { openIso, closeIso } = resolveOperatingWindowUtc(input.dateIso, input.openTime, input.closeTime, timeZone);
+  const baseUtc = localTimeToUtcIso(input.dateIso, input.preferredStartTime, timeZone);
+  const baseMs = Math.max(new Date(baseUtc).getTime(), new Date(openIso).getTime());
+
   for (const offset of [30, 60, 90, 120]) {
-    const totalMins = bh * 60 + bm + offset;
-    if (totalMins >= 23 * 60) continue;
-    const altTime = `${String(Math.floor(totalMins / 60)).padStart(2, '0')}:${String(totalMins % 60).padStart(2, '0')}`;
+    const candMs = baseMs + offset * MINUTE_MS;
+    if (candMs >= new Date(closeIso).getTime()) continue;
+    const altTime = formatTimeInTimeZone(new Date(candMs).toISOString(), timeZone);
     const alt = scheduleSingleOption(input, altTime, input.executionMode, input.optimizationMode);
     if (alt.ok && alt.alternative) {
-      suggestedAlternatives.push({ startTime: altTime, reason: `Available at ${altTime} (finishes in ${alt.alternative.actualVisitDurationMinutes} min)` });
+      suggestedAlternatives.push({
+        startTime: altTime,
+        reason: `Available at ${altTime} ${timeZone} (finishes in ${alt.alternative.actualVisitDurationMinutes} min)`,
+      });
       if (alternatives.length < 3) {
         alternatives.push(alt.alternative);
       }
@@ -446,6 +623,7 @@ export function generateSmartSchedules(input: SchedulingInput): SchedulingResult
 
   return {
     feasible: alternatives.length > 0,
+    timeZone,
     alternatives,
     unavailableReasons,
     suggestedAlternatives,
@@ -453,22 +631,24 @@ export function generateSmartSchedules(input: SchedulingInput): SchedulingResult
 }
 
 /**
- * Delay Propagation Detector:
- * Detects downstream conflicts for the SAME booking without silently moving other customers' confirmed bookings.
+ * Delay Propagation Preview (non-mutating):
+ * Inspects downstream impact inside the SAME booking AND detects conflicts against OTHER customers' bookings.
  */
-export function propagateServiceDelay(
+export function previewDelayPropagation(
   booking: MultiServiceBooking,
   delayedItemId: string,
-  delayMinutes: number
+  delayMinutes: number,
+  allBookings: MultiServiceBooking[] = []
 ): {
   impactedItemIds: string[];
   proposedBooking: MultiServiceBooking;
-  otherBookingsModified: boolean;
+  externalBookingConflicts: Array<{ bookingId: string; bookingNumber: string; resourceId: string; reason: string }>;
+  otherBookingsModified: false;
 } {
   const safeDelay = Math.max(0, Math.round(delayMinutes));
   const target = booking.items.find((i) => i.id === delayedItemId);
   if (!target || safeDelay === 0) {
-    return { impactedItemIds: [], proposedBooking: booking, otherBookingsModified: false };
+    return { impactedItemIds: [], proposedBooking: booking, externalBookingConflicts: [], otherBookingsModified: false };
   }
 
   const newTargetEnd = addMinutes(target.endAt, safeDelay);
@@ -484,7 +664,6 @@ export function propagateServiceDelay(
         fulfillmentStatus: 'DELAYED' as const,
       };
     }
-    // Check downstream items for the SAME participant that start before the delayed item finishes
     if (
       item.participantId === target.participantId &&
       item.fulfillmentStatus !== 'CANCELLED' &&
@@ -506,6 +685,35 @@ export function propagateServiceDelay(
     return item;
   });
 
+  // Check if delayed items collide with any OTHER customer's confirmed bookings
+  const externalBookingConflicts: Array<{ bookingId: string; bookingNumber: string; resourceId: string; reason: string }> = [];
+  for (const other of allBookings) {
+    if (other.id === booking.id || other.status === 'CANCELLED' || other.status === 'NO_SHOW') continue;
+    for (const oItem of other.items) {
+      if (oItem.fulfillmentStatus === 'CANCELLED' || oItem.fulfillmentStatus === 'NO_SHOW') continue;
+      for (const pItem of nextItems) {
+        if (!overlaps(pItem.prepStartAt, pItem.cleanEndAt, oItem.prepStartAt, oItem.cleanEndAt)) continue;
+        const staffHit = pItem.assignedStaffIds.find((id) => oItem.assignedStaffIds.includes(id));
+        if (staffHit) {
+          externalBookingConflicts.push({
+            bookingId: other.id,
+            bookingNumber: other.bookingNumber,
+            resourceId: staffHit,
+            reason: `Delay pushes ${pItem.serviceName} into ${other.bookingNumber}'s staff slot (${staffHit}).`,
+          });
+        }
+        if (pItem.assignedRoomId && oItem.assignedRoomId && pItem.assignedRoomId === oItem.assignedRoomId) {
+          externalBookingConflicts.push({
+            bookingId: other.id,
+            bookingNumber: other.bookingNumber,
+            resourceId: pItem.assignedRoomId,
+            reason: `Delay pushes ${pItem.serviceName} into ${other.bookingNumber}'s room (${pItem.assignedRoomId}).`,
+          });
+        }
+      }
+    }
+  }
+
   const nextVisit = booking.visitSession
     ? {
         ...booking.visitSession,
@@ -513,10 +721,10 @@ export function propagateServiceDelay(
         events: [
           ...booking.visitSession.events,
           {
-            id: `ev-delay-${Date.now()}`,
+            id: createStableId('ev-delay'),
             at: new Date().toISOString(),
             kind: 'DELAY' as const,
-            message: `${target.serviceName} delayed by ${safeDelay}m. ${impactedItemIds.length} downstream item(s) adjusted (proposal pending confirmation).`,
+            message: `${target.serviceName} delayed by ${safeDelay}m. ${impactedItemIds.length} downstream item(s) adjusted. ${externalBookingConflicts.length} external conflict(s) flagged.`,
           },
         ],
       }
@@ -530,6 +738,27 @@ export function propagateServiceDelay(
       visitSession: nextVisit,
       updatedAt: new Date().toISOString(),
     },
+    externalBookingConflicts,
     otherBookingsModified: false,
+  };
+}
+
+/**
+ * Backward-compatible alias calling previewDelayPropagation.
+ */
+export function propagateServiceDelay(
+  booking: MultiServiceBooking,
+  delayedItemId: string,
+  delayMinutes: number
+): {
+  impactedItemIds: string[];
+  proposedBooking: MultiServiceBooking;
+  otherBookingsModified: boolean;
+} {
+  const res = previewDelayPropagation(booking, delayedItemId, delayMinutes, []);
+  return {
+    impactedItemIds: res.impactedItemIds,
+    proposedBooking: res.proposedBooking,
+    otherBookingsModified: res.otherBookingsModified,
   };
 }

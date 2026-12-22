@@ -109,7 +109,48 @@ export async function loadDemoDatabase(): Promise<DemoDatabase> {
   }
 }
 
-export async function saveDemoDatabase(data: DemoDatabase): Promise<void> {
+let writeChain: Promise<unknown> = Promise.resolve();
+let currentDbRevision = 1;
+
+export function getCurrentDbRevision(): number {
+  return currentDbRevision;
+}
+
+/**
+ * Serializes local IndexedDB writes in strict FIFO order to prevent silent data loss
+ * from concurrent overlapping read-modify-write cycles inside the browser session.
+ */
+export async function runSerializedDbTransaction<T>(
+  mutator: (db: DemoDatabase, revision: number) => Promise<{ nextDb: DemoDatabase; result: T }> | { nextDb: DemoDatabase; result: T },
+  expectedRevision?: number
+): Promise<{ ok: boolean; result?: T; revision: number; error?: string }> {
+  let outcome: { ok: boolean; result?: T; revision: number; error?: string } = {
+    ok: false,
+    revision: currentDbRevision,
+  };
+
+  const task = writeChain.then(async () => {
+    if (expectedRevision !== undefined && expectedRevision !== currentDbRevision) {
+      outcome = {
+        ok: false,
+        revision: currentDbRevision,
+        error: `Stale database revision (expected ${expectedRevision}, current ${currentDbRevision}). Reload and retry.`,
+      };
+      return;
+    }
+    const current = await loadDemoDatabase();
+    const { nextDb, result } = await mutator(current, currentDbRevision);
+    await saveDemoDatabaseImmediate(nextDb);
+    currentDbRevision += 1;
+    outcome = { ok: true, result, revision: currentDbRevision };
+  });
+
+  writeChain = task.catch(() => undefined);
+  await task;
+  return outcome;
+}
+
+async function saveDemoDatabaseImmediate(data: DemoDatabase): Promise<void> {
   memoryFallback = data;
   if (!hasIndexedDb()) return;
 
@@ -126,6 +167,15 @@ export async function saveDemoDatabase(data: DemoDatabase): Promise<void> {
   } catch {
     // Graceful fallback keeps memory state active
   }
+}
+
+export async function saveDemoDatabase(data: DemoDatabase): Promise<void> {
+  const task = writeChain.then(async () => {
+    await saveDemoDatabaseImmediate(data);
+    currentDbRevision += 1;
+  });
+  writeChain = task.catch(() => undefined);
+  await task;
 }
 
 export async function resetDemoDatabase(): Promise<DemoDatabase> {

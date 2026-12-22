@@ -80,6 +80,10 @@ export interface MultiServiceVenue {
   address: string;
   openTime: string; // HH:mm
   closeTime: string; // HH:mm
+  timeZone?: string; // IANA timezone e.g. Asia/Ho_Chi_Minh
+  taxPercent?: number;
+  published?: boolean;
+  description?: string;
   activeTemplates: IndustryTemplateCode[];
   businessUnitIds: string[];
   active: boolean;
@@ -158,6 +162,9 @@ export interface UniversalService {
   commissionType: 'FIXED' | 'PERCENT';
   commissionValue: number;
   consumables: ConsumableRecipeLine[];
+  openTime?: string; // Service-specific override HH:mm
+  closeTime?: string;
+  depositPolicy?: import('./release02').DepositPolicyConfig;
   active: boolean;
 }
 
@@ -173,6 +180,8 @@ export interface SharedPhysicalResource {
   capacity: number;
   openTime: string;
   closeTime: string;
+  parentRoomId?: string; // Links beds/chairs/equipment to actual room/station
+  shifts?: import('./release02').ShiftWindow[];
   active: boolean;
 }
 
@@ -188,14 +197,22 @@ export interface ServiceCompatibilityRule {
 }
 
 export type ServiceItemStatus =
+  | 'DRAFT'
+  | 'HELD'
   | 'SCHEDULED'
+  | 'CONFIRMED'
+  | 'ARRIVED'
+  | 'WAITING'
   | 'PREPARING'
   | 'READY'
   | 'IN_PROGRESS'
   | 'PAUSED'
   | 'DELAYED'
   | 'COMPLETED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'NO_SHOW'
+  | 'SETTLEMENT_PENDING'
+  | 'CLOSED';
 
 export interface ServiceBookingItem {
   id: string;
@@ -235,6 +252,7 @@ export interface BookingParticipant {
   name: string;
   phone?: string;
   preferredArrivalAt?: string;
+  preferredDepartureAt?: string;
   preferredStaffId?: string;
 }
 
@@ -263,7 +281,9 @@ export type BillingSplitMode = 'UNIFIED' | 'BY_PARTICIPANT' | 'BY_DEPARTMENT' | 
 export interface MultiServiceBooking {
   id: string;
   bookingNumber: string;
+  idempotencyKey?: string;
   venueId: string;
+  channel?: import('./release02').BookingChannelSource;
   ownerName: string;
   ownerPhone: string;
   hotelReservationId?: string;
@@ -279,9 +299,11 @@ export interface MultiServiceBooking {
   depositRequiredVnd: number;
   depositCollectedVnd: number;
   paidAmountVnd: number;
+  refundedAmountVnd?: number;
   billingSplitMode: BillingSplitMode;
-  status: 'HOLD' | 'CONFIRMED' | 'IN_VISIT' | 'COMPLETED' | 'PARTIALLY_CANCELLED' | 'CANCELLED';
+  status: 'DRAFT' | 'HOLD' | 'HELD' | 'CONFIRMED' | 'ARRIVED' | 'IN_VISIT' | 'IN_PROGRESS' | 'SETTLEMENT_PENDING' | 'COMPLETED' | 'CLOSED' | 'PARTIALLY_CANCELLED' | 'CANCELLED' | 'NO_SHOW';
   holdExpiresAt?: string;
+  revision?: number;
   visitSession?: VisitSession;
   createdAt: string;
   updatedAt: string;
@@ -392,4 +414,15 @@ export interface MultiServiceDatabase {
   prepTasks: PrepHandoffTask[];
   commissionLedger: StaffCommissionEntry[];
   consumableLogs: ConsumableDeductionLog[];
+  // Release 02 additions (optional on legacy snapshots, populated by migration 500)
+  maintenanceAndLeave?: import('./release02').MaintenanceOrLeaveBlock[];
+  stateAuditLog?: import('./release02').StateTransitionAuditEntry[];
+  walkInQueue?: import('./release02').WalkInQueueEntry[];
+  notifications?: import('./release02').LocalNotificationRecord[];
+  cartItems?: import('./release02').UniversalCartItem[];
+  checkoutOrders?: import('./release02').UniversalCheckoutOrder[];
+  journal?: import('./release02').TransactionJournalEntry[];
+  storefrontPublishedIds?: string[];
 }
+
+export * from './release02';
