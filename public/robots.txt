@@ -1,0 +1,24 @@
+User-agent: *
+Allow: /
+Disallow: /vi/app/
+Disallow: /en/app/
+Disallow: /zh/app/
+Disallow: /ja/app/
+Disallow: /vi/admin/
+Disallow: /en/admin/
+Disallow: /zh/admin/
+Disallow: /ja/admin/
+Disallow: /vi/login
+Disallow: /en/login
+Disallow: /zh/login
+Disallow: /ja/login
+Disallow: /vi/listing/
+Disallow: /en/listing/
+Disallow: /zh/listing/
+Disallow: /ja/listing/
+Disallow: /vi/storefront-360/
+Disallow: /en/storefront-360/
+Disallow: /zh/storefront-360/
+Disallow: /ja/storefront-360/
+
+Sitemap: https://ntrip-pro.vercel.app/sitemap.xml

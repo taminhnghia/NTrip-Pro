@@ -10,3 +10,12 @@
 - **Orders & Wallets**: Live V3 orders with paid/refund totals plus package credit wallets.
 - **Saved**: Persisted saved venues and favorite services synced from `Storefront360Page`.
 - **Support & Refunds**: Customer refund/support ticket submission persisted to IndexedDB (`release03.supportRequests`).
+
+
+---
+
+## Mega Release 07 Updates
+- Mobile bottom navigation (`CustomerSuperAppPage.tsx`) aligned to **5 core tabs**: **Discover**, **Nearby**, **Experiences**, **Bookings**, and **Account**.
+- **Nearby** tab now links directly to the live Leaflet + OpenStreetMap Smart Map (`/:locale/map`) with clustering, preview cards, and explicit-permission geolocation.
+- Guest browsing and checkout without hotel-stay prerequisites remain preserved.
+- Homepage (`MarketplaceHomePage.tsx`) surfaces persisted `recentlyViewed` venues from IndexedDB (`release04.recentlyViewed`), fictional demo disclaimer, and direct Smart Map discovery link.

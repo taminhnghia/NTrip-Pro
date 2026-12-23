@@ -380,8 +380,13 @@ export default function CustomerSuperAppPage() {
 
         {tab === 'NEARBY' && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-            <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg p-2.5">
-              Simulated local discovery view — external GPS/Maps billing APIs are disabled in DEMO mode.
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+              <div className="text-xs text-slate-700 dark:text-blue-200">
+                Browse interactive OpenStreetMap pins with clustering, explicit-permission geolocation, and demo coordinates.
+              </div>
+              <Link to={`/${locale}/map`} className="px-3 py-1.5 rounded-lg bg-[#0066FF] text-white text-xs font-semibold whitespace-nowrap">
+                Open Live Map
+              </Link>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {publishedVenues.map((v, idx) => (
@@ -584,19 +589,21 @@ export default function CustomerSuperAppPage() {
         </footer>
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-6">
-        {navItems.map(([id, Icon, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`py-2 flex flex-col items-center gap-0.5 text-[10px] font-semibold ${tab === id ? 'text-[#0066FF]' : 'text-slate-500'}`}
-          >
-            <Icon className="w-4 h-4" />
-            <span className="truncate max-w-full px-0.5">{label.split(' ')[0]}</span>
-          </button>
-        ))}
+      {/* Mobile Bottom Navigation (5 Core Tabs: Discover, Nearby, Experiences, Bookings, Account) */}
+      <nav aria-label="Super App navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5">
+        {navItems
+          .filter(([id]) => id !== 'HOME')
+          .map(([id, Icon, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`py-2 flex flex-col items-center gap-0.5 text-[10px] font-semibold ${tab === id ? 'text-[#0066FF]' : 'text-slate-500'}`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="truncate max-w-full px-0.5">{label.split(' ')[0]}</span>
+            </button>
+          ))}
       </nav>
     </div>
   );

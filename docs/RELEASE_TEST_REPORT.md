@@ -43,3 +43,13 @@
 ## Notes
 - Pre-existing benign Vite warning: `__dirname` in `vite.config.ts:22:40` (future-default native loader notice).
 - All client-side permission checks are DEMO UX guards only, NOT production backend security.
+
+
+---
+
+## Mega Release 07 Verification Results
+- **Version:** `1.8.0` (retained pending live CI Chromium E2E & Vercel deploy confirmation).
+- **i18n Parity (`bun run check:i18n`):** **PASS** — `358` keys verified across `vi, en, zh, ja`.
+- **Unit & Integration Tests (`bun run test:run`):** **PASS** — `17/17` test files, **`631/631`** tests passed (all `618` prior tests + `13` new tests in `src/tests/release07.excellence.test.ts`).
+- **Playwright Chromium E2E:** **NOT RUN locally** — sandbox has no Chromium browser binary in `~/.cache/ms-playwright`. Specs updated with 9-role auth fixtures (`e2e/fixtures/authFixtures.ts`) and corrected routes; must be verified in GitHub Actions CI.
+- **Production Build & Type Check:** Verified via `compile_applet` (`vite build`) and `lint_applet` (`tsc --noEmit`).

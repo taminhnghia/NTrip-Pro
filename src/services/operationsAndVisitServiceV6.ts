@@ -7,6 +7,11 @@
 import type { CanonicalItemType15 } from '../types/release03';
 import { createStableId } from '../utils/timezone';
 import { computePeakConcurrentUsage } from './universalResourceCalendar';
+import {
+  DEMO_DEFAULT_TRAVEL_BUFFER_MINUTES,
+  estimateTravelBufferMinutes,
+  type GeoPoint,
+} from './geoProviderAdapters';
 
 export type VisitOptimizationStrategy =
   | 'FASTEST_VISIT'
@@ -538,6 +543,8 @@ export interface MultiSupplierItineraryItem {
   endAt: string;
   priceVnd: number;
   status: SupplierConfirmationStatus;
+  coordinates?: GeoPoint;
+  customTravelMinutes?: number;
   proposedAlternative?: {
     altTitle: string;
     altStartAt: string;
@@ -560,6 +567,8 @@ export interface MultiSupplierOrchestrationResult {
     fromLineId: string;
     toLineId: string;
     estimatedMinutes: number;
+    distanceKm?: number;
+    basis?: 'CUSTOM_OVERRIDE' | 'DISTANCE_ESTIMATE' | 'DEFAULT_FALLBACK';
     isDemoAssumption: true;
     note: string;
   }>;
@@ -570,7 +579,7 @@ export interface MultiSupplierOrchestrationResult {
   deltaVnd: number;
 }
 
-const DEMO_INTER_SUPPLIER_TRAVEL_MINUTES = 25;
+const DEMO_INTER_SUPPLIER_TRAVEL_MINUTES = DEMO_DEFAULT_TRAVEL_BUFFER_MINUTES;
 
 export function orchestrateMultiSupplierItinerary(
   parentOrderId: string,
@@ -622,7 +631,16 @@ export function orchestrateMultiSupplierItinerary(
 
       const aEnd = Date.parse(a.endAt);
       const bStart = Date.parse(b.startAt);
-      const travelNeeded = a.supplierId !== b.supplierId ? DEMO_INTER_SUPPLIER_TRAVEL_MINUTES : 0;
+      const bufferEstimate =
+        a.supplierId !== b.supplierId
+          ? estimateTravelBufferMinutes({
+              fromCoords: a.coordinates,
+              toCoords: b.coordinates,
+              customMinutes: b.customTravelMinutes ?? a.customTravelMinutes,
+              fallbackMinutes: DEMO_INTER_SUPPLIER_TRAVEL_MINUTES,
+            })
+          : { minutes: 0, basis: 'DEFAULT_FALLBACK' as const, distanceKm: undefined };
+      const travelNeeded = bufferEstimate.minutes;
 
       if (bStart < aEnd) {
         participantConflicts.push(
@@ -630,17 +648,20 @@ export function orchestrateMultiSupplierItinerary(
         );
       } else if (travelNeeded > 0 && bStart - aEnd < travelNeeded * MIN_MS) {
         participantConflicts.push(
-          `Insufficient travel buffer (${Math.round((bStart - aEnd) / MIN_MS)}m < ${travelNeeded}m DEMO assumption) between "${a.title}" and "${b.title}".`
+          `Insufficient travel buffer (${Math.round((bStart - aEnd) / MIN_MS)}m < ${travelNeeded}m DEMO ${bufferEstimate.basis === 'DISTANCE_ESTIMATE' ? 'distance estimate' : 'assumption'}) between "${a.title}" and "${b.title}".`
         );
       }
 
       if (travelNeeded > 0 && j === i + 1) {
+        const distPart = bufferEstimate.distanceKm !== undefined ? ` (~${bufferEstimate.distanceKm} km est.)` : '';
         travelTimeAssumptions.push({
           fromLineId: a.lineId,
           toLineId: b.lineId,
           estimatedMinutes: travelNeeded,
+          distanceKm: bufferEstimate.distanceKm,
+          basis: bufferEstimate.basis,
           isDemoAssumption: true,
-          note: `Estimated ${travelNeeded} min transfer between ${a.supplierName} and ${b.supplierName} (DEMO assumption).`,
+          note: `Estimated ${travelNeeded} min transfer${distPart} between ${a.supplierName} and ${b.supplierName} (DEMO ${bufferEstimate.basis.toLowerCase()}).`,
         });
       }
     }

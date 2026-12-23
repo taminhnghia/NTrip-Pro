@@ -51,7 +51,7 @@ export default function OperationsCommandCenterPage() {
   const [selectedUnitId, setSelectedUnitId] = useState<string>('ALL');
   const [operatorRole, setOperatorRole] = useState<PermissionActorRole>('MANAGER');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const [taskStatusOverrides, setTaskStatusOverrides] = useState<Record<string, { status: PreparationTaskStatus; updatedAt: string }>>({});
+  const taskStatusOverrides = db?.multiService?.release05?.preparationTaskOverrides ?? {};
 
   useEffect(() => {
     void hydrate();
@@ -679,14 +679,39 @@ export default function OperationsCommandCenterPage() {
                       {nextStatus && operatorRole !== 'CUSTOMER' && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={async () => {
                             const res = transitionPreparationTaskStatus(task, nextStatus, operatorRole);
                             if (res.ok) {
-                              setTaskStatusOverrides((prev) => ({
-                                ...prev,
-                                [task.lineId]: { status: res.task.status, updatedAt: res.task.updatedAt },
-                              }));
-                              showNotice(true, `Preparation task moved to ${res.task.status}.`);
+                              if (db?.multiService) {
+                                const r5 = db.multiService.release05 ?? {
+                                  migrationVersion: 800,
+                                  calendarEntries: [],
+                                  substitutions: [],
+                                  entitlementRevocations: [],
+                                  domainTransitionAudit: [],
+                                };
+                                const nextOverrides = {
+                                  ...(r5.preparationTaskOverrides ?? {}),
+                                  [task.lineId]: {
+                                    status: res.task.status,
+                                    actorId: operatorRole,
+                                    updatedAt: res.task.updatedAt,
+                                  },
+                                };
+                                const nextDb = {
+                                  ...db,
+                                  multiService: {
+                                    ...db.multiService,
+                                    release05: {
+                                      ...r5,
+                                      preparationTaskOverrides: nextOverrides,
+                                    },
+                                  },
+                                };
+                                await saveDemoDatabase(nextDb);
+                                useAppStore.setState({ db: nextDb });
+                              }
+                              showNotice(true, `Preparation task moved to ${res.task.status} (saved).`);
                             } else {
                               showNotice(false, res.error ?? 'Transition blocked.');
                             }

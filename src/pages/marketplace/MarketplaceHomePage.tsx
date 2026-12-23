@@ -264,7 +264,19 @@ export function MarketplaceHomePage() {
         </div>
       </section>
 
-      <div className="max-w-7xl mx-auto px-4 space-y-16 mt-12">
+      <div className="max-w-7xl mx-auto px-4 space-y-16 mt-8">
+        {/* Release 07 Fictional Demo Notice & Smart Map Entry */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-blue-50/70 dark:bg-slate-900 border border-blue-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+          <span>
+            <strong className="text-[#10233F] dark:text-white">DEMO Environment:</strong> Fictional listings, illustrative media, and simulated local payments. No real charges or external bookings are made.
+          </span>
+          <Link
+            to={`/${locale}/map`}
+            className="inline-flex items-center gap-1.5 font-semibold text-[#0066FF] hover:underline whitespace-nowrap"
+          >
+            <MapPin className="w-3.5 h-3.5" /> Open Smart Map Discovery <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
         {/* Quick Category Strip — navigates to Industry Discovery pages (NEVER hardcoded single venue) */}
         <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
           {[
@@ -568,6 +580,30 @@ export function MarketplaceHomePage() {
                     <p className="mt-1.5 text-sm text-slate-500 line-clamp-2">{g.excerpt}</p>
                   </div>
                 </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Recently Viewed (from persisted IndexedDB history, never fabricated) */}
+        {(db?.multiService?.release04?.recentlyViewed?.length ?? 0) > 0 && (
+          <section>
+            <div className="flex items-end justify-between mb-4">
+              <h2 className="text-xl font-bold tracking-tight">Recently viewed venues</h2>
+              <Link to={`/${locale}/super-app`} className="text-xs font-semibold text-[#0066FF] hover:underline inline-flex items-center gap-1">
+                Open Super App <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {db!.multiService!.release04!.recentlyViewed.slice(0, 4).map((rv) => (
+                <Link
+                  key={rv.venueId}
+                  to={`/${locale}/storefront-360/${rv.venueId}`}
+                  className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#0066FF] transition-colors"
+                >
+                  <div className="text-sm font-semibold truncate">{rv.venueName}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{rv.city}</div>
+                </Link>
               ))}
             </div>
           </section>

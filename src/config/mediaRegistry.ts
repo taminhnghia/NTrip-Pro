@@ -310,3 +310,94 @@ export const MEDIA_CATEGORY_LIST: MediaCategory[] = [
   'SPA', 'SALON', 'NAIL', 'YOGA', 'WORKSHOP', 'POTTERY', 'LANTERN', 'COOKING', 'SPORTS', 'PICKLEBALL',
   'TENNIS', 'BADMINTON', 'GOLF', 'KARAOKE', 'FARM', 'CAMPING', 'RETAIL', 'STAY', 'TOUR', 'VEHICLE',
 ];
+
+// ============================================================================
+// MEGA RELEASE 07 — STRUCTURED MEDIA ASSET METADATA REGISTRY
+// ============================================================================
+
+export type MediaAssetSource = 'BUNDLED_LOCAL_ASSET' | 'GENERATED_CATEGORY_SVG';
+
+export interface MediaAssetMetadata {
+  url: string;
+  category: MediaCategory;
+  altText: string;
+  source: MediaAssetSource;
+  license: string;
+  attribution: string;
+  aspectRatio: '16/10' | '4/3' | '3/4' | '1/1';
+  fallbackUrl: string;
+  isIllustrative: true;
+  disclaimer: string;
+}
+
+const DEFAULT_ILLUSTRATIVE_DISCLAIMER =
+  'Illustrative media asset for fictional DEMO showcase; not a verified live partner photo.';
+
+const CATEGORY_ALT_LABELS: Record<MediaCategory, string> = {
+  COFFEE: 'Coffee house and specialty cafe interior',
+  COFFEE_DRINK: 'Handcrafted coffee and signature beverage',
+  COFFEE_ROAST: 'Coffee roastery and tasting space',
+  BAKERY: 'Artisan bakery and pastry selection',
+  RESTAURANT: 'Restaurant dining room ambiance',
+  FOOD_DISH: 'Vietnamese culinary dish presentation',
+  SEAFOOD: 'Coastal seafood dining experience',
+  BBQ_HOTPOT: 'Grill and hotpot dining table',
+  SPA: 'Spa and herbal wellness treatment room',
+  SALON: 'Hair studio and styling service',
+  NAIL: 'Nail care and boutique beauty studio',
+  YOGA: 'Yoga and mindfulness retreat session',
+  WORKSHOP: 'Local hands-on craft workshop studio',
+  POTTERY: 'Traditional pottery wheel and ceramics',
+  LANTERN: 'Handcrafted lantern heritage village',
+  COOKING: 'Local cooking class kitchen experience',
+  SPORTS: 'Multi-sport recreational court facility',
+  PICKLEBALL: 'Outdoor and indoor pickleball court',
+  TENNIS: 'Tennis court sports facility',
+  BADMINTON: 'Indoor badminton court hall',
+  GOLF: 'Golf club driving range and course',
+  KARAOKE: 'Private entertainment and karaoke suite',
+  FARM: 'Eco-farm stay and outdoor coffee garden',
+  CAMPING: 'Glamping and highland camping site',
+  RETAIL: 'Artisan souvenir and local goods shop',
+  STAY: 'Boutique hotel, villa, or resort stay',
+  TOUR: 'Guided local sightseeing and day tour',
+  VEHICLE: 'Motorbike or car rental mobility service',
+};
+
+/**
+ * Returns full structured metadata (url, category, altText, source, license,
+ * attribution, aspectRatio, fallbackUrl, illustrative notice) for any media category.
+ */
+export function getMediaAssetMetadata(
+  category: MediaCategory,
+  seedKey: string,
+  title?: string,
+  aspectRatio: MediaAssetMetadata['aspectRatio'] = '16/10'
+): MediaAssetMetadata {
+  const hasReal = hasRealPhotoForCategory(category);
+  const url = getCategoryMediaUrl(category, seedKey, title);
+  const fallbackUrl = getCategoryFallbackSvg(category, seedKey, title);
+  const cleanTitle = title?.trim();
+  const baseAlt = CATEGORY_ALT_LABELS[category];
+
+  return {
+    url,
+    category,
+    altText: cleanTitle ? `${cleanTitle} — ${baseAlt} (Illustrative)` : `${baseAlt} (Illustrative)`,
+    source: hasReal ? 'BUNDLED_LOCAL_ASSET' : 'GENERATED_CATEGORY_SVG',
+    license: hasReal ? 'Bundled NTrip Pro Demo Asset License (Local Only)' : 'Original Procedural SVG (MIT / Local)',
+    attribution: hasReal ? 'NTrip Pro Local Media Bundle' : 'NTrip Pro Category Artwork Generator',
+    aspectRatio,
+    fallbackUrl,
+    isIllustrative: true,
+    disclaimer: DEFAULT_ILLUSTRATIVE_DISCLAIMER,
+  };
+}
+
+/**
+ * Full registry summary across all 28 supported categories for auditing and docs.
+ */
+export function buildMediaAssetRegistrySnapshot(): MediaAssetMetadata[] {
+  return MEDIA_CATEGORY_LIST.map((cat) => getMediaAssetMetadata(cat, `registry-${cat}`));
+}
+

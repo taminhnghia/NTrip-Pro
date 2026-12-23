@@ -209,10 +209,17 @@ export interface Release05ReconciliationReport {
   exceptions: ReconciliationExceptionRecord[];
 }
 
+export interface PreparationTaskOverrideRecord {
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'READY' | 'DELIVERED' | 'CANCELLED';
+  actorId: string;
+  updatedAt: string;
+}
+
 export interface Release05DatabaseSlice {
   migrationVersion: number;
   calendarEntries: ResourceCalendarEntry[];
   substitutions: SubstitutionRecord[];
   entitlementRevocations: EntitlementRevocationRecord[];
   domainTransitionAudit: DomainTransitionAuditEntry[];
+  preparationTaskOverrides?: Record<string, PreparationTaskOverrideRecord>;
 }

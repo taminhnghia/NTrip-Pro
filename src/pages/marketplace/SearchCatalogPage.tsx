@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Grid3X3, Map as MapIcon, Search, SlidersHorizontal, X } from 'lucide-react';
 import { ListingCard } from '../../components/marketplace/ListingCard';
+import { SmartDiscoveryMap } from '../../components/marketplace/SmartDiscoveryMap';
 import { useI18n } from '../../hooks/useI18n';
 import { MarketplaceLayout } from '../../layouts/MarketplaceLayout';
 import { useAppStore } from '../../stores/useAppStore';
 import { resolveListingRoute } from '../../services/marketplaceRouteService';
+import { calculateHaversineKm, isPointWithinBounds, type GeoBounds, type GeoPoint } from '../../services/geoProviderAdapters';
 import type { MarketplaceCategory } from '../../types/marketplace';
 import { matchesSearch } from '../../utils/search';
 
@@ -58,6 +60,9 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
   const maxPrice = Number(searchParams.get('maxPrice') ?? '0');
   const sort = searchParams.get('sort') ?? 'FEATURED';
   const [viewMode, setViewMode] = useState<'GRID' | 'MAP'>(mode === 'MAP' ? 'MAP' : 'GRID');
+  const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
+  const [areaBounds, setAreaBounds] = useState<GeoBounds | null>(null);
+  const [userLocation, setUserLocation] = useState<GeoPoint | null>(null);
 
   const meta = MODE_META[mode];
 
@@ -77,6 +82,9 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
     if (destId !== 'ALL') list = list.filter((l) => l.destinationId === destId);
     if (maxPrice > 0) list = list.filter((l) => l.priceVnd <= maxPrice);
     if (q.trim()) list = list.filter((l) => matchesSearch(`${l.title} ${l.city} ${l.subtitle}`, q));
+    if (areaBounds && viewMode === 'MAP') {
+      list = list.filter((l) => isPointWithinBounds({ lat: l.latitude, lng: l.longitude }, areaBounds));
+    }
 
     if (sort === 'PRICE_ASC') list = [...list].sort((a, b) => a.priceVnd - b.priceVnd);
     else if (sort === 'PRICE_DESC') list = [...list].sort((a, b) => b.priceVnd - a.priceVnd);
@@ -84,7 +92,7 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
     else list = [...list].sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)));
 
     return list;
-  }, [mkt, meta.categories, meta.dealOnly, catParam, destId, maxPrice, q, sort]);
+  }, [mkt, meta.categories, meta.dealOnly, catParam, destId, maxPrice, q, sort, areaBounds, viewMode]);
 
   if (!mkt) return null;
 
@@ -260,28 +268,69 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
 
             {viewMode === 'MAP' ? (
               <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-5 space-y-3 max-h-[600px] overflow-y-auto pr-1">
-                  {filteredListings.slice(0, 20).map((l) => (
-                    <a
-                      key={l.id}
-                      href={resolveListingRoute(locale, l, db)}
-                      className="flex gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-[#0066FF] bg-white dark:bg-slate-900"
+                <div className="lg:col-span-5 space-y-3 max-h-[560px] overflow-y-auto pr-1">
+                  {areaBounds && (
+                    <button
+                      type="button"
+                      onClick={() => setAreaBounds(null)}
+                      className="w-full py-1.5 px-3 rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-950/30 text-[11px] font-semibold text-[#0066FF] hover:underline"
                     >
-                      <img src={l.imageUrl} alt={l.title} referrerPolicy="no-referrer" className="w-20 h-20 rounded-lg object-cover shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold truncate">{l.title}</div>
-                        <div className="text-xs text-slate-500 mt-0.5">{l.city} · {l.latitude.toFixed(4)}, {l.longitude.toFixed(4)}</div>
-                        <div className="text-sm font-bold text-[#0066FF] mt-2 tabular-nums">{l.priceVnd.toLocaleString('vi-VN')}₫</div>
+                      Clear map area filter
+                    </button>
+                  )}
+                  {filteredListings.slice(0, 30).map((l) => {
+                    const isSelected = l.id === selectedListingId;
+                    const distKm = userLocation
+                      ? calculateHaversineKm(userLocation, { lat: l.latitude, lng: l.longitude })
+                      : null;
+                    return (
+                      <div
+                        key={l.id}
+                        onClick={() => setSelectedListingId(l.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedListingId(l.id);
+                          }
+                        }}
+                        className={`flex gap-3 p-3 rounded-xl border cursor-pointer transition-colors bg-white dark:bg-slate-900 ${
+                          isSelected ? 'border-[#0066FF] ring-2 ring-blue-100 dark:ring-blue-900' : 'border-slate-200 dark:border-slate-800 hover:border-[#0066FF]'
+                        }`}
+                      >
+                        <img src={l.imageUrl} alt={l.title} loading="lazy" referrerPolicy="no-referrer" className="w-20 h-20 rounded-lg object-cover shrink-0 bg-slate-100" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold truncate">{l.title}</div>
+                          <div className="text-xs text-slate-500 mt-0.5">
+                            {l.city}
+                            {distKm !== null ? ` · ~${distKm} km est.` : ` · ${l.latitude.toFixed(3)}, ${l.longitude.toFixed(3)}`}
+                          </div>
+                          <div className="mt-2 flex items-center justify-between">
+                            <span className="text-sm font-bold text-[#0066FF] tabular-nums">{l.priceVnd.toLocaleString('vi-VN')}₫</span>
+                            <a
+                              href={resolveListingRoute(locale, l, db)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-[#0066FF] underline"
+                            >
+                              Details
+                            </a>
+                          </div>
+                        </div>
                       </div>
-                    </a>
-                  ))}
+                    );
+                  })}
                 </div>
-                <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-6 flex flex-col justify-center items-center text-center min-h-[400px]">
-                  <MapIcon className="w-10 h-10 text-[#0066FF] mb-3" />
-                  <h3 className="font-semibold text-base">Chế độ xem bản đồ (Map-Ready Demo)</h3>
-                  <p className="text-sm text-slate-500 max-w-md mt-1">
-                    Bản demo chạy ngoại tuyến không yêu cầu khóa Google Maps API. Toàn bộ {filteredListings.length} dịch vụ đã có sẵn tọa độ GPS thực tế để kích hoạt lớp bản đồ khi kết nối API sản xuất.
-                  </p>
+                <div className="lg:col-span-7">
+                  <SmartDiscoveryMap
+                    listings={filteredListings}
+                    selectedListingId={selectedListingId}
+                    onSelectListing={setSelectedListingId}
+                    onSearchVisibleArea={(bounds) => setAreaBounds(bounds)}
+                    getListingHref={(l) => resolveListingRoute(locale, l, db)}
+                    userLocation={userLocation}
+                    onUserLocationChange={setUserLocation}
+                  />
                 </div>
               </div>
             ) : filteredListings.length === 0 ? (

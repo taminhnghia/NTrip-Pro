@@ -5,6 +5,7 @@ import { PageHeader } from '../components/common/PageHeader';
 import { useI18n } from '../hooks/useI18n';
 import { useScopedData } from '../hooks/useScopedData';
 import { askNaviPro, getSuggestedQuestions, type NaviProResponse } from '../services/naviProService';
+import { generateNaviProInsightsV4 } from '../services/naviProV4Service';
 import { useAppStore } from '../stores/useAppStore';
 
 export const NaviProPage: React.FC = () => {
@@ -14,6 +15,8 @@ export const NaviProPage: React.FC = () => {
   const { user, propertyIds } = useScopedData();
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<Array<{ question: string; response: NaviProResponse }>>([]);
+
+  const v4Report = db?.multiService ? generateNaviProInsightsV4(db.multiService) : null;
 
   const handleAsk = (q: string) => {
     const text = q.trim();
@@ -34,8 +37,37 @@ export const NaviProPage: React.FC = () => {
     <div className="space-y-5 max-w-4xl">
       <PageHeader
         title={t('nav_navi_pro')}
-        subtitle="Phân tích cục bộ trên dữ liệu vận hành IndexedDB (Chế độ DEMO — tuân thủ chặt chẽ phân quyền vai trò)."
+        subtitle="Navi Pro Intelligence V4 — RULE_BASED_LOCAL grounded in IndexedDB (External AI disabled in DEMO mode)."
       />
+
+      {v4Report && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#0066FF] inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" /> Live Local Insights ({v4Report.engine})
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {v4Report.generatedFromRecords.venues} venues · {v4Report.generatedFromRecords.services} services · {v4Report.generatedFromRecords.bookings} bookings
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500">{v4Report.externalAiNotice}</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {v4Report.insights.slice(0, 6).map((ins) => (
+              <div
+                key={ins.id}
+                className="rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold">{ins.title}</span>
+                  <span className="font-mono-num text-[11px] font-bold text-[#0066FF] shrink-0">{ins.metricLabel}</span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">{ins.explanation}</p>
+                <div className="text-[10px] text-slate-400">Source: {ins.groundedSource}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <form
         onSubmit={(e) => {
