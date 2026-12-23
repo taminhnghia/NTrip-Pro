@@ -517,18 +517,30 @@ export default function OperationsCommandCenterPage() {
 
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs">
           <h3 className="font-bold text-sm">Actionable Workspaces</h3>
-          <div className="grid grid-cols-1 gap-1.5">
-            <Link to={`/${locale}/app/business-studio`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
-              <span>Business Studio &amp; QR</span><ArrowRight className="w-3.5 h-3.5" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <Link to={`/${locale}/app/room-board`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
+              <span>PMS &amp; Rooms</span><ArrowRight className="w-3.5 h-3.5" />
             </Link>
-            <Link to={`/${locale}/app/mega/scenarios`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
-              <span>Demo Scenario Center (30+)</span><ArrowRight className="w-3.5 h-3.5" />
+            <Link to={`/${locale}/app/kitchen`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
+              <span>POS &amp; Kitchen</span><ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link to={`/${locale}/app/fleet`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
+              <span>Fleet &amp; Transit</span><ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link to={`/${locale}/app/mega/equipment-tours`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
+              <span>Tours &amp; Equipment</span><ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link to={`/${locale}/app/mega/pos-inventory`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
+              <span>Retail &amp; Inventory</span><ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link to={`/${locale}/app/business-studio`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
+              <span>Business Studio</span><ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link to={`/${locale}/app/commercial-plans`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
-              <span>Commercial Plans &amp; Affiliates</span><ArrowRight className="w-3.5 h-3.5" />
+              <span>Settlement &amp; Affiliates</span><ArrowRight className="w-3.5 h-3.5" />
             </Link>
-            <Link to={`/${locale}/partners`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
-              <span>Public Partner Acquisition</span><ArrowRight className="w-3.5 h-3.5" />
+            <Link to={`/${locale}/app/navi-pro`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
+              <span>NaviPro V4.1</span><ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </section>
@@ -710,6 +722,7 @@ export default function OperationsCommandCenterPage() {
                                 };
                                 await saveDemoDatabase(nextDb);
                                 useAppStore.setState({ db: nextDb });
+                                await refresh();
                               }
                               showNotice(true, `Preparation task moved to ${res.task.status} (saved).`);
                             } else {

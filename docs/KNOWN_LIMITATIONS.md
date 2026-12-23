@@ -16,3 +16,14 @@
 4. **Local-only Navi Pro V4:** `externalAiEnabled` is `false`; insights are strictly deterministic `RULE_BASED_LOCAL`.
 5. **Version held at `1.8.0`:** Promotion to `1.9.0` is intentionally gated on green CI Chromium E2E and live Vercel deployment smoke tests.
 6. **Illustrative media & synthetic data:** All catalog listings, coordinates, reviews, and media metadata represent fictional demo content (`noindex` enforced on demo detail routes).
+
+
+---
+
+## Mega Release 08 Known Limitations
+1. **No `.git` metadata or remote CI access in AI Studio sandbox:** Could not fetch remote GitHub Actions logs for baseline commit `5e3885e0ca3918aa352a08eccb82ca24e253b3d3`.
+2. **No Chromium binary in sandbox:** Playwright E2E suites (`bun run test:e2e`) remain unexecuted locally and must pass in GitHub Actions CI.
+3. **No live Vercel smoke check from sandbox:** `https://ntrip-pro.vercel.app/` must be validated after pushing.
+4. **Client-side DEMO RBAC only:** `ACTIVE_DEMO_POSTURE.authMode` is explicitly `CLIENT_DEMO_ONLY_NOT_PRODUCTION_RBAC` (`productionSecurityActive: false`).
+5. **Straight-line Haversine estimates:** Distance calculations in `SmartDiscoveryMap` and `geoProviderAdapters` are clearly labeled straight-line estimates, not live traffic/driving routes.
+6. **Version intentionally held at `1.8.0`:** Will promote to `1.9.0` only after CI Chromium E2E and live Vercel smoke checks pass.

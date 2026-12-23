@@ -10,15 +10,18 @@ import {
   MapPin,
   ArrowRight,
   Loader2,
+  Filter,
 } from 'lucide-react';
 import type { MarketplaceListing, MarketplaceCategory } from '../../types/marketplace';
 import {
-  DEFAULT_DEMO_OSM_TILE_CONFIG,
   DEMO_DEFAULT_MAP_CENTER,
   calculateHaversineKm,
+  defaultDemoTileLayerProvider,
   type GeoBounds,
   type GeoPoint,
+  type TileLayerProvider,
 } from '../../services/geoProviderAdapters';
+import { getCategoryFallbackSvg } from '../../config/mediaRegistry';
 
 interface SmartDiscoveryMapProps {
   listings: MarketplaceListing[];
@@ -26,6 +29,8 @@ interface SmartDiscoveryMapProps {
   onSelectListing: (id: string | null) => void;
   onSearchVisibleArea?: (bounds: GeoBounds) => void;
   getListingHref: (listing: MarketplaceListing) => string;
+  formatPrice?: (amountVnd: number) => string;
+  tileProvider?: TileLayerProvider;
   userLocation?: GeoPoint | null;
   onUserLocationChange?: (point: GeoPoint | null) => void;
 }
@@ -44,6 +49,17 @@ const CATEGORY_PIN_COLOR: Record<MarketplaceCategory, string> = {
   PACKAGE: '#4F46E5',
   SHOPPING: '#D97706',
 };
+
+const QUICK_MAP_CATEGORIES: Array<{ key: 'ALL' | MarketplaceCategory; label: string }> = [
+  { key: 'ALL', label: 'All' },
+  { key: 'STAY', label: 'Stays' },
+  { key: 'TOUR', label: 'Tours' },
+  { key: 'RESTAURANT', label: 'Dining' },
+  { key: 'COFFEE', label: 'Coffee' },
+  { key: 'SPA', label: 'Spa' },
+  { key: 'EXPERIENCE', label: 'Experiences' },
+  { key: 'MOTORBIKE', label: 'Motorbike' },
+];
 
 interface ClusterBucket {
   id: string;
@@ -75,17 +91,27 @@ function clusterListings(listings: MarketplaceListing[], zoom: number): ClusterB
   });
 }
 
+function mapCategoryFallback(cat: MarketplaceCategory) {
+  if (cat === 'MOTORBIKE' || cat === 'CAR' || cat === 'TRANSFER') return 'VEHICLE' as const;
+  if (cat === 'EXPERIENCE' || cat === 'TICKET' || cat === 'PACKAGE') return 'WORKSHOP' as const;
+  if (cat === 'SHOPPING') return 'RETAIL' as const;
+  return cat;
+}
+
 export function SmartDiscoveryMap({
   listings,
   selectedListingId,
   onSelectListing,
   onSearchVisibleArea,
   getListingHref,
+  formatPrice,
+  tileProvider = defaultDemoTileLayerProvider,
   userLocation = null,
   onUserLocationChange,
 }: SmartDiscoveryMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const userMarkerRef = useRef<L.CircleMarker | null>(null);
   const hasFittedRef = useRef(false);
@@ -93,13 +119,18 @@ export function SmartDiscoveryMap({
   const [zoom, setZoom] = useState(6);
   const [tilesLoading, setTilesLoading] = useState(true);
   const [tileError, setTileError] = useState(false);
+  const [tileReloadToken, setTileReloadToken] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+  const [pinCategory, setPinCategory] = useState<'ALL' | MarketplaceCategory>('ALL');
 
-  const validListings = useMemo(
-    () => listings.filter((l) => Number.isFinite(l.latitude) && Number.isFinite(l.longitude)),
-    [listings]
-  );
+  const tileConfig = useMemo(() => tileProvider.getConfig(), [tileProvider]);
+
+  const validListings = useMemo(() => {
+    const base = listings.filter((l) => Number.isFinite(l.latitude) && Number.isFinite(l.longitude));
+    if (pinCategory === 'ALL') return base;
+    return base.filter((l) => l.category === pinCategory);
+  }, [listings, pinCategory]);
 
   const selectedListing = useMemo(
     () => validListings.find((l) => l.id === selectedListingId) ?? null,
@@ -117,9 +148,36 @@ export function SmartDiscoveryMap({
       attributionControl: true,
     });
 
-    const tiles = L.tileLayer(DEFAULT_DEMO_OSM_TILE_CONFIG.urlTemplate, {
-      attribution: DEFAULT_DEMO_OSM_TILE_CONFIG.attribution,
-      maxZoom: DEFAULT_DEMO_OSM_TILE_CONFIG.maxZoom,
+    const layerGroup = L.layerGroup().addTo(map);
+    map.on('zoomend', () => setZoom(map.getZoom()));
+
+    mapRef.current = map;
+    markersLayerRef.current = layerGroup;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      tileLayerRef.current = null;
+      markersLayerRef.current = null;
+      userMarkerRef.current = null;
+    };
+  }, []);
+
+  // Attach / retry tile layer via configurable TileLayerProvider
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      tileLayerRef.current.remove();
+      tileLayerRef.current = null;
+    }
+
+    setTilesLoading(true);
+    setTileError(false);
+
+    const tiles = L.tileLayer(tileConfig.urlTemplate, {
+      attribution: tileConfig.attribution,
+      maxZoom: tileConfig.maxZoom,
     });
 
     let loadedCount = 0;
@@ -139,34 +197,37 @@ export function SmartDiscoveryMap({
     });
     tiles.on('load', () => setTilesLoading(false));
     tiles.addTo(map);
+    tileLayerRef.current = tiles;
 
-    const layerGroup = L.layerGroup().addTo(map);
-    map.on('zoomend', () => setZoom(map.getZoom()));
-
-    mapRef.current = map;
-    markersLayerRef.current = layerGroup;
-
-    // Fallback timeout if tiles are blocked offline
     const timer = window.setTimeout(() => setTilesLoading(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [tileConfig, tileReloadToken]);
 
-    return () => {
-      window.clearTimeout(timer);
-      map.remove();
-      mapRef.current = null;
-      markersLayerRef.current = null;
-      userMarkerRef.current = null;
-    };
-  }, []);
-
-  // Resize Leaflet when fullscreen toggled
+  // Fullscreen resize + Escape key exit + body scroll lock
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    const t = window.setTimeout(() => map.invalidateSize(), 120);
-    return () => window.clearTimeout(t);
+    const t = window.setTimeout(() => map?.invalidateSize(), 120);
+    if (!isFullscreen) {
+      return () => window.clearTimeout(t);
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(t);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isFullscreen]);
 
-  // Fit bounds when initial listing set arrives
+  // Fit bounds when initial set loads or category changes
+  useEffect(() => {
+    hasFittedRef.current = false;
+  }, [pinCategory]);
+
   useEffect(() => {
     const map = mapRef.current;
     if (!map || validListings.length === 0 || hasFittedRef.current) return;
@@ -177,7 +238,7 @@ export function SmartDiscoveryMap({
     }
   }, [validListings]);
 
-  // Render clustered category markers
+  // Render clustered category markers with keyboard accessibility
   useEffect(() => {
     const map = mapRef.current;
     const layer = markersLayerRef.current;
@@ -190,7 +251,7 @@ export function SmartDiscoveryMap({
       if (bucket.items.length > 1) {
         const icon = L.divIcon({
           className: 'nt-map-cluster',
-          html: `<div style="width:36px;height:36px;border-radius:9999px;background:#10233F;color:#fff;border:2px solid #fff;box-shadow:0 4px 12px rgba(16,35,63,.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;">${bucket.items.length}</div>`,
+          html: `<div role="button" tabindex="0" aria-label="Expand cluster of ${bucket.items.length} services" style="width:36px;height:36px;border-radius:9999px;background:#10233F;color:#fff;border:2px solid #fff;box-shadow:0 4px 12px rgba(16,35,63,.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;">${bucket.items.length}</div>`,
           iconSize: [36, 36],
           iconAnchor: [18, 18],
         });
@@ -209,9 +270,10 @@ export function SmartDiscoveryMap({
             ? `${(item.priceVnd / 1_000_000).toFixed(1)}M`
             : `${Math.round(item.priceVnd / 1000)}k`;
 
+        const safeTitle = item.title.replace(/"/g, '&quot;');
         const icon = L.divIcon({
           className: 'nt-map-pin',
-          html: `<div style="padding:3px 8px;border-radius:9999px;background:${isSelected ? '#10233F' : color};color:#fff;border:2px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,.28);font-size:11px;font-weight:700;white-space:nowrap;transform:${isSelected ? 'scale(1.12)' : 'scale(1)'};">${priceShort}</div>`,
+          html: `<div role="button" tabindex="0" aria-label="${safeTitle}" style="padding:3px 8px;border-radius:9999px;background:${isSelected ? '#10233F' : color};color:#fff;border:2px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,.28);font-size:11px;font-weight:700;white-space:nowrap;transform:${isSelected ? 'scale(1.12)' : 'scale(1)'};">${priceShort}</div>`,
           iconSize: [48, 24],
           iconAnchor: [24, 12],
         });
@@ -224,14 +286,14 @@ export function SmartDiscoveryMap({
     }
   }, [validListings, zoom, selectedListingId, onSelectListing]);
 
-  // Pan to selected listing when chosen from list
+  // Pan to selected listing when chosen from synchronized list
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedListing) return;
     map.panTo([selectedListing.latitude, selectedListing.longitude], { animate: true });
   }, [selectedListing]);
 
-  // Render user location marker
+  // Render explicit user location marker
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -248,7 +310,7 @@ export function SmartDiscoveryMap({
         opacity: 1,
         fillOpacity: 0.9,
       })
-        .bindTooltip('Your location')
+        .bindTooltip('Your location (straight-line reference)')
         .addTo(map);
     }
   }, [userLocation]);
@@ -264,7 +326,7 @@ export function SmartDiscoveryMap({
         const pt: GeoPoint = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         onUserLocationChange?.(pt);
         mapRef.current?.setView([pt.lat, pt.lng], 12);
-        setGeoStatus('Location updated (estimated straight-line distances).');
+        setGeoStatus('Location updated. Distances are straight-line Haversine estimates (not driving routes).');
       },
       () => {
         setGeoStatus('Permission denied — browse listings by region or search manually.');
@@ -290,15 +352,19 @@ export function SmartDiscoveryMap({
       ? `~${calculateHaversineKm(userLocation, {
           lat: selectedListing.latitude,
           lng: selectedListing.longitude,
-        })} km est.`
+        })} km straight-line est.`
       : null;
 
+  const displayPrice = (amountVnd: number) =>
+    formatPrice ? formatPrice(amountVnd) : `${amountVnd.toLocaleString('vi-VN')}₫`;
+
   return (
-    <div
+    <section
+      aria-label="Interactive service discovery map"
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 bg-slate-950/90 flex flex-col'
-          : 'relative rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-100 dark:bg-slate-900 min-h-[460px] flex flex-col'
+          ? 'fixed inset-0 z-50 bg-slate-950/95 flex flex-col'
+          : 'relative rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-100 dark:bg-slate-900 min-h-[480px] flex flex-col'
       }
     >
       {/* Map Controls Toolbar */}
@@ -307,7 +373,7 @@ export function SmartDiscoveryMap({
           <MapPin className="w-3.5 h-3.5 text-[#0066FF]" />
           <span className="tabular-nums">{validListings.length} pins</span>
           <span className="text-slate-300 dark:text-slate-700">|</span>
-          <span>OpenStreetMap · Demo Data</span>
+          <span>{tileConfig.label} · Demo Data</span>
         </div>
         <div className="flex items-center gap-1.5">
           {onSearchVisibleArea && (
@@ -338,6 +404,28 @@ export function SmartDiscoveryMap({
         </div>
       </div>
 
+      {/* Category Filter Strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-1.5 bg-slate-50/95 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 z-[401]">
+        <Filter className="w-3 h-3 text-slate-400 shrink-0" />
+        {QUICK_MAP_CATEGORIES.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            onClick={() => {
+              setPinCategory(c.key);
+              onSelectListing(null);
+            }}
+            className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+              pinCategory === c.key
+                ? 'bg-[#10233F] text-white border-[#10233F]'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#0066FF]'
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+
       {/* Geolocation Notice */}
       {geoStatus && (
         <div className="px-3 py-1.5 bg-blue-50 dark:bg-blue-950/50 text-[11px] text-[#0066FF] dark:text-blue-200 border-b border-blue-100 dark:border-blue-900 z-[401]">
@@ -351,7 +439,7 @@ export function SmartDiscoveryMap({
 
         {tilesLoading && (
           <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-[400] flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 text-xs shadow-sm">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0066FF]" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none text-[#0066FF]" />
             Loading map tiles...
           </div>
         )}
@@ -359,9 +447,35 @@ export function SmartDiscoveryMap({
         {tileError && (
           <div className="absolute top-3 left-3 right-3 sm:right-auto z-[400] flex items-start gap-2 px-3 py-2 rounded-xl bg-amber-50/95 dark:bg-amber-950/95 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 max-w-sm shadow-sm">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>
-              Map tiles unavailable offline or blocked. Markers remain interactive with fictional demo coordinates.
-            </span>
+            <div className="space-y-1.5">
+              <div>
+                Map tiles unavailable offline or blocked. Markers remain interactive with fictional demo coordinates.
+              </div>
+              <button
+                type="button"
+                onClick={() => setTileReloadToken((n) => n + 1)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-700 text-white text-[11px] font-semibold hover:bg-amber-800"
+              >
+                <RefreshCw className="w-3 h-3" /> Retry tiles
+              </button>
+            </div>
+          </div>
+        )}
+
+        {validListings.length === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[400]">
+            <div className="pointer-events-auto bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-xs text-slate-600 dark:text-slate-300 shadow-md text-center space-y-2">
+              <div>No listings match the selected category on the map.</div>
+              {pinCategory !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setPinCategory('ALL')}
+                  className="text-[#0066FF] font-semibold hover:underline"
+                >
+                  Show all categories
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -372,6 +486,14 @@ export function SmartDiscoveryMap({
               src={selectedListing.imageUrl}
               alt={selectedListing.title}
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                const fallback = getCategoryFallbackSvg(
+                  mapCategoryFallback(selectedListing.category),
+                  selectedListing.id,
+                  selectedListing.title
+                );
+                if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+              }}
               className="w-20 h-20 rounded-lg object-cover shrink-0 bg-slate-100"
             />
             <div className="min-w-0 flex-1 flex flex-col justify-between">
@@ -394,7 +516,7 @@ export function SmartDiscoveryMap({
               </div>
               <div className="flex items-center justify-between mt-2">
                 <span className="text-xs font-bold text-[#0066FF] tabular-nums">
-                  {selectedListing.priceVnd.toLocaleString('vi-VN')}₫
+                  {displayPrice(selectedListing.priceVnd)}
                 </span>
                 <a
                   href={getListingHref(selectedListing)}
@@ -407,6 +529,6 @@ export function SmartDiscoveryMap({
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

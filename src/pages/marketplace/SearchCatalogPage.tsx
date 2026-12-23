@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Grid3X3, Map as MapIcon, Search, SlidersHorizontal, X } from 'lucide-react';
 import { ListingCard } from '../../components/marketplace/ListingCard';
@@ -10,6 +10,7 @@ import { resolveListingRoute } from '../../services/marketplaceRouteService';
 import { calculateHaversineKm, isPointWithinBounds, type GeoBounds, type GeoPoint } from '../../services/geoProviderAdapters';
 import type { MarketplaceCategory } from '../../types/marketplace';
 import { matchesSearch } from '../../utils/search';
+import { applySeoMetadataToDocument, buildSeoMetadata } from '../../utils/seo';
 
 interface SearchCatalogPageProps {
   mode:
@@ -49,7 +50,7 @@ const MODE_META: Record<SearchCatalogPageProps['mode'], { title: string; subtitl
 };
 
 export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
-  const { locale, t } = useI18n();
+  const { locale, t, money } = useI18n();
   const { db } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const mkt = db?.marketplace;
@@ -65,6 +66,16 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
   const [userLocation, setUserLocation] = useState<GeoPoint | null>(null);
 
   const meta = MODE_META[mode];
+
+  useEffect(() => {
+    const seo = buildSeoMetadata({
+      locale,
+      pathWithoutLocale: `/${mode.toLowerCase()}`,
+      title: `${meta.title} — NTrip Pro`,
+      description: meta.subtitle,
+    });
+    applySeoMetadataToDocument(seo);
+  }, [locale, mode, meta.title, meta.subtitle]);
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -304,10 +315,10 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
                           <div className="text-sm font-semibold truncate">{l.title}</div>
                           <div className="text-xs text-slate-500 mt-0.5">
                             {l.city}
-                            {distKm !== null ? ` · ~${distKm} km est.` : ` · ${l.latitude.toFixed(3)}, ${l.longitude.toFixed(3)}`}
+                            {distKm !== null ? ` · ~${distKm} km straight-line est.` : ` · ${l.latitude.toFixed(3)}, ${l.longitude.toFixed(3)}`}
                           </div>
                           <div className="mt-2 flex items-center justify-between">
-                            <span className="text-sm font-bold text-[#0066FF] tabular-nums">{l.priceVnd.toLocaleString('vi-VN')}₫</span>
+                            <span className="text-sm font-bold text-[#0066FF] tabular-nums">{money(l.priceVnd)}</span>
                             <a
                               href={resolveListingRoute(locale, l, db)}
                               onClick={(e) => e.stopPropagation()}
@@ -328,6 +339,7 @@ export function SearchCatalogPage({ mode }: SearchCatalogPageProps) {
                     onSelectListing={setSelectedListingId}
                     onSearchVisibleArea={(bounds) => setAreaBounds(bounds)}
                     getListingHref={(l) => resolveListingRoute(locale, l, db)}
+                    formatPrice={money}
                     userLocation={userLocation}
                     onUserLocationChange={setUserLocation}
                   />
