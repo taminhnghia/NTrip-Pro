@@ -21,6 +21,7 @@ jobs:
       SUPABASE_DB_URL: ${{ secrets.PILOT_SUPABASE_DB_URL }}
       VITE_OPERATING_MODE: CONNECTED_PILOT
       VITE_SUPABASE_URL: ${{ secrets.PILOT_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.PILOT_SUPABASE_PUBLISHABLE_KEY }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.PILOT_SUPABASE_ANON_KEY }}
     steps:
       - name: Check out repository
@@ -36,7 +37,8 @@ jobs:
       - name: Check isolated pilot secrets availability
         id: secrets_check
         run: |
-          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+          ACTIVE_PUBLIC_KEY="${VITE_SUPABASE_PUBLISHABLE_KEY:-$VITE_SUPABASE_ANON_KEY}"
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$VITE_SUPABASE_URL" ] || [ -z "$ACTIVE_PUBLIC_KEY" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "::warning::BLOCKED/SKIPPED — PILOT_SUPABASE_* secrets are absent. Live DB & Auth verification did NOT run."
           else
@@ -51,8 +53,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Run Release 09, 10, 11 & 12 contract/security tests (offline safe)
-        run: bun run test:run -- src/tests/release09.foundation.test.ts src/tests/release10.transactions.test.ts src/tests/release11.commercial.test.ts src/tests/release12.security.test.ts
+      - name: Run Release 09, 10, 11, 12 & 13 contract/security tests (offline safe)
+        run: bun run test:run -- src/tests/release09.foundation.test.ts src/tests/release10.transactions.test.ts src/tests/release11.commercial.test.ts src/tests/release12.security.test.ts src/tests/release13.supabase-keys.test.ts
 
       - name: Apply unapplied migrations with schema_migrations tracking
         if: steps.secrets_check.outputs.configured == 'true'
@@ -96,9 +98,10 @@ jobs:
       - name: Verify anonymous REST reads are blocked on private tables
         if: steps.secrets_check.outputs.configured == 'true'
         run: |
-          for tbl in orders payos_webhook_events financial_ledger_entries payment_provider_configs; do
+          ACTIVE_PUBLIC_KEY="${VITE_SUPABASE_PUBLISHABLE_KEY:-$VITE_SUPABASE_ANON_KEY}"
+          for tbl in orders payos_webhook_events financial_ledger_entries payment_provider_configs payment_refunds booking_vouchers; do
             code=$(curl -s -o /dev/null -w "%{http_code}" \
-              -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+              -H "apikey: $ACTIVE_PUBLIC_KEY" \
               "$VITE_SUPABASE_URL/rest/v1/$tbl?select=id&limit=1")
             if [ "$code" = "200" ]; then
               echo "::error::Anonymous read unexpectedly returned HTTP 200 for $tbl."

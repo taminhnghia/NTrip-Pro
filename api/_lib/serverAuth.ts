@@ -8,6 +8,8 @@
 import {
   encodeFilterValue,
   getSupabaseAdminConfig,
+  getSupabaseKeyDiagnostics,
+  isNewOpaqueSupabaseKey,
   supabaseAdminFetch,
   type SupabaseAdminConfig,
 } from './supabaseAdmin';
@@ -26,7 +28,7 @@ export interface AuthenticatedPrincipal {
 }
 
 export type AuthFailure =
-  | { ok: false; status: 503; code: 'NOT_CONFIGURED'; message: string }
+  | { ok: false; status: 503; code: 'NOT_CONFIGURED'; message: string; missingEnvVars?: string[] }
   | { ok: false; status: 401; code: 'UNAUTHORIZED' | 'TOKEN_INVALID_OR_EXPIRED'; message: string }
   | { ok: false; status: 500; code: 'AUTH_LOOKUP_FAILED'; message: string };
 
@@ -45,13 +47,15 @@ export function extractBearerToken(
   if (!value.startsWith('Bearer ')) return null;
   const token = value.slice(7).trim();
   if (!token || token.length < 20) return null;
+  // NEVER treat Supabase API keys (sb_publishable_* or sb_secret_*) as user access JWTs
+  if (isNewOpaqueSupabaseKey(token)) return null;
   return token;
 }
 
 /**
  * Verifies the caller's Bearer JWT with Supabase Auth and loads their ACTIVE
  * organization memberships from PostgreSQL. Rejects fabricated, malformed,
- * expired, or revoked tokens with HTTP 401.
+ * expired, revoked tokens, and opaque Supabase API keys with HTTP 401.
  */
 export async function authenticateRequest(
   headers: Record<string, string | string[] | undefined>,
@@ -59,11 +63,15 @@ export async function authenticateRequest(
 ): Promise<AuthSuccess | AuthFailure> {
   const cfg = options?.cfgOverride !== undefined ? options.cfgOverride : getSupabaseAdminConfig();
   if (!cfg) {
+    const diag = getSupabaseKeyDiagnostics();
     return {
       ok: false,
       status: 503,
       code: 'NOT_CONFIGURED',
-      message: 'Supabase authentication environment variables are not configured.',
+      message:
+        diag.configError ??
+        `Supabase authentication environment variables are missing: ${diag.missingEnvVars.join(', ')}.`,
+      missingEnvVars: diag.missingEnvVars,
     };
   }
 
@@ -73,7 +81,7 @@ export async function authenticateRequest(
       ok: false,
       status: 401,
       code: 'UNAUTHORIZED',
-      message: 'Missing or malformed Bearer access token.',
+      message: 'Missing, malformed, or non-JWT Bearer access token.',
     };
   }
 

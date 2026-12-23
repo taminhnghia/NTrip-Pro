@@ -16,8 +16,12 @@ export interface RuntimeModeConfig {
   valid: boolean;
   errors: string[];
   warnings: string[];
+  missingEnvVars: string[];
   supabaseUrl: string | null;
+  /** Resolved public client key (prioritizes VITE_SUPABASE_PUBLISHABLE_KEY over VITE_SUPABASE_ANON_KEY). */
   supabaseAnonKey: string | null;
+  supabasePublishableKey: string | null;
+  supabaseKeySource: 'PUBLISHABLE' | 'LEGACY_ANON' | 'NONE';
   apiBaseUrl: string | null;
   ntripApiBaseUrl: string | null;
   expectedSchemaMigration: string;
@@ -44,8 +48,13 @@ export const REQUIRED_SCHEMA_MIGRATIONS = [
 /** Release 12 security hotfix migration unlocking live payment intents, vouchers, and workers. */
 export const RELEASE12_MIGRATION = '202612230007_release12_security_and_workers';
 
+/** Release 13 migration adding durable orderCode RPC, manual refund tracking, and RLS tightening. */
+export const RELEASE13_MIGRATION = '202612230008_release13_supabase_keys_and_go_live';
+
 const FORBIDDEN_PUBLIC_KEY_FRAGMENTS = [
   'SERVICE_ROLE',
+  'SECRET_KEY',
+  'SUPABASE_SECRET',
   'SIGNING_SECRET',
   'PRIVATE_KEY',
   'PAYOS_CLIENT_ID',
@@ -77,6 +86,17 @@ function decodeJwtRole(token: string): string | null {
   }
 }
 
+export function isLegacyJwtKey(value: string): boolean {
+  const trimmed = value.trim();
+  const parts = trimmed.split('.');
+  return parts.length === 3 && trimmed.startsWith('eyJ') && parts.every((p) => p.length > 0);
+}
+
+export function isNewOpaqueSupabaseKey(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.startsWith('sb_publishable_') || trimmed.startsWith('sb_secret_');
+}
+
 export function isLikelyServiceRoleKey(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
@@ -99,6 +119,7 @@ function isValidHttpsUrl(raw: string, allowLocalhost = true): boolean {
 /**
  * Pure validator for runtime mode environment variables. Accepts an explicit
  * env map for unit testing; defaults to Vite's `import.meta.env`.
+ * Prioritizes `VITE_SUPABASE_PUBLISHABLE_KEY` over legacy `VITE_SUPABASE_ANON_KEY`.
  */
 export function readRuntimeModeConfig(
   env?: Record<string, string | undefined>
@@ -109,6 +130,7 @@ export function readRuntimeModeConfig(
   const rawMode = (source.VITE_OPERATING_MODE ?? 'DEMO').trim().toUpperCase();
   const errors: string[] = [];
   const warnings: string[] = [];
+  const missingEnvVars: string[] = [];
 
   let mode: OperatingMode = 'DEMO';
   if (rawMode === 'CONNECTED_PILOT') {
@@ -122,7 +144,15 @@ export function readRuntimeModeConfig(
   }
 
   const supabaseUrl = (source.VITE_SUPABASE_URL ?? '').trim() || null;
-  const supabaseAnonKey = (source.VITE_SUPABASE_ANON_KEY ?? '').trim() || null;
+  const publishableKey = (source.VITE_SUPABASE_PUBLISHABLE_KEY ?? '').trim() || null;
+  const legacyAnonKey = (source.VITE_SUPABASE_ANON_KEY ?? '').trim() || null;
+  const supabaseKeySource: RuntimeModeConfig['supabaseKeySource'] = publishableKey
+    ? 'PUBLISHABLE'
+    : legacyAnonKey
+      ? 'LEGACY_ANON'
+      : 'NONE';
+  const supabaseAnonKey = publishableKey ?? legacyAnonKey;
+  const activeKeyName = publishableKey ? 'VITE_SUPABASE_PUBLISHABLE_KEY' : 'VITE_SUPABASE_ANON_KEY';
   const apiBaseUrl = (source.VITE_API_BASE_URL ?? '').trim() || null;
   const ntripApiBaseUrl = (source.VITE_NTRIP_API_BASE_URL ?? '').trim() || null;
 
@@ -135,13 +165,17 @@ export function readRuntimeModeConfig(
     }
   }
 
-  if (supabaseAnonKey && isLikelyServiceRoleKey(supabaseAnonKey)) {
+  if (publishableKey && isLikelyServiceRoleKey(publishableKey)) {
+    errors.push('VITE_SUPABASE_PUBLISHABLE_KEY appears to be a privileged server key. Use only the public publishable key.');
+  }
+  if (legacyAnonKey && isLikelyServiceRoleKey(legacyAnonKey)) {
     errors.push('VITE_SUPABASE_ANON_KEY appears to be a privileged server key. Use only the public anon key.');
   }
 
   if (mode === 'CONNECTED_PILOT' || mode === 'PRODUCTION') {
     const allowLocalhost = mode === 'CONNECTED_PILOT';
     if (!supabaseUrl) {
+      missingEnvVars.push('VITE_SUPABASE_URL');
       errors.push(`${mode} requires VITE_SUPABASE_URL to be configured.`);
     } else if (!isValidHttpsUrl(supabaseUrl, allowLocalhost)) {
       errors.push(
@@ -151,12 +185,18 @@ export function readRuntimeModeConfig(
       );
     }
     if (!supabaseAnonKey) {
-      errors.push(`${mode} requires VITE_SUPABASE_ANON_KEY to be configured.`);
+      missingEnvVars.push('VITE_SUPABASE_PUBLISHABLE_KEY');
+      errors.push(
+        `${mode} requires VITE_SUPABASE_PUBLISHABLE_KEY (or legacy VITE_SUPABASE_ANON_KEY) to be configured.`
+      );
     } else if (supabaseAnonKey.length < 20) {
-      errors.push('VITE_SUPABASE_ANON_KEY appears malformed (too short).');
+      errors.push(`${activeKeyName} appears malformed (too short).`);
+    } else if (supabaseKeySource === 'LEGACY_ANON') {
+      warnings.push('Using legacy VITE_SUPABASE_ANON_KEY fallback. Consider migrating to VITE_SUPABASE_PUBLISHABLE_KEY.');
     }
     if (mode === 'PRODUCTION') {
       if (!apiBaseUrl) {
+        missingEnvVars.push('VITE_API_BASE_URL');
         errors.push('PRODUCTION requires VITE_API_BASE_URL to be configured for server-side payments and webhooks.');
       } else if (!isValidHttpsUrl(apiBaseUrl, false)) {
         errors.push('PRODUCTION requires VITE_API_BASE_URL to use HTTPS.');
@@ -180,8 +220,11 @@ export function readRuntimeModeConfig(
     valid,
     errors,
     warnings,
+    missingEnvVars,
     supabaseUrl,
     supabaseAnonKey,
+    supabasePublishableKey: supabaseAnonKey,
+    supabaseKeySource,
     apiBaseUrl,
     ntripApiBaseUrl,
     expectedSchemaMigration: EXPECTED_SCHEMA_MIGRATION,

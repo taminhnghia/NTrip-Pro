@@ -1,4 +1,4 @@
-# Final Defect Register (Mega Release 11)
+# Final Defect Register (Release 13)
 
 Severity definitions: **P0** (Critical blocker / security / data loss), **P1** (Major commercial blocker), **P2** (Operational improvement), **P3** (Low / cosmetic).
 
@@ -27,3 +27,10 @@ Severity definitions: **P0** (Critical blocker / security / data loss), **P1** (
 | R12-005 | P0 | Background Workers | `api/cron/operations.ts` recorded `SKIPPED` without executing real workers | CLOSED | Implemented all 7 DB-backed workers (`expire_holds`, `reconcile_pending_payments`, `retry_failed_webhooks`, `process_outbox`, `send_booking_reminders`, `send_settlement_reminders`, `cleanup_orphaned_files`) with lease locking & metrics |
 | R12-006 | P0 | SQL Schema Constraints | `payment_intents` / `financial_ledger_entries` / `notifications` rejected live payment modes and emails | CLOSED | Forward-only migration `0007` unlocks live/test payOS modes, vouchers table, `EMAIL_RESEND`, and service-role reconciliation/worker RPCs |
 | R12-007 | P1 | NTrip API v1.2 | Shared server endpoint for NTrip customer app lacked live DB route | CLOSED (Code) / NOT VERIFIED (Cross-Repo) | Created `api/ntrip/v1-2.ts`; cross-repo sync requires live verification with NTrip repository |
+| R13-001 | P0 | Supabase New API Keys | Clients & server admin only read legacy anon/service_role keys and sent `Authorization: Bearer` unconditionally | CLOSED | Prioritize `VITE_SUPABASE_PUBLISHABLE_KEY` & `SUPABASE_SECRET_KEY` with legacy fallback; opaque keys sent strictly in `apikey` header; `VITE_SUPABASE_SECRET_KEY` blocked |
+| R13-002 | P0 | Bearer Key Misuse | Caller could pass `sb_publishable_*` or `sb_secret_*` as Bearer JWT | CLOSED | Rejected in `extractBearerToken`, `SupabaseHttpTransport`, and `createPrivateSignedUrl` |
+| R13-003 | P0 | Order Code Generation | `generateServerOrderCode` called non-existent `/rpc/nextval` and fell back to `Date.now() + Math.random()` | CLOSED | Migration `0008` creates `public.allocate_payos_order_code()`; server fails closed (`503`) if RPC fails |
+| R13-004 | P1 | Reconciler & Expiry Consistency | `expire_holds_worker_tx` did not expire linked `orders`; `reconcile_payos_webhook_tx` did not guard cancelled/expired intents or non-positive amounts | CLOSED | Fixed in forward-only migration `0008`; keeps `payment_intents.real_money_moved` aligned with ledger |
+| R13-005 | P1 | payOS Refund Capability | Needed honest refund workflow aligned with payOS v2 (no auto-refund API) | CLOSED (Code) / BLOCKED (Live) | Added `api/payments/payos/refund.ts` recording auditable `MANUAL_PENDING_BANK` requests capped at paid amount |
+| R13-006 | P1 | Setup Wizard V3 & Vercel Cron | Wizard needed 12 Vietnamese real-check items and Vercel Hobby cron alternative | CLOSED | Upgraded `SystemSetupWizardPage.tsx` + `/api/health?probe=1` and added `supabase/cron/expire_holds_pg_cron.sql` |
+| R13-007 | P1 | Live Acceptance Gates | Hosted DB migrations `0001`–`0008`, dual-tenant RLS, live payOS VND 10k, Resend delivery, Playwright E2E, NTrip sync, and Vercel cutover | BLOCKED / NOT VERIFIED | Owner must complete `docs/OWNER_GO_LIVE_SETUP_VI.md`; HOLD version at `1.8.0` |

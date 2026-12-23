@@ -120,6 +120,15 @@ export async function createPrivateSignedUrl(params: {
   expiresInSeconds?: number;
   fetchImpl?: typeof fetch;
 }): Promise<string> {
+  if (params.anonKey.trim().startsWith('sb_secret_')) {
+    throw new Error('Refusing to call Supabase Storage from browser helper with a secret server key.');
+  }
+  if (
+    params.accessToken.trim().startsWith('sb_publishable_') ||
+    params.accessToken.trim().startsWith('sb_secret_')
+  ) {
+    throw new Error('Storage signed URL requests require a verified user JWT access token, not an API key.');
+  }
   const expiresIn = Math.min(Math.max(params.expiresInSeconds ?? 300, 60), 900);
   const cleanBase = params.supabaseUrl.replace(/\/+$/, '');
   const safePath = params.objectPath

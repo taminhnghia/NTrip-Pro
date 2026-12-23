@@ -10,7 +10,7 @@
 // ============================================================================
 
 import type { RuntimeModeConfig } from '../config/runtimeMode';
-import { isLikelyServiceRoleKey } from '../config/runtimeMode';
+import { isLikelyServiceRoleKey, isNewOpaqueSupabaseKey } from '../config/runtimeMode';
 
 export interface SupabaseAuthSession {
   accessToken: string;
@@ -57,15 +57,17 @@ export interface SupabaseRequestOptions {
 export class SupabaseHttpTransport {
   private readonly baseUrl: string;
   private readonly anonKey: string;
+  private readonly keySource: RuntimeModeConfig['supabaseKeySource'];
   private readonly fetchImpl: typeof fetch;
   private session: SupabaseAuthSession | null = null;
 
   constructor(config: RuntimeModeConfig, fetchImpl?: typeof fetch) {
+    const publicKey = config.supabasePublishableKey ?? config.supabaseAnonKey;
     if (
       (config.mode !== 'CONNECTED_PILOT' && config.mode !== 'PRODUCTION') ||
       !config.valid ||
       !config.supabaseUrl ||
-      !config.supabaseAnonKey
+      !publicKey
     ) {
       throw new SupabaseAdapterError({
         code: 'CONFIG_INVALID',
@@ -74,7 +76,7 @@ export class SupabaseHttpTransport {
         retryable: false,
       });
     }
-    if (isLikelyServiceRoleKey(config.supabaseAnonKey)) {
+    if (isLikelyServiceRoleKey(publicKey)) {
       throw new SupabaseAdapterError({
         code: 'CONFIG_INVALID',
         message: 'Refusing to initialize browser transport with a privileged server key.',
@@ -83,8 +85,13 @@ export class SupabaseHttpTransport {
       });
     }
     this.baseUrl = config.supabaseUrl.replace(/\/+$/, '');
-    this.anonKey = config.supabaseAnonKey;
+    this.anonKey = publicKey;
+    this.keySource = config.supabaseKeySource ?? 'LEGACY_ANON';
     this.fetchImpl = fetchImpl ?? ((...args) => fetch(...args));
+  }
+
+  getKeySource(): RuntimeModeConfig['supabaseKeySource'] {
+    return this.keySource;
   }
 
   getSession(): SupabaseAuthSession | null {
@@ -128,12 +135,13 @@ export class SupabaseHttpTransport {
       }
     }
 
+    // Always send public key via `apikey`; NEVER place sb_publishable_*/sb_secret_* in Authorization Bearer
     const headers: Record<string, string> = {
       apikey: this.anonKey,
       'Content-Type': 'application/json',
       'x-request-id': requestId,
     };
-    if (this.session?.accessToken) {
+    if (this.session?.accessToken && !isNewOpaqueSupabaseKey(this.session.accessToken)) {
       headers.Authorization = `Bearer ${this.session.accessToken}`;
     }
     if (options.prefer) {

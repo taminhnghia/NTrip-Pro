@@ -213,7 +213,16 @@ export default async function handler(req: ApiReq, res: ApiRes) {
   }
 
   const providerMode = process.env.VITE_OPERATING_MODE === 'PRODUCTION' ? 'PAYOS_LIVE' : 'PAYOS_TEST';
-  const orderCode = await generateServerOrderCode(auth.cfg);
+  let orderCode: number;
+  try {
+    orderCode = await generateServerOrderCode(auth.cfg);
+  } catch {
+    return res.status(503).json({
+      ok: false,
+      code: 'ORDER_CODE_SEQUENCE_UNAVAILABLE',
+      message: 'Durable order code sequence RPC is unavailable. Apply migration 0008 before initiating payments.',
+    });
+  }
   const description = booking.booking_number.replace(/[^A-Za-z0-9-]/g, '').slice(0, 25) || `NT-${orderCode}`;
 
   // 7. Persist payment_intents BEFORE calling payOS v2 API

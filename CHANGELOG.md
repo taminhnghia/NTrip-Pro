@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.8.0] — Release 13: New Supabase API Keys, Durable Order Codes, Manual Refunds & Setup Wizard V3 (HOLD)
+
+Status: **HOLD at `1.8.0`** — code complete and locally verified; do NOT promote to `2.0.0` until live database, payment, webhook, email, tenant isolation, and Vercel deployment acceptance pass with explicit owner approval.
+
+### Fixed (P0)
+- **Supabase New API Key Compatibility** (`api/_lib/supabaseAdmin.ts`, `api/_lib/serverAuth.ts`, `src/config/runtimeMode.ts`, `src/repositories/supabaseClientAdapter.ts`, `src/services/storageService.ts`, `api/health.ts`): Prioritizes `VITE_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_*`) and `SUPABASE_SECRET_KEY` (`sb_secret_*`) with legacy fallbacks (`VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`). Opaque keys are sent strictly in the `apikey` header and are **never** treated as JWT `Authorization: Bearer` tokens. Blocks `VITE_SUPABASE_SECRET_KEY` from browser builds.
+- **Durable Unique payOS Order Codes** (`api/_lib/supabaseAdmin.ts`, `api/payments/payos/create.ts`, migration `0008`): Replaced unsafe `Date.now() + Math.random()` fallback with service-role PostgreSQL RPC `public.allocate_payos_order_code()` backed by `public.payos_order_code_seq`; fails closed (`503`) if unavailable.
+- **Order/Intent Expiry & Reconciler Consistency** (migration `0008`): Hardened `reconcile_payos_webhook_tx` (rejects non-positive amounts, routes settled webhooks for cancelled/expired intents to `LATE_PAYMENT_EXCEPTION`, syncs `payment_intents.real_money_moved`) and `expire_holds_worker_tx` (expires linked `orders` alongside `booking_groups`).
+
+### Added
+- **Forward-Only Migration `0008`** (`supabase/migrations/202612230008_release13_supabase_keys_and_go_live.sql`) and belt-and-suspenders `REVOKE ALL ... FROM PUBLIC, anon` on private tables.
+- **Manual payOS Refund Endpoint** (`api/payments/payos/refund.ts`): Matches actual payOS v2 capability (`MANUAL_BANK_TRANSFER_ONLY`, `MANUAL_PENDING_BANK`) with real auth, tenant role checks, paid-amount cap, and immutable audit trail.
+- **Supabase `pg_cron` Alternative** (`supabase/cron/expire_holds_pg_cron.sql`): Runs per-minute hold expiration inside PostgreSQL independent of Vercel Hobby's daily cron limit.
+- **Vietnamese System Setup Wizard V3** (`src/pages/admin/SystemSetupWizardPage.tsx` + `GET /api/health?probe=1`): 12 real-check items with `NOT_CONFIGURED` / `CONFIGURED` / `VERIFIED` / `ERROR` status badges and exact missing variable names (zero secrets exposed).
+- **Release 13 Regression Suite** (`src/tests/release13.supabase-keys.test.ts`).
+
 ## [1.8.0] — Release 12: Final Security Hotfix, Live Integration & Go-Live Preparation (HOLD)
 
 Status: **HOLD at `1.8.0`** — source code ready; awaiting live external Supabase, payOS, Resend, Playwright E2E, and Vercel cutover evidence.
