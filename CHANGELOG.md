@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.8.0] — Release 12: Final Security Hotfix, Live Integration & Go-Live Preparation (HOLD)
+
+Status: **HOLD at `1.8.0`** — source code ready; awaiting live external Supabase, payOS, Resend, Playwright E2E, and Vercel cutover evidence.
+
+### Fixed (P0 Security Hotfixes)
+- **Real Server Authentication Middleware** (`api/_lib/serverAuth.ts`, `api/_lib/supabaseAdmin.ts`): Replaced superficial Bearer length checks across all privileged APIs with live Supabase GoTrue JWT verification, active organization membership checks, suspended-account rejection, and booking ownership validation.
+- **Authoritative Server-Side Payment Creation** (`api/payments/payos/create.ts`): Strict schema rejects client amounts, currencies, orderCodes, and tenantIds; requires explicit `APP_URL`/`VITE_PUBLIC_APP_URL`; computes balance strictly from PostgreSQL; persists `payment_intents` before calling payOS v2.
+- **Payment Ownership & Cancellation Enforcement** (`api/payments/payos/status.ts`): Resolves payments from DB, blocks cross-tenant access and unauthorized cancellations, and enforces allowed state transitions.
+- **Atomic payOS Webhook Processing** (`api/payments/payos/webhook.ts`): Fails closed (`503`/`500`) if DB is unavailable, handles official probes without fictitious payments, persists durably, and calls atomic SQL RPC `reconcile_payos_webhook_tx`.
+- **Real Background Workers** (`api/cron/operations.ts`): Replaced placeholder cron with 7 real DB-backed workers (`expire_holds`, `reconcile_pending_payments`, `retry_failed_webhooks`, `process_outbox`, `send_booking_reminders`, `send_settlement_reminders`, `cleanup_orphaned_files`) with lease locking and real processed counts.
+
+### Added
+- **Migration `0007`** (`supabase/migrations/202612230007_release12_security_and_workers.sql`): Unlocks live/test payOS modes, `booking_vouchers`, `EMAIL_RESEND`, cron lease columns, `reconcile_payos_webhook_tx`, and `expire_holds_worker_tx`.
+- **NTrip Customer API v1.2 Route** (`api/ntrip/v1-2.ts`): Authoritative shared endpoint for catalog, booking status, and payment status.
+- **Vietnamese Owner Go-Live Guide** (`docs/OWNER_GO_LIVE_SETUP_VI.md`).
+- **Release 12 Security Test Suite** (`src/tests/release12.security.test.ts`): Total **`22/22` suites, `668/668` tests passing**.
+
 ## [1.8.0] — Mega Release 11: Final Stabilization, Hosting & Commercial Readiness (HOLD)
 
 Status: **HOLD at `1.8.0`** pending external live Supabase, payOS, Resend, Playwright E2E, and Vercel cutover gates.

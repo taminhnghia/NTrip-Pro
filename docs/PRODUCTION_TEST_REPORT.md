@@ -8,8 +8,9 @@
 | Check | Command / Tool | Result |
 | --- | --- | --- |
 | i18n parity (`vi`, `en`, `zh`, `ja`) | `bun run check:i18n` | **PASS** — `358` keys verified |
-| Full unit & integration test suite | `bun run test:run` | **PASS** — `21/21` files, **`662/662`** tests (`656` prior + `6` R11 suites) |
-| Release 11 suite (`src/tests/release11.commercial.test.ts`) | Vitest | **PASS** — `6/6` tests (3-mode config, secret blocking, `PRODUCTION` `SupabaseHttpTransport`, storage bucket/MIME/size/path validation, payOS v2 HMAC/dedupe/late-payment, redirect-origin guard, status/cancel route, `/api/health`, webhook 503/401/200, cron 503/401/200, migration `0006`, `vercel.json`, CI RLS gate, `PlatformAdminGuard`, redacted monitoring) |
+| Full unit & integration test suite | `bun run test:run` | **PASS** — `22/22` files, **`668/668`** tests (`656` R01–R10 + `6` R11 + `6` R12) |
+| Release 11 suite (`src/tests/release11.commercial.test.ts`) | Vitest | **PASS** — `6/6` tests (aligned with R12 strict fail-closed `503` when DB/auth env is absent) |
+| Release 12 security suite (`src/tests/release12.security.test.ts`) | Vitest | **PASS** — `6/6` tests (fabricated/expired/suspended JWT rejection, client amount tampering rejection, missing `APP_URL` fail-closed, cross-tenant payment/cancel denial, non-cancellable `PAID` state, DB-down `500`/`503`, duplicate suppression, probe safety, all 7 real background workers, email cross-tenant denial, NTrip v1.2 auth check, migration `0007` audit) |
 | TypeScript & production build | `compile_applet` + `lint_applet` | Executed at end of turn |
 
 ## External / Deferred Checks (Honest Status)

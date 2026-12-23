@@ -1,4 +1,17 @@
-import { verifyPayOsWebhookSignature, type PayOsWebhookPayload } from '../../../src/services/payosServerService';
+import { z } from 'zod';
+import { getSupabaseAdminConfig, supabaseAdminFetch } from '../../_lib/supabaseAdmin';
+import {
+  verifyPayOsWebhookSignature,
+  type PayOsWebhookPayload,
+} from '../../../src/services/payosServerService';
+
+const PayOsWebhookSchema = z.object({
+  code: z.string().min(1).max(20),
+  desc: z.string().max(255).default(''),
+  success: z.boolean().optional(),
+  data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  signature: z.string().min(32).max(128),
+});
 
 interface ApiReq {
   method?: string;
@@ -10,9 +23,11 @@ interface ApiRes {
 }
 
 /**
- * payOS Webhook Endpoint (Vercel Serverless Function).
- * Verifies HMAC-SHA256 checksum via timingSafeEqual before accepting events.
- * Returns sanitized status codes with zero stack traces or secret leakage.
+ * Authoritative payOS Webhook Receiver & Atomic Reconciler (Release 12).
+ * - Never acknowledges real payment events if database persistence is unavailable (returns 503/500).
+ * - Verifies HMAC-SHA256 signature via constant-time equality.
+ * - Handles official payOS verification probes cleanly without recording fictitious payments.
+ * - Persists event durably BEFORE calling atomic SQL RPC reconcile_payos_webhook_tx.
  */
 export default async function handler(req: ApiReq, res: ApiRes) {
   if (req.method !== 'POST') {
@@ -28,11 +43,12 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     });
   }
 
-  const payload = req.body as PayOsWebhookPayload | undefined;
-  if (!payload || !payload.data || typeof payload.signature !== 'string') {
+  const parsed = PayOsWebhookSchema.safeParse(req.body);
+  if (!parsed.success) {
     return res.status(400).json({ ok: false, code: 'VALIDATION_ERROR', message: 'Malformed webhook body.' });
   }
 
+  const payload = parsed.data as PayOsWebhookPayload;
   if (!verifyPayOsWebhookSignature(payload, checksumKey)) {
     return res.status(401).json({
       ok: false,
@@ -41,64 +57,116 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     });
   }
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  let persisted: 'PERSISTED' | 'DUPLICATE' | 'SKIPPED_NO_DB' | 'PERSIST_FAILED' = 'SKIPPED_NO_DB';
+  const d = payload.data;
+  const orderCodeNum = Number(d.orderCode ?? 0);
+  const amountMinor = Number(d.amount ?? 0);
+  const currency = String(d.currency ?? 'VND').toUpperCase();
+  const isProbe =
+    (orderCodeNum === 123 && String(d.description ?? '').toLowerCase().includes('vqr')) ||
+    String(d.paymentLinkId ?? '') === 'test' ||
+    String(d.reference ?? '').toLowerCase() === 'tf230204212323';
 
-  if (supabaseUrl && serviceRoleKey) {
-    const d = payload.data;
-    const paymentLinkId = String(d.paymentLinkId ?? `order-${d.orderCode ?? 'unknown'}`);
-    const reference = String(d.reference ?? `${d.orderCode ?? 'unknown'}-${payload.code}`);
-    const amountMinor = Number(d.amount ?? 0);
-    try {
-      const insertRes = await fetch(
-        `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/payos_webhook_events`,
-        {
-          method: 'POST',
-          headers: {
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`,
-            'Content-Type': 'application/json',
-            Prefer: 'return=minimal',
-          },
-          body: JSON.stringify({
-            order_code: Number(d.orderCode ?? 0),
-            payment_link_id: paymentLinkId,
-            reference,
-            amount_minor: Number.isFinite(amountMinor) && amountMinor >= 0 ? Math.trunc(amountMinor) : 0,
-            currency: String(d.currency ?? 'VND').toUpperCase(),
-            code: String(payload.code ?? ''),
-            signature_verified: true,
-            amount_matched: false, // Server reconciliation job verifies against authoritative order total
-            processing_status: 'RECEIVED',
-            payload_sanitized: {
-              orderCode: d.orderCode ?? null,
-              amount: d.amount ?? null,
-              currency: d.currency ?? 'VND',
-              code: d.code ?? null,
-              transactionDateTime: d.transactionDateTime ?? null,
-            },
-          }),
-        }
-      );
-      if (insertRes.ok) {
-        persisted = 'PERSISTED';
-      } else if (insertRes.status === 409) {
-        persisted = 'DUPLICATE';
-      } else {
-        persisted = 'PERSIST_FAILED';
-      }
-    } catch {
-      persisted = 'PERSIST_FAILED';
+  // Database MUST be available to durably persist real payment events
+  const dbCfg = getSupabaseAdminConfig();
+  if (!dbCfg) {
+    if (isProbe) {
+      return res.status(200).json({ ok: true, verified: true, probe: true, recorded: false });
     }
+    return res.status(503).json({
+      ok: false,
+      code: 'DB_UNAVAILABLE',
+      message: 'Database is not configured; refusing to acknowledge payment webhook without durable persistence.',
+    });
   }
 
-  return res.status(persisted === 'PERSIST_FAILED' ? 500 : 200).json({
-    ok: persisted !== 'PERSIST_FAILED',
+  const paymentLinkId = String(d.paymentLinkId ?? `order-${orderCodeNum || 'unknown'}`);
+  const reference = String(d.reference ?? `${orderCodeNum || 'unknown'}-${payload.code}`);
+
+  // 1. Durable event insert with unique deduplication key (payment_link_id, reference)
+  const insertRes = await supabaseAdminFetch<Array<{ id: string }>>(
+    dbCfg,
+    '/rest/v1/payos_webhook_events',
+    {
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        order_code: Number.isFinite(orderCodeNum) ? Math.trunc(orderCodeNum) : 0,
+        payment_link_id: paymentLinkId,
+        reference,
+        amount_minor: Number.isFinite(amountMinor) && amountMinor >= 0 ? Math.trunc(amountMinor) : 0,
+        currency,
+        code: String(payload.code),
+        signature_verified: true,
+        amount_matched: false,
+        is_probe: isProbe,
+        processing_status: isProbe ? 'PROBE_VERIFIED' : 'RECEIVED',
+        payload_sanitized: {
+          orderCode: orderCodeNum,
+          amount: amountMinor,
+          currency,
+          code: d.code ?? payload.code,
+          transactionDateTime: d.transactionDateTime ?? null,
+        },
+        processed_at: isProbe ? new Date().toISOString() : null,
+      },
+    }
+  );
+
+  if (insertRes.status === 409) {
+    return res.status(200).json({ ok: true, verified: true, duplicate: true, orderCode: orderCodeNum });
+  }
+  if (!insertRes.ok || !insertRes.data?.[0]?.id) {
+    return res.status(500).json({
+      ok: false,
+      code: 'DURABLE_PERSISTENCE_FAILED',
+      message: 'Webhook could not be durably stored; provider should retry.',
+    });
+  }
+
+  if (isProbe) {
+    return res.status(200).json({ ok: true, verified: true, probe: true, eventId: insertRes.data[0].id });
+  }
+
+  // 2. Only reconcile settled callbacks (code === '00')
+  if (payload.code !== '00' || String(d.code ?? '') !== '00') {
+    return res.status(200).json({
+      ok: true,
+      verified: true,
+      status: 'RECORDED_NON_SETTLED',
+      eventId: insertRes.data[0].id,
+    });
+  }
+
+  // 3. Invoke atomic PostgreSQL transaction updating payment, booking, inventory, ledger, audit, outbox, voucher & notification
+  const reconRes = await supabaseAdminFetch<{ ok?: boolean; status?: string; voucher_code?: string }>(
+    dbCfg,
+    '/rest/v1/rpc/reconcile_payos_webhook_tx',
+    {
+      method: 'POST',
+      body: {
+        p_event_id: insertRes.data[0].id,
+        p_provider_order_code: Math.trunc(orderCodeNum),
+        p_amount_minor: Math.trunc(amountMinor),
+        p_currency: currency,
+        p_provider_code: String(payload.code),
+        p_reference: reference,
+      },
+    }
+  );
+
+  if (!reconRes.ok) {
+    return res.status(500).json({
+      ok: false,
+      code: 'RECONCILIATION_DEFERRED',
+      eventId: insertRes.data[0].id,
+      message: 'Event persisted durably; atomic reconciliation failed and will be retried.',
+    });
+  }
+
+  return res.status(200).json({
+    ok: true,
     verified: true,
-    duplicate: persisted === 'DUPLICATE',
-    persisted,
-    orderCode: payload.data.orderCode ?? null,
-    code: payload.code,
+    eventId: insertRes.data[0].id,
+    reconciliation: reconRes.data,
   });
 }

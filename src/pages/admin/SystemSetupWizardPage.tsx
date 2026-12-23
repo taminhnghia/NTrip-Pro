@@ -37,10 +37,10 @@ const SETUP_STEPS: WizardStep[] = [
   },
   {
     number: 2,
-    title: 'Database Migrations (0001–0006)',
-    summary: `Apply all ${REQUIRED_SCHEMA_MIGRATIONS.length} idempotent SQL migrations in chronological order via Supabase CLI or SQL Editor.`,
+    title: 'Database Migrations (0001–0007)',
+    summary: `Apply all ${REQUIRED_SCHEMA_MIGRATIONS.length + 1} forward-only SQL migrations (0001–0007) in chronological order via Supabase CLI or SQL Editor.`,
     envVars: ['SUPABASE_DB_URL'],
-    verificationHint: 'Verify schema_migrations tracks up to 202612230006_storage_notifications_and_payos.',
+    verificationHint: 'Verify schema_migrations tracks up to 202612230007_release12_security_and_workers.',
   },
   {
     number: 3,

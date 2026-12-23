@@ -255,9 +255,10 @@ describe('Mega Release 11 — Commercial Readiness, payOS v2, 3-Mode Config & Gu
       },
       wGood
     );
-    expect(wGood.statusCode).toBe(200);
+    // R12 hardening: never acknowledge live payment events when durable DB is unconfigured
+    expect(wGood.statusCode).toBe(503);
 
-    // 3. Cron returns 503 when unset, 401 when unauthorized, 200 with valid Bearer secret
+    // 3. Cron returns 503 when unset, 401 when unauthorized, 503 DB_UNAVAILABLE when DB unset
     const cUnset = makeMockRes();
     await cronOperationsHandler({ method: 'GET', headers: {} }, cUnset);
     expect(cUnset.statusCode).toBe(503);
@@ -275,7 +276,7 @@ describe('Mega Release 11 — Commercial Readiness, payOS v2, 3-Mode Config & Gu
       { method: 'GET', headers: { authorization: 'Bearer cron-secret-r11' } },
       cGood
     );
-    expect(cGood.statusCode).toBe(200);
+    expect(cGood.statusCode).toBe(503);
   });
 
   it('audits migration 0006, vercel.json crons, PlatformAdminGuard routes, and redacted monitoring', () => {
@@ -350,7 +351,7 @@ describe('Mega Release 11 — Commercial Readiness, payOS v2, 3-Mode Config & Gu
     });
     expect(safePath).not.toContain('..');
 
-    // payOS create rejects open-redirect URLs outside APP_URL origin
+    // R12 hardening: without live Supabase auth config, create & status fail closed (503 NOT_CONFIGURED)
     process.env.PAYOS_CLIENT_ID = 'cid';
     process.env.PAYOS_API_KEY = 'akey';
     process.env.PAYOS_CHECKSUM_KEY = 'ckey';
@@ -370,13 +371,11 @@ describe('Mega Release 11 — Commercial Readiness, payOS v2, 3-Mode Config & Gu
       },
       badRedirect
     );
-    expect(badRedirect.statusCode).toBe(400);
-    expect((badRedirect.body as { code: string }).code).toBe('INVALID_REDIRECT_ORIGIN');
+    expect(badRedirect.statusCode).toBe(503);
 
-    // payOS status route requires Bearer token when configured
     const unauthStatus = makeMockRes();
-    await payosStatusHandler({ method: 'GET', headers: {}, query: { id: '123' } }, unauthStatus);
-    expect(unauthStatus.statusCode).toBe(401);
+    await payosStatusHandler({ method: 'GET', headers: {}, query: { paymentIntentId: '00000000-0000-0000-0000-000000000001' } }, unauthStatus);
+    expect(unauthStatus.statusCode).toBe(503);
 
     // connected-pilot CI enforces RLS failure & runs release11 tests
     const ciYml = readFileSync(resolve(process.cwd(), '.github/workflows/connected-pilot-tests.yml'), 'utf8');

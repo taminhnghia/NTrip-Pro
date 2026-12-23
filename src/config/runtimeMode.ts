@@ -41,6 +41,9 @@ export const REQUIRED_SCHEMA_MIGRATIONS = [
   '202612230006_storage_notifications_and_payos',
 ] as const;
 
+/** Release 12 security hotfix migration unlocking live payment intents, vouchers, and workers. */
+export const RELEASE12_MIGRATION = '202612230007_release12_security_and_workers';
+
 const FORBIDDEN_PUBLIC_KEY_FRAGMENTS = [
   'SERVICE_ROLE',
   'SIGNING_SECRET',
