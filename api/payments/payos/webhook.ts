@@ -41,11 +41,63 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     });
   }
 
-  // Note: Persist into public.payos_webhook_events via server-side Supabase client
-  // once SUPABASE_SERVICE_ROLE_KEY is provisioned in production/pilot environment.
-  return res.status(200).json({
-    ok: true,
+  const supabaseUrl = process.env.VITE_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  let persisted: 'PERSISTED' | 'DUPLICATE' | 'SKIPPED_NO_DB' | 'PERSIST_FAILED' = 'SKIPPED_NO_DB';
+
+  if (supabaseUrl && serviceRoleKey) {
+    const d = payload.data;
+    const paymentLinkId = String(d.paymentLinkId ?? `order-${d.orderCode ?? 'unknown'}`);
+    const reference = String(d.reference ?? `${d.orderCode ?? 'unknown'}-${payload.code}`);
+    const amountMinor = Number(d.amount ?? 0);
+    try {
+      const insertRes = await fetch(
+        `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/payos_webhook_events`,
+        {
+          method: 'POST',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({
+            order_code: Number(d.orderCode ?? 0),
+            payment_link_id: paymentLinkId,
+            reference,
+            amount_minor: Number.isFinite(amountMinor) && amountMinor >= 0 ? Math.trunc(amountMinor) : 0,
+            currency: String(d.currency ?? 'VND').toUpperCase(),
+            code: String(payload.code ?? ''),
+            signature_verified: true,
+            amount_matched: false, // Server reconciliation job verifies against authoritative order total
+            processing_status: 'RECEIVED',
+            payload_sanitized: {
+              orderCode: d.orderCode ?? null,
+              amount: d.amount ?? null,
+              currency: d.currency ?? 'VND',
+              code: d.code ?? null,
+              transactionDateTime: d.transactionDateTime ?? null,
+            },
+          }),
+        }
+      );
+      if (insertRes.ok) {
+        persisted = 'PERSISTED';
+      } else if (insertRes.status === 409) {
+        persisted = 'DUPLICATE';
+      } else {
+        persisted = 'PERSIST_FAILED';
+      }
+    } catch {
+      persisted = 'PERSIST_FAILED';
+    }
+  }
+
+  return res.status(persisted === 'PERSIST_FAILED' ? 500 : 200).json({
+    ok: persisted !== 'PERSIST_FAILED',
     verified: true,
+    duplicate: persisted === 'DUPLICATE',
+    persisted,
     orderCode: payload.data.orderCode ?? null,
     code: payload.code,
   });

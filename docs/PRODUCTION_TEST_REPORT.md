@@ -8,8 +8,8 @@
 | Check | Command / Tool | Result |
 | --- | --- | --- |
 | i18n parity (`vi`, `en`, `zh`, `ja`) | `bun run check:i18n` | **PASS** — `358` keys verified |
-| Full unit & integration test suite | `bun run test:run` | **PASS** — `21/21` files, **`661/661`** tests (`656` prior + `5` R11 suites) |
-| Release 11 suite (`src/tests/release11.commercial.test.ts`) | Vitest | **PASS** — `5/5` tests (3-mode config, secret blocking, payOS v2 HMAC/dedupe/late-payment, `/api/health`, webhook 503/401/200, cron 503/401/200, migration `0006`, `vercel.json`, `PlatformAdminGuard`, redacted monitoring) |
+| Full unit & integration test suite | `bun run test:run` | **PASS** — `21/21` files, **`662/662`** tests (`656` prior + `6` R11 suites) |
+| Release 11 suite (`src/tests/release11.commercial.test.ts`) | Vitest | **PASS** — `6/6` tests (3-mode config, secret blocking, `PRODUCTION` `SupabaseHttpTransport`, storage bucket/MIME/size/path validation, payOS v2 HMAC/dedupe/late-payment, redirect-origin guard, status/cancel route, `/api/health`, webhook 503/401/200, cron 503/401/200, migration `0006`, `vercel.json`, CI RLS gate, `PlatformAdminGuard`, redacted monitoring) |
 | TypeScript & production build | `compile_applet` + `lint_applet` | Executed at end of turn |
 
 ## External / Deferred Checks (Honest Status)

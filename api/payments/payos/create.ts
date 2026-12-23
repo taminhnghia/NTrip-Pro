@@ -56,6 +56,28 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     });
   }
 
+  const allowedOriginRaw = process.env.APP_URL || process.env.VITE_PUBLIC_APP_URL || '';
+  if (allowedOriginRaw) {
+    try {
+      const allowedOrigin = new URL(allowedOriginRaw).origin;
+      const returnOrigin = new URL(parsed.data.returnUrl).origin;
+      const cancelOrigin = new URL(parsed.data.cancelUrl).origin;
+      if (returnOrigin !== allowedOrigin || cancelOrigin !== allowedOrigin) {
+        return res.status(400).json({
+          ok: false,
+          code: 'INVALID_REDIRECT_ORIGIN',
+          message: 'returnUrl and cancelUrl must match the configured application origin.',
+        });
+      }
+    } catch {
+      return res.status(400).json({
+        ok: false,
+        code: 'INVALID_REDIRECT_ORIGIN',
+        message: 'Invalid redirect URL format.',
+      });
+    }
+  }
+
   try {
     const result = await createPayOsPaymentLink(
       { clientId, apiKey, checksumKey },

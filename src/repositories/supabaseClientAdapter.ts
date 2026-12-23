@@ -61,10 +61,15 @@ export class SupabaseHttpTransport {
   private session: SupabaseAuthSession | null = null;
 
   constructor(config: RuntimeModeConfig, fetchImpl?: typeof fetch) {
-    if (config.mode !== 'CONNECTED_PILOT' || !config.valid || !config.supabaseUrl || !config.supabaseAnonKey) {
+    if (
+      (config.mode !== 'CONNECTED_PILOT' && config.mode !== 'PRODUCTION') ||
+      !config.valid ||
+      !config.supabaseUrl ||
+      !config.supabaseAnonKey
+    ) {
       throw new SupabaseAdapterError({
         code: 'CONFIG_INVALID',
-        message: 'SupabaseHttpTransport requires a valid CONNECTED_PILOT configuration.',
+        message: 'SupabaseHttpTransport requires a valid CONNECTED_PILOT or PRODUCTION configuration.',
         status: 500,
         retryable: false,
       });
@@ -213,12 +218,75 @@ export class SupabaseHttpTransport {
     return { ...this.session };
   }
 
+  async signUpWithPassword(
+    email: string,
+    password: string,
+    options?: { redirectTo?: string; fullName?: string }
+  ): Promise<{ userId: string | null; confirmationRequired: boolean }> {
+    const { data } = await this.request<{
+      user?: { id?: string; email_confirmed_at?: string | null };
+      id?: string;
+      session?: { access_token?: string; refresh_token?: string; expires_in?: number } | null;
+    }>('/auth/v1/signup', {
+      method: 'POST',
+      body: {
+        email: email.trim().toLowerCase(),
+        password,
+        data: options?.fullName ? { full_name: options.fullName.trim() } : undefined,
+      },
+      query: options?.redirectTo ? { redirect_to: options.redirectTo } : undefined,
+    });
+
+    if (data.session?.access_token && data.session.refresh_token && (data.user?.id || data.id)) {
+      this.session = {
+        accessToken: data.session.access_token,
+        refreshToken: data.session.refresh_token,
+        expiresAtMs: Date.now() + (data.session.expires_in ?? 3600) * 1000,
+        userId: (data.user?.id ?? data.id) as string,
+        email: email.trim().toLowerCase(),
+        activeTenantId: null,
+        activeBranchId: null,
+      };
+      return { userId: this.session.userId, confirmationRequired: false };
+    }
+    return { userId: data.user?.id ?? data.id ?? null, confirmationRequired: true };
+  }
+
   async sendPasswordRecovery(email: string, redirectTo?: string): Promise<void> {
     await this.request('/auth/v1/recover', {
       method: 'POST',
       body: { email: email.trim().toLowerCase() },
       query: redirectTo ? { redirect_to: redirectTo } : undefined,
     });
+  }
+
+  async enrollTotpMfa(friendlyName = 'NTrip Pro Admin'): Promise<{ factorId: string; qrCode?: string; secret?: string }> {
+    const { data } = await this.request<{
+      id: string;
+      totp?: { qr_code?: string; secret?: string };
+    }>('/auth/v1/factors', {
+      method: 'POST',
+      body: { factor_type: 'totp', friendly_name: friendlyName },
+      requireAuth: true,
+    });
+    return {
+      factorId: data.id,
+      qrCode: data.totp?.qr_code,
+      secret: data.totp?.secret,
+    };
+  }
+
+  async verifyTotpMfa(factorId: string, code: string): Promise<{ verified: boolean }> {
+    const { data: challenge } = await this.request<{ id: string }>(
+      `/auth/v1/factors/${encodeURIComponent(factorId)}/challenge`,
+      { method: 'POST', body: {}, requireAuth: true }
+    );
+    await this.request(`/auth/v1/factors/${encodeURIComponent(factorId)}/verify`, {
+      method: 'POST',
+      body: { challenge_id: challenge.id, code: code.trim() },
+      requireAuth: true,
+    });
+    return { verified: true };
   }
 
   async refreshSession(): Promise<SupabaseAuthSession> {

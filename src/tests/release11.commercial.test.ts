@@ -23,7 +23,17 @@ import {
   validatePayOsWebhookCallback,
   verifyPayOsWebhookSignature,
 } from '../services/payosServerService';
+import { SupabaseHttpTransport } from '../repositories/supabaseClientAdapter';
+import {
+  buildTenantStoragePath,
+  PRIVATE_DOCS_BUCKET,
+  PUBLIC_MEDIA_BUCKET,
+  resolveBucketForPurpose,
+  validateUploadFile,
+} from '../services/storageService';
 import healthHandler from '../../api/health';
+import payosCreateHandler from '../../api/payments/payos/create';
+import payosStatusHandler from '../../api/payments/payos/status';
 import payosWebhookHandler from '../../api/payments/payos/webhook';
 import cronOperationsHandler from '../../api/cron/operations';
 
@@ -314,5 +324,63 @@ describe('Mega Release 11 — Commercial Readiness, payOS v2, 3-Mode Config & Gu
     expect(evt.message).not.toContain('test@example.com');
     expect(evt.context?.checksumKey).toBe('[REDACTED]');
     expect(evt.context?.orderCode).toBe(42);
+  });
+
+  it('allows SupabaseHttpTransport in PRODUCTION mode, enforces storage bucket rules, and blocks cross-origin payOS redirects', async () => {
+    // Regression test for P0 fix: PRODUCTION mode must construct SupabaseHttpTransport cleanly
+    const prodCfg = readRuntimeModeConfig({
+      VITE_OPERATING_MODE: 'PRODUCTION',
+      VITE_SUPABASE_URL: 'https://prod-example.supabase.co',
+      VITE_SUPABASE_ANON_KEY: 'public-anon-placeholder-key-123456',
+      VITE_API_BASE_URL: 'https://ntrip-pro.vercel.app',
+    });
+    expect(() => new SupabaseHttpTransport(prodCfg)).not.toThrow();
+
+    // Storage bucket routing, MIME/size limits, and traversal sanitization
+    expect(resolveBucketForPurpose('SERVICE_PHOTO')).toBe(PUBLIC_MEDIA_BUCKET);
+    expect(resolveBucketForPurpose('INVOICE_RECEIPT')).toBe(PRIVATE_DOCS_BUCKET);
+    expect(validateUploadFile({ purpose: 'SERVICE_PHOTO', mimeType: 'application/pdf', sizeBytes: 1024 }).ok).toBe(false);
+    expect(validateUploadFile({ purpose: 'SERVICE_PHOTO', mimeType: 'image/webp', sizeBytes: 1024 }).ok).toBe(true);
+    expect(validateUploadFile({ purpose: 'INVOICE_RECEIPT', mimeType: 'application/pdf', sizeBytes: 2048 }).ok).toBe(true);
+    expect(validateUploadFile({ purpose: 'BUSINESS_LOGO', mimeType: 'image/png', sizeBytes: 20 * 1024 * 1024 }).ok).toBe(false);
+    const safePath = buildTenantStoragePath({
+      tenantId: 'tenant/alpha',
+      purpose: 'PARTNER_DOCUMENT',
+      filename: '../../license.pdf',
+    });
+    expect(safePath).not.toContain('..');
+
+    // payOS create rejects open-redirect URLs outside APP_URL origin
+    process.env.PAYOS_CLIENT_ID = 'cid';
+    process.env.PAYOS_API_KEY = 'akey';
+    process.env.PAYOS_CHECKSUM_KEY = 'ckey';
+    process.env.APP_URL = 'https://ntrip-pro.vercel.app';
+    const badRedirect = makeMockRes();
+    await payosCreateHandler(
+      {
+        method: 'POST',
+        headers: { authorization: 'Bearer valid-session-placeholder-token' },
+        body: {
+          orderCode: 9001,
+          amount: 50000,
+          description: 'ORDER-9001',
+          returnUrl: 'https://attacker.example/return',
+          cancelUrl: 'https://ntrip-pro.vercel.app/vi/universal-cart',
+        },
+      },
+      badRedirect
+    );
+    expect(badRedirect.statusCode).toBe(400);
+    expect((badRedirect.body as { code: string }).code).toBe('INVALID_REDIRECT_ORIGIN');
+
+    // payOS status route requires Bearer token when configured
+    const unauthStatus = makeMockRes();
+    await payosStatusHandler({ method: 'GET', headers: {}, query: { id: '123' } }, unauthStatus);
+    expect(unauthStatus.statusCode).toBe(401);
+
+    // connected-pilot CI enforces RLS failure & runs release11 tests
+    const ciYml = readFileSync(resolve(process.cwd(), '.github/workflows/connected-pilot-tests.yml'), 'utf8');
+    expect(ciYml).toContain('release11.commercial.test.ts');
+    expect(ciYml).toContain('UNPROTECTED');
   });
 });
