@@ -580,8 +580,18 @@ export function createRepositoryBundle(
   config: RuntimeModeConfig,
   deps: { getDb: () => DemoDatabase; fetchImpl?: typeof fetch }
 ): PlatformRepositoryBundle {
-  if (config.mode === 'CONNECTED_PILOT') {
-    return createConnectedPilotRepositoryBundle(config, deps.fetchImpl);
+  if (config.mode === 'CONNECTED_PILOT' || config.mode === 'PRODUCTION') {
+    const bundle = createConnectedPilotRepositoryBundle(config, deps.fetchImpl);
+    return config.mode === 'PRODUCTION'
+      ? {
+          ...bundle,
+          mode: 'PRODUCTION',
+          async healthCheck() {
+            const report = await bundle.healthCheck();
+            return { ...report, mode: 'PRODUCTION' };
+          },
+        }
+      : bundle;
   }
   return createDemoRepositoryBundle(deps.getDb, config);
 }

@@ -99,6 +99,9 @@ const PartnerAcquisitionPage = React.lazy(() => import('./pages/business/Partner
 const SystemHealthCenterPage = React.lazy(() => import('./pages/admin/SystemHealthCenterPage'));
 // Mega Release 10: Financial Operations Center (Lazy-loaded)
 const FinancialOperationsCenterPage = React.lazy(() => import('./pages/mega/FinancialOperationsCenterPage'));
+// Mega Release 11: Payment Admin Center & 10-Step Setup Wizard (Lazy-loaded)
+const PaymentAdminCenterPage = React.lazy(() => import('./pages/admin/PaymentAdminCenterPage'));
+const SystemSetupWizardPage = React.lazy(() => import('./pages/admin/SystemSetupWizardPage'));
 
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
 
@@ -339,6 +342,8 @@ export default function App() {
           <Route path="/:locale/admin/resource-types" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="RESOURCES" /></PlatformAdminGuard></LocaleSync>} />
           <Route path="/:locale/admin/service-rules" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="RULES" /></PlatformAdminGuard></LocaleSync>} />
           <Route path="/:locale/admin/system-health" element={<LocaleSync><PlatformAdminGuard><SystemHealthCenterPage /></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/payments" element={<LocaleSync><PlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><PaymentAdminCenterPage /></React.Suspense></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/setup-wizard" element={<LocaleSync><PlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><SystemSetupWizardPage /></React.Suspense></PlatformAdminGuard></LocaleSync>} />
 
           {/* BE01: Partner Management Platform (Protected by PartnerGuard) */}
           <Route

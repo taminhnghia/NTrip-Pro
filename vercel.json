@@ -21,9 +21,15 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://images.unsplash.com https://picsum.photos; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://images.unsplash.com https://picsum.photos; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org https://*.ingest.sentry.io; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
         }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/operations",
+      "schedule": "0 0 * * *"
     }
   ],
   "rewrites": [

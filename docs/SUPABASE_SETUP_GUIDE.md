@@ -1,46 +1,17 @@
-# Supabase Setup Guide (Isolated Connected Pilot)
+# Supabase Setup Guide (Migrations 0001–0006)
 
-This guide explains how to connect an **isolated non-production** Supabase project to NTrip Pro in `CONNECTED_PILOT` mode. Do not run demo seed imports against live customer databases.
-
-## Prerequisites
-- A dedicated Supabase Free/Staging project (no paid tier required for pilot validation).
-- Supabase SQL Editor or `psql` with database connection string (`SUPABASE_DB_URL` kept strictly server-side).
-
-## 1. Apply Forward-Only SQL Migrations
-Apply the five versioned migrations in exact order (tracked via `public.schema_migrations`):
-1. `supabase/migrations/202612230001_ntrip_pro_foundation.sql`
-2. `supabase/migrations/202612230002_rls_and_security.sql`
-3. `supabase/migrations/202612230003_pilot_constraints_and_triggers.sql`
-4. `supabase/migrations/202612230004_security_hardening_and_tracking.sql`
-5. `supabase/migrations/202612230005_atomic_booking_v2_and_finance.sql`
-
-Example with `psql`:
-```bash
-psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230001_ntrip_pro_foundation.sql
-psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230002_rls_and_security.sql
-psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230003_pilot_constraints_and_triggers.sql
-psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230004_security_hardening_and_tracking.sql
-psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230005_atomic_booking_v2_and_finance.sql
-```
-
-## 2. Configure Supabase Auth
-1. Enable Email/Password authentication in Supabase Auth settings.
-2. Add your local (`http://localhost:3000`) and Vercel Preview URLs to Auth Redirect URLs for password recovery links.
-3. Create an initial pilot user and insert matching rows into `public.user_profiles`, `public.organizations`, and `public.organization_memberships` (`role_code = 'PLATFORM_ADMIN'` or `'COMPANY_OWNER'`).
-
-## 3. Configure Environment Variables
-Copy `.env.example` to `.env.local` (never commit `.env.local`):
-- `VITE_OPERATING_MODE=CONNECTED_PILOT`
-- `VITE_SUPABASE_URL=https://<your-project>.supabase.co`
-- `VITE_SUPABASE_ANON_KEY=<public-anon-key-only>`
-
-**Important:** Never put `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`, or `NTRIP_API_SIGNING_SECRET` under a `VITE_` prefix. `src/config/runtimeMode.ts` automatically detects and rejects privileged keys accidentally placed in `VITE_SUPABASE_ANON_KEY`.
-
-## 4. Verify in System Health Center
-1. Sign in as a `PLATFORM_ADMIN`.
-2. Navigate to `/:locale/admin/system-health`.
-3. Click **Run Diagnostics** and confirm:
-   - Mode: `CONNECTED_PILOT`
-   - Connected: `Yes`
-   - Target Migration: `202612230003_pilot_constraints_and_triggers`
-   - Zero configuration warnings/errors.
+1. Create a **dedicated** Supabase PostgreSQL project for NTrip Pro (keep Staging and Production strictly separate; never share with the standalone NTrip database).
+2. Copy the Project URL (`VITE_SUPABASE_URL`) and Public Anon Key (`VITE_SUPABASE_ANON_KEY`). Store `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_DB_URL` **only** in server-side Vercel env vars.
+3. Apply migrations in exact chronological order via Supabase CLI (`supabase db push`) or SQL Editor:
+   1. `supabase/migrations/202612230001_ntrip_pro_foundation.sql` (27 core multi-tenant tables)
+   2. `supabase/migrations/202612230002_rls_and_security.sql` (`ENABLE`/`FORCE ROW LEVEL SECURITY`, `auth.uid()`)
+   3. `supabase/migrations/202612230003_pilot_constraints_and_triggers.sql` (immutability & `confirm_booking_atomic`)
+   4. `supabase/migrations/202612230004_security_hardening_and_tracking.sql` (`schema_migrations`, cross-tenant FK guards, self-elevation block)
+   5. `supabase/migrations/202612230005_atomic_booking_v2_and_finance.sql` (refunds, commissions, replay guard, v2 RPCs)
+   6. `supabase/migrations/202612230006_storage_notifications_and_payos.sql` (payOS configs/webhooks, email deliveries, cron runs, media assets, storage buckets)
+4. Verify in SQL Editor:
+   ```sql
+   SELECT version, applied_at FROM public.schema_migrations ORDER BY version;
+   ```
+5. In **Authentication → URL Configuration**, add redirect URLs for `/vi`, `/en`, `/zh`, and `/ja` on both preview and custom production domains.
+6. Confirm anonymous requests cannot read `orders`, `booking_groups`, `financial_ledger_entries`, or `payos_webhook_events`.

@@ -1,36 +1,28 @@
-# Vercel Deployment Guide (Mega Release 09)
+# Vercel Deployment Guide
 
-## Deployment Modes
-| Environment | `VITE_OPERATING_MODE` | Required Extra Env Vars | Behavior |
-| :--- | :--- | :--- | :--- |
-| Public Demo (`ntrip-pro.vercel.app`) | `DEMO` | None | Local IndexedDB demo, simulated payments, zero secrets needed |
-| Isolated Pilot Preview | `CONNECTED_PILOT` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Hosted Supabase Postgres + Auth; fails visibly if misconfigured |
+## Build & Output Settings
 
-## Vercel Project Settings
-- **Framework Preset**: Vite
-- **Install Command**: `bun install --frozen-lockfile`
-- **Build Command**: `bun run build`
-- **Output Directory**: `dist`
+- **Framework Preset:** Vite
+- **Install Command:** `bun install`
+- **Build Command:** `bun run build`
+- **Output Directory:** `dist`
+- **Serverless API Directory:** `api/` (automatically routed ahead of `rewrites` in `vercel.json`)
 
-## Localization Rewrites & Security Headers (`vercel.json`)
-`vercel.json` preserves SPA fallback rewrites for all four supported locales:
-- `/vi/:path*` → `/index.html`
-- `/en/:path*` → `/index.html`
-- `/zh/:path*` → `/index.html`
-- `/ja/:path*` → `/index.html`
+## Routing & Security Headers (`vercel.json`)
 
-And applies baseline HTTP security headers to `/(.*)`:
-- `X-Content-Type-Options: nosniff`
-- `Referrer-Policy: strict-origin-when-cross-origin`
-- `Permissions-Policy: camera=(), microphone=(), payment=(), geolocation=(self)`
-- `X-Frame-Options: SAMEORIGIN`
-- `Content-Security-Policy` allowing `'self'`, Google Fonts, OpenStreetMap tiles, and `https://*.supabase.co` / `wss://*.supabase.co` connections.
+- Security headers (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, `Content-Security-Policy`) apply globally to `/(.*)`.
+- CSP permits `'self'`, Google Fonts, OpenStreetMap tiles, Supabase HTTPS/WSS, and Sentry ingest (`https://*.ingest.sentry.io`). payOS requests execute **server-side**, so the browser never calls `api-merchant.payos.vn`.
+- Four locale SPA rewrites preserve deep links for `/vi/:path*`, `/en/:path*`, `/zh/:path*`, and `/ja/:path*`.
 
-## Post-Deploy Smoke Check Checklist
-1. Load `/vi`, `/en`, `/zh`, `/ja` directly (hard refresh) and confirm HTTP 200 with zero console CSP violations.
-2. Verify Smart Discovery Map tiles load (with OpenStreetMap attribution) and Haversine straight-line disclaimer is visible.
-3. Verify `/:locale/admin/system-health` displays `v1.8.0`, expected mode, and zero leaked secrets.
-4. Confirm response headers include `Content-Security-Policy` and `X-Content-Type-Options: nosniff`.
-5. Run `.github/workflows/connected-pilot-tests.yml` manually only after setting `PILOT_SUPABASE_*` secrets on an isolated test project.
-6. Verify `/:locale/app/financial-ops` shows simulated safety banner (`real_money_moved = false`) and downloads formula-safe CSV cleanly.
+## Scheduled Cron Job
 
+- Configured in `vercel.json`: `/api/cron/operations` at `0 0 * * *` (daily — compatible with Vercel Hobby).
+- Upgrade to Vercel Pro to run hourly or every 15 minutes for tighter booking hold expiry sweeps.
+- Set `CRON_SECRET` in Vercel env vars; Vercel automatically passes `Authorization: Bearer $CRON_SECRET`.
+
+## Post-Deploy Smoke Checklist
+
+1. `GET /api/health` returns HTTP `200` with honest service statuses (zero secrets).
+2. `POST /api/payments/payos/webhook` with an invalid signature returns HTTP `401` (or `503` if unset).
+3. `GET /api/cron/operations` without a valid Bearer token returns HTTP `401` (or `503` if unset).
+4. Hard-refresh `/vi`, `/en`, `/zh`, `/ja`, and `/vi/universal-cart` → HTTP `200`.

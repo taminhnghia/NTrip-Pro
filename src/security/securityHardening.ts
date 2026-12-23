@@ -6,7 +6,7 @@
 // ============================================================================
 
 export const SENSITIVE_KEY_PATTERN =
-  /(password|passphrase|secret|token|authorization|apikey|api_key|service_role|cookie|set-cookie|private_key|signing_secret|card_number|cvv|pin|ssn|email|phone)/i;
+  /(password|passphrase|secret|token|authorization|apikey|api_key|checksum|client_id|resend|cron_secret|service_role|cookie|set-cookie|private_key|signing_secret|card_number|cvv|pin|ssn|email|phone)/i;
 
 const BEARER_PATTERN = /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
@@ -263,7 +263,7 @@ export function buildSecurityHeadersPolicy(): SecurityHeaderEntry[] {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://images.unsplash.com https://picsum.photos",
-        "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org",
+        "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org https://*.ingest.sentry.io",
         "frame-ancestors 'self'",
         "base-uri 'self'",
         "form-action 'self'",

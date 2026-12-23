@@ -1,18 +1,15 @@
 // ============================================================================
-// NTRIP PRO — MEGA RELEASE 09 · SECTION 02
-// Dual Backend Runtime Mode Configuration
+// NTRIP PRO — MEGA RELEASE 09–11 · 3-MODE RUNTIME CONFIGURATION
 // Supported modes:
 //   - DEMO:            Local IndexedDB storage, simulated payments, demo roles.
-//   - CONNECTED_PILOT: Hosted Supabase PostgreSQL + Auth (strict validation).
-//
-// CRITICAL: When CONNECTED_PILOT is explicitly selected and misconfigured or
-// unreachable, the runtime MUST fail visibly and MUST NOT silently fall back
-// to DEMO data.
+//   - CONNECTED_PILOT: Hosted Supabase PostgreSQL + Auth (simulated payments).
+//   - PRODUCTION:      Hosted Supabase + server-verified auth + live payOS API
+//                      (strict validation; NEVER silently falls back to DEMO).
 // ============================================================================
 
 import type { BackendRuntimePosture } from '../repositories/backendRepositoryInterfaces';
 
-export type OperatingMode = 'DEMO' | 'CONNECTED_PILOT';
+export type OperatingMode = 'DEMO' | 'CONNECTED_PILOT' | 'PRODUCTION';
 
 export interface RuntimeModeConfig {
   mode: OperatingMode;
@@ -24,11 +21,38 @@ export interface RuntimeModeConfig {
   apiBaseUrl: string | null;
   ntripApiBaseUrl: string | null;
   expectedSchemaMigration: string;
+  latestCommercialMigration: string;
   externalAiEnabled: false;
-  realPaymentsEnabled: false;
+  realPaymentsEnabled: boolean;
 }
 
+/** Release 10 baseline schema migration (preserved for backwards checks). */
 export const EXPECTED_SCHEMA_MIGRATION = '202612230005_atomic_booking_v2_and_finance';
+
+/** Release 11 commercial schema migration adding storage, notifications, and payOS. */
+export const LATEST_COMMERCIAL_MIGRATION = '202612230006_storage_notifications_and_payos';
+
+export const REQUIRED_SCHEMA_MIGRATIONS = [
+  '202612230001_ntrip_pro_foundation',
+  '202612230002_rls_and_security',
+  '202612230003_pilot_constraints_and_triggers',
+  '202612230004_security_hardening_and_tracking',
+  '202612230005_atomic_booking_v2_and_finance',
+  '202612230006_storage_notifications_and_payos',
+] as const;
+
+const FORBIDDEN_PUBLIC_KEY_FRAGMENTS = [
+  'SERVICE_ROLE',
+  'SIGNING_SECRET',
+  'PRIVATE_KEY',
+  'PAYOS_CLIENT_ID',
+  'PAYOS_API_KEY',
+  'PAYOS_CHECKSUM_KEY',
+  'RESEND_API_KEY',
+  'CRON_SECRET',
+  'SUPABASE_DB_URL',
+  'GEMINI_API_KEY',
+];
 
 function decodeJwtRole(token: string): string | null {
   try {
@@ -59,10 +83,11 @@ export function isLikelyServiceRoleKey(value: string): boolean {
   return jwtRole === 'service_role' || jwtRole === 'supabase_admin';
 }
 
-function isValidHttpsUrl(raw: string): boolean {
+function isValidHttpsUrl(raw: string, allowLocalhost = true): boolean {
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === 'https:' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    if (parsed.protocol === 'https:') return true;
+    return allowLocalhost && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
   } catch {
     return false;
   }
@@ -82,9 +107,15 @@ export function readRuntimeModeConfig(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  const mode: OperatingMode = rawMode === 'CONNECTED_PILOT' ? 'CONNECTED_PILOT' : 'DEMO';
-  if (rawMode !== '' && rawMode !== 'DEMO' && rawMode !== 'CONNECTED_PILOT') {
-    errors.push(`Unsupported VITE_OPERATING_MODE "${rawMode}". Expected "DEMO" or "CONNECTED_PILOT".`);
+  let mode: OperatingMode = 'DEMO';
+  if (rawMode === 'CONNECTED_PILOT') {
+    mode = 'CONNECTED_PILOT';
+  } else if (rawMode === 'PRODUCTION') {
+    mode = 'PRODUCTION';
+  } else if (rawMode !== '' && rawMode !== 'DEMO') {
+    errors.push(
+      `Unsupported VITE_OPERATING_MODE "${rawMode}". Expected "DEMO", "CONNECTED_PILOT", or "PRODUCTION".`
+    );
   }
 
   const supabaseUrl = (source.VITE_SUPABASE_URL ?? '').trim() || null;
@@ -95,7 +126,8 @@ export function readRuntimeModeConfig(
   // Guard against leaking server-only credentials into public browser vars
   for (const [key, value] of Object.entries(source)) {
     if (!key.startsWith('VITE_') || !value) continue;
-    if (key.includes('SERVICE_ROLE') || key.includes('SIGNING_SECRET') || key.includes('PRIVATE_KEY')) {
+    const upperKey = key.toUpperCase();
+    if (FORBIDDEN_PUBLIC_KEY_FRAGMENTS.some((fragment) => upperKey.includes(fragment))) {
       errors.push(`Private credential name "${key}" must never use the public VITE_ prefix.`);
     }
   }
@@ -104,18 +136,32 @@ export function readRuntimeModeConfig(
     errors.push('VITE_SUPABASE_ANON_KEY appears to be a privileged server key. Use only the public anon key.');
   }
 
-  if (mode === 'CONNECTED_PILOT') {
+  if (mode === 'CONNECTED_PILOT' || mode === 'PRODUCTION') {
+    const allowLocalhost = mode === 'CONNECTED_PILOT';
     if (!supabaseUrl) {
-      errors.push('CONNECTED_PILOT requires VITE_SUPABASE_URL to be configured.');
-    } else if (!isValidHttpsUrl(supabaseUrl)) {
-      errors.push('VITE_SUPABASE_URL must be an HTTPS URL (or localhost for isolated tests).');
+      errors.push(`${mode} requires VITE_SUPABASE_URL to be configured.`);
+    } else if (!isValidHttpsUrl(supabaseUrl, allowLocalhost)) {
+      errors.push(
+        mode === 'PRODUCTION'
+          ? 'PRODUCTION requires VITE_SUPABASE_URL to use HTTPS.'
+          : 'VITE_SUPABASE_URL must be an HTTPS URL (or localhost for isolated tests).'
+      );
     }
     if (!supabaseAnonKey) {
-      errors.push('CONNECTED_PILOT requires VITE_SUPABASE_ANON_KEY to be configured.');
+      errors.push(`${mode} requires VITE_SUPABASE_ANON_KEY to be configured.`);
     } else if (supabaseAnonKey.length < 20) {
       errors.push('VITE_SUPABASE_ANON_KEY appears malformed (too short).');
     }
-    if (!apiBaseUrl) {
+    if (mode === 'PRODUCTION') {
+      if (!apiBaseUrl) {
+        errors.push('PRODUCTION requires VITE_API_BASE_URL to be configured for server-side payments and webhooks.');
+      } else if (!isValidHttpsUrl(apiBaseUrl, false)) {
+        errors.push('PRODUCTION requires VITE_API_BASE_URL to use HTTPS.');
+      }
+      if (!source.VITE_SENTRY_DSN) {
+        warnings.push('VITE_SENTRY_DSN is unset; remote error alerting is not yet configured.');
+      }
+    } else if (!apiBaseUrl) {
       warnings.push('VITE_API_BASE_URL is unset; privileged server actions will remain disabled.');
     }
     if (!ntripApiBaseUrl) {
@@ -123,9 +169,12 @@ export function readRuntimeModeConfig(
     }
   }
 
+  const valid = errors.length === 0;
+  const realPaymentsEnabled = mode === 'PRODUCTION' && valid;
+
   return {
     mode,
-    valid: errors.length === 0,
+    valid,
     errors,
     warnings,
     supabaseUrl,
@@ -133,14 +182,23 @@ export function readRuntimeModeConfig(
     apiBaseUrl,
     ntripApiBaseUrl,
     expectedSchemaMigration: EXPECTED_SCHEMA_MIGRATION,
+    latestCommercialMigration: LATEST_COMMERCIAL_MIGRATION,
     externalAiEnabled: false,
-    realPaymentsEnabled: false,
+    realPaymentsEnabled,
   };
 }
 
 export const ACTIVE_RUNTIME_CONFIG: RuntimeModeConfig = readRuntimeModeConfig();
 
 export function getRuntimePosture(config: RuntimeModeConfig = ACTIVE_RUNTIME_CONFIG): BackendRuntimePosture {
+  if (config.mode === 'PRODUCTION') {
+    return {
+      storageBackend: 'HOSTED_POSTGRESQL',
+      authMode: 'SERVER_VERIFIED_SESSION',
+      paymentsMode: config.realPaymentsEnabled ? 'LIVE_GATEWAY' : 'SIMULATED_DEMO_NO_REAL_MONEY',
+      productionSecurityActive: config.valid,
+    };
+  }
   if (config.mode === 'CONNECTED_PILOT') {
     return {
       storageBackend: 'HOSTED_POSTGRESQL',
@@ -158,9 +216,20 @@ export function getRuntimePosture(config: RuntimeModeConfig = ACTIVE_RUNTIME_CON
 }
 
 export function assertConnectedPilotReady(config: RuntimeModeConfig = ACTIVE_RUNTIME_CONFIG): void {
-  if (config.mode === 'CONNECTED_PILOT' && !config.valid) {
+  if ((config.mode === 'CONNECTED_PILOT' || config.mode === 'PRODUCTION') && !config.valid) {
     throw new Error(
-      `CONNECTED_PILOT configuration invalid (refusing silent fallback to DEMO): ${config.errors.join(' ')}`
+      `${config.mode} configuration invalid (refusing silent fallback to DEMO): ${config.errors.join(' ')}`
+    );
+  }
+}
+
+export function assertProductionReady(config: RuntimeModeConfig = ACTIVE_RUNTIME_CONFIG): void {
+  if (config.mode !== 'PRODUCTION') {
+    throw new Error(`Expected PRODUCTION mode, received ${config.mode}.`);
+  }
+  if (!config.valid) {
+    throw new Error(
+      `PRODUCTION configuration invalid (refusing silent fallback to DEMO): ${config.errors.join(' ')}`
     );
   }
 }
