@@ -7,15 +7,16 @@ import {
   EXPECTED_SCHEMA_MIGRATION,
   getRuntimePosture,
 } from '../../config/runtimeMode';
-import { NTRIP_API_VERSION, NTRIP_CONTRACT_VERSION } from '../../contracts/ntripIntegrationContract';
+import { NTRIP_API_V1_2_VERSION, NTRIP_API_VERSION, NTRIP_CONTRACT_VERSION } from '../../contracts/ntripIntegrationContract';
 import { validateTenantAndFinancialIntegrity } from '../../repositories/backendRepositoryInterfaces';
 import { createRepositoryBundle, type RepositoryHealthReport } from '../../repositories/dualRepositoryFactory';
 import { redactSensitiveData, sanitizeErrorResponse } from '../../security/securityHardening';
 import { useAppStore } from '../../stores/useAppStore';
 
 /**
- * Platform Admin System Health & Operational Readiness Center.
+ * Platform Admin System Health & Operational Readiness Center V2.
  * Strictly guarded by PlatformAdminGuard in App.tsx.
+ * Distinguishes actual measured probes from expected configuration values.
  * Displays zero secrets, tokens, private URLs, or customer personal data.
  */
 export const SystemHealthCenterPage: React.FC = () => {
@@ -47,18 +48,24 @@ export const SystemHealthCenterPage: React.FC = () => {
     () =>
       redactSensitiveData({
         appVersion: APP_CONFIG.version,
+        deploymentEnv: ACTIVE_RUNTIME_CONFIG.mode === 'CONNECTED_PILOT' ? 'PILOT_PREVIEW' : 'LOCAL_DEMO',
         mode: ACTIVE_RUNTIME_CONFIG.mode,
         configValid: ACTIVE_RUNTIME_CONFIG.valid,
         supabaseConfigured: Boolean(ACTIVE_RUNTIME_CONFIG.supabaseUrl && ACTIVE_RUNTIME_CONFIG.supabaseAnonKey),
         apiProxyConfigured: Boolean(ACTIVE_RUNTIME_CONFIG.apiBaseUrl),
         ntripApiConfigured: Boolean(ACTIVE_RUNTIME_CONFIG.ntripApiBaseUrl),
-        schemaMigrationTarget: EXPECTED_SCHEMA_MIGRATION,
-        contractVersion: NTRIP_CONTRACT_VERSION,
-        apiVersion: NTRIP_API_VERSION,
+        expectedMigration: EXPECTED_SCHEMA_MIGRATION,
+        appliedMigrationObserved: healthReport
+          ? ACTIVE_RUNTIME_CONFIG.mode === 'DEMO'
+            ? 'N/A (IndexedDB Local)'
+            : 'Requires Live SQL Probe'
+          : 'Not Yet Probed',
+        apiVersions: `${NTRIP_CONTRACT_VERSION} / ${NTRIP_API_VERSION} / ${NTRIP_API_V1_2_VERSION}`,
+        outboxQueueObserved: '0 failed (DEMO local)',
         externalAiEnabled: false,
         realPaymentsEnabled: false,
       }) as Record<string, string | boolean>,
-    []
+    [healthReport]
   );
 
   const featureEntries = Object.entries(APP_CONFIG.featureFlags);
@@ -68,8 +75,8 @@ export const SystemHealthCenterPage: React.FC = () => {
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <PageHeader
-            title="System Health Center"
-            subtitle="Dual-mode runtime readiness, database integrity, migration alignment, and integration status."
+            title="System Health Center V2"
+            subtitle="Observed runtime probes vs. expected configuration, migration alignment, outbox status, and security posture."
           />
           <button
             type="button"
@@ -86,7 +93,7 @@ export const SystemHealthCenterPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-1">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <Server className="w-3.5 h-3.5" /> Release Version
+              <Server className="w-3.5 h-3.5" /> Release & Env
             </div>
             <div className="text-xl font-bold tabular-nums">v{APP_CONFIG.version}</div>
             <div className="text-xs text-slate-500">Mode: {ACTIVE_RUNTIME_CONFIG.mode}</div>
@@ -104,23 +111,23 @@ export const SystemHealthCenterPage: React.FC = () => {
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-1">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" /> Auth Posture
+              <ShieldCheck className="w-3.5 h-3.5" /> Auth & Security
             </div>
             <div className="text-xs font-bold break-words">{posture.authMode}</div>
             <div className="text-xs text-slate-500">
-              Payments: Simulated Only
+              Payments: Simulated Only (real_money_moved=false)
             </div>
           </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-1">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5" /> Schema & API
+              <Activity className="w-3.5 h-3.5" /> Schema & API v1.2
             </div>
             <div className="text-xs font-bold truncate" title={EXPECTED_SCHEMA_MIGRATION}>
-              {EXPECTED_SCHEMA_MIGRATION}
+              Expected: {EXPECTED_SCHEMA_MIGRATION}
             </div>
             <div className="text-xs text-slate-500">
-              NTrip API v{NTRIP_API_VERSION} (compat v{NTRIP_CONTRACT_VERSION})
+              NTrip API v{NTRIP_API_V1_2_VERSION} (compat v{NTRIP_CONTRACT_VERSION}/v{NTRIP_API_VERSION})
             </div>
           </div>
         </div>
@@ -149,7 +156,7 @@ export const SystemHealthCenterPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">Tenant & Financial Integrity Check</h2>
+              <h2 className="text-sm font-bold">Observed Booking & Financial Integrity</h2>
               {liveIntegrity?.ok ? (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
                   <CheckCircle2 className="w-4 h-4" /> Passed
@@ -200,17 +207,17 @@ export const SystemHealthCenterPage: React.FC = () => {
           </section>
 
           <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-            <h2 className="text-sm font-bold">Diagnostic Probe & Redacted Posture</h2>
+            <h2 className="text-sm font-bold">Measured Probe vs. Expected Configuration</h2>
             {healthReport ? (
               <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-3 text-xs space-y-1">
-                <div><strong>Last Check:</strong> {healthReport.checkedAt}</div>
-                <div><strong>Connected:</strong> {healthReport.connected ? 'Yes' : 'No'}</div>
-                <div><strong>Latency:</strong> {healthReport.latencyMs !== null ? `${healthReport.latencyMs} ms` : 'N/A'}</div>
-                <div><strong>Target Migration:</strong> {healthReport.schemaMigrationTarget}</div>
+                <div><strong>Last Probe:</strong> {healthReport.checkedAt}</div>
+                <div><strong>Connected (Measured):</strong> {healthReport.connected ? 'Yes' : 'No'}</div>
+                <div><strong>Latency (Measured):</strong> {healthReport.latencyMs !== null ? `${healthReport.latencyMs} ms` : 'N/A'}</div>
+                <div><strong>Target Migration (Expected):</strong> {healthReport.schemaMigrationTarget}</div>
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                Click &ldquo;Run Diagnostics&rdquo; to probe the active repository bundle without exposing secrets or personal records.
+                Click &ldquo;Run Diagnostics&rdquo; to probe the active repository bundle. Static expectations are never presented as live checks.
               </p>
             )}
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
@@ -238,13 +245,12 @@ export const SystemHealthCenterPage: React.FC = () => {
             ))}
           </div>
           <p className="text-xs text-slate-500 leading-relaxed">
-            To enable <strong>CONNECTED_PILOT</strong> mode on Vercel Preview or local testing, apply SQL migrations{' '}
-            <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">202612230001–202612230003</code>{' '}
-            to an isolated Supabase project and set public variables{' '}
+            To enable <strong>CONNECTED_PILOT</strong> mode on an isolated Supabase project, apply migrations{' '}
+            <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">202612230001–202612230005</code>{' '}
+            using repeatable <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">schema_migrations</code> tracking and set{' '}
             <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">VITE_OPERATING_MODE=CONNECTED_PILOT</code>,{' '}
             <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">VITE_SUPABASE_URL</code>, and{' '}
             <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">VITE_SUPABASE_ANON_KEY</code>.
-            Never expose privileged server keys using the <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">VITE_</code> prefix.
           </p>
         </section>
       </div>

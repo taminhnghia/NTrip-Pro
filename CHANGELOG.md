@@ -50,3 +50,27 @@
 - `vercel.json`: Added baseline HTTP security headers (`Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`) while preserving all 4 localized SPA rewrites.
 - `.env.example`: Documented complete public `VITE_*` and server-only placeholder variables with zero real secrets.
 
+
+## [1.8.0] — Mega Release 10 (Secure Transaction Engine, Connected Pilot & Financial Operations)
+*Status: Implemented locally (`20/20` suites, `656/656` tests after R08 compatibility restore); version held at `1.8.0` pending remote CI, isolated Supabase test run, and live Vercel smoke checks.*
+
+### Added
+- `supabase/migrations/202612230004_security_hardening_and_tracking.sql`: `schema_migrations`, hardened `SECURITY DEFINER` search paths (`public, pg_temp`), `PUBLIC`/`anon` execute revokes, self-privilege escalation trigger, 4 cross-tenant FK triggers, customer-row RLS, fixed append-only exception message, and `idempotency_keys` payload hash table.
+- `supabase/migrations/202612230005_atomic_booking_v2_and_finance.sql`: Full lifecycle statuses, `confirmation_policy`, `payment_refunds`, `affiliate_commissions`, `webhook_replay_guard`, `transition_booking_lifecycle_v2`, and `release_expired_holds_v2` RPCs.
+- `src/services/atomicBookingEngineV2.ts`: Server-authoritative pricing, payload hash mismatch checks, rollback on `ALL_OR_NOTHING`, hold expiry sweep, rescheduling, and capacity alerts.
+- `src/services/paymentOrchestrationService.ts`: 7 simulated payment adapters (`real_money_moved = false`), safe refund math, and reconciliation checks.
+- `src/services/financialOpsService.ts` & `src/pages/mega/FinancialOperationsCenterPage.tsx`: Integer minor-unit KPIs, settlement schedules, and formula-safe CSV export at `/:locale/app/financial-ops`.
+- `src/services/affiliateCommissionService.ts`: Attribution windows, duplicate commission guard, and role-restricted payout approval.
+- `docs/openapi/ntrip-pro-v1.2.yaml`: OpenAPI 3.1 contract for NTrip Integration API v1.2.0.
+- `src/tests/release10.transactions.test.ts`: Comprehensive test suite covering R10 security, transaction, payment, financial, affiliate, webhook replay, and NaviPro V4.3 invariants.
+- Documentation deliverables: `MEGA_RELEASE_10_PROGRESS.md`, `RELEASE_10_TEST_REPORT.md`, `TRANSACTION_ENGINE_ARCHITECTURE.md`, `INVENTORY_MANAGEMENT_GUIDE.md`, `FINANCIAL_OPERATIONS_GUIDE.md`, `PAYMENT_PROVIDER_CONTRACTS.md`, `NTRIP_API_V1_2_GUIDE.md`, `CONNECTED_PILOT_TEST_GUIDE.md`.
+
+### Changed
+- `src/contracts/ntripIntegrationContract.ts`: Added v1.2.0 12-endpoint registry, constant-time webhook signature/timestamp/replay guard, and outbox dead-letter retries (preserving v1.0 & v1.1).
+- `src/services/naviProV4Service.ts` & `src/pages/NaviProPage.tsx`: Added `generateNaviProInsightsV43` (`4.3.0`) preserving V4.1 & V4.2.
+- `src/pages/admin/SystemHealthCenterPage.tsx`: Upgraded to V2 separating observed probes from expected configuration.
+- `src/pages/mega/OperationsCommandCenterPage.tsx`: Added Financial Ops & NaviPro V4.3 links (keeping V4.1 compatibility).
+- `.github/workflows/connected-pilot-tests.yml`: Added production safety guard, `BLOCKED/SKIPPED` warning when secrets missing, and repeatable `schema_migrations` checksum tracking.
+- `src/config/runtimeMode.ts`: Updated `EXPECTED_SCHEMA_MIGRATION` to `202612230005_atomic_booking_v2_and_finance`.
+
+

@@ -97,6 +97,8 @@ const OperationsCommandCenterPage = React.lazy(() => import('./pages/mega/Operat
 const PartnerAcquisitionPage = React.lazy(() => import('./pages/business/PartnerAcquisitionPage'));
 // Mega Release 09: Platform Admin System Health Center (Lazy-loaded)
 const SystemHealthCenterPage = React.lazy(() => import('./pages/admin/SystemHealthCenterPage'));
+// Mega Release 10: Financial Operations Center (Lazy-loaded)
+const FinancialOperationsCenterPage = React.lazy(() => import('./pages/mega/FinancialOperationsCenterPage'));
 
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
 
@@ -452,6 +454,8 @@ export default function App() {
             <Route path="super-admin-v3" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><CommercialAndAdminV3Page defaultTab="ADMIN" /></React.Suspense>} />
             {/* Mega Release 04: Operations Command Center */}
             <Route path="command-center" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><OperationsCommandCenterPage /></React.Suspense>} />
+            {/* Mega Release 10: Financial Operations Center */}
+            <Route path="financial-ops" element={<React.Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading...</div>}><FinancialOperationsCenterPage /></React.Suspense>} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 

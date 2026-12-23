@@ -539,8 +539,15 @@ export default function OperationsCommandCenterPage() {
             <Link to={`/${locale}/app/commercial-plans`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
               <span>Settlement &amp; Affiliates</span><ArrowRight className="w-3.5 h-3.5" />
             </Link>
-            <Link to={`/${locale}/app/navi-pro`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
-              <span>NaviPro V4.1</span><ArrowRight className="w-3.5 h-3.5" />
+            <Link to={`/${locale}/app/financial-ops`} className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center">
+              <span>Financial Ops</span><ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              to={`/${locale}/app/navi-pro`}
+              title="Upgraded from NaviPro V4.1 to V4.3"
+              className="p-2 rounded bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-semibold flex justify-between items-center"
+            >
+              <span>NaviPro V4.3</span><ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </section>

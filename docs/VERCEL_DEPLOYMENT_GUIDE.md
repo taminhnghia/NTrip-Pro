@@ -32,3 +32,5 @@ And applies baseline HTTP security headers to `/(.*)`:
 3. Verify `/:locale/admin/system-health` displays `v1.8.0`, expected mode, and zero leaked secrets.
 4. Confirm response headers include `Content-Security-Policy` and `X-Content-Type-Options: nosniff`.
 5. Run `.github/workflows/connected-pilot-tests.yml` manually only after setting `PILOT_SUPABASE_*` secrets on an isolated test project.
+6. Verify `/:locale/app/financial-ops` shows simulated safety banner (`real_money_moved = false`) and downloads formula-safe CSV cleanly.
+

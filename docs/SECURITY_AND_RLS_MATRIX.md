@@ -28,3 +28,13 @@
 ## Client Demo Posture vs. Connected Pilot
 - In `DEMO` mode, UI guards (`PlatformAdminGuard`, `PartnerGuard`) exist solely to demonstrate workflows locally.
 - Production security requires `CONNECTED_PILOT` with active Supabase Auth + RLS + server-verified API endpoints.
+
+---
+
+## Mega Release 10 Security Hardening (`202612230004` & `202612230005`)
+- **Customer-row RLS refinement applied**: `customers`, `booking_groups`, `orders`, and `operational_tasks` now scope `CUSTOMER` access strictly to `auth_user_id = auth.uid()` and restrict operational writes to staff roles.
+- **Hardened privileged SQL functions**: All `SECURITY DEFINER` helpers/RPCs enforce `SET search_path = public, pg_temp`, `REVOKE ALL FROM PUBLIC, anon`, and explicit `GRANT EXECUTE TO authenticated`.
+- **Privilege escalation guard**: `prevent_self_privilege_escalation()` prevents non-admins from elevating their own `organization_memberships`.
+- **Cross-tenant FK triggers**: Triggers block cross-tenant `venue.partner_id`, `service.venue_id`, `booking_items`, and `orders` references.
+- **New protected tables**: `schema_migrations`, `idempotency_keys`, `payment_refunds`, `affiliate_commissions`, and `webhook_replay_guard` all enable + force RLS with `anon` revoked.
+

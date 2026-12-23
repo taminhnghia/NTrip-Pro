@@ -37,3 +37,11 @@ Replace browser-local repositories with server-side PostgreSQL implementations b
 - **Security hardening**: `src/security/securityHardening.ts` + HTTP security headers in `vercel.json` (preserving 4-locale rewrites).
 - **Remaining before `1.9.0` / live pilot**: Execute migrations against an isolated Supabase project, run `.github/workflows/connected-pilot-tests.yml`, tighten per-row `CUSTOMER` RLS policies prior to public customer sign-ups, verify Playwright E2E in CI, and smoke-test `https://ntrip-pro.vercel.app/` with CSP headers active.
 
+---
+
+## Mega Release 10 Update — Atomic Booking V2, Hardened RLS & Financial Ops
+- Completed corrective migrations `202612230004` & `202612230005` (`schema_migrations`, cross-tenant FK triggers, customer-row RLS, `prevent_self_privilege_escalation`, `transition_booking_lifecycle_v2`, `release_expired_holds_v2`, `payment_refunds`, `affiliate_commissions`, `webhook_replay_guard`).
+- Implemented `atomicBookingEngineV2.ts`, `paymentOrchestrationService.ts`, `financialOpsService.ts`, `affiliateCommissionService.ts`, `FinancialOperationsCenterPage.tsx`, NTrip API v1.2 + OpenAPI 3.1 spec, NaviPro V4.3, and System Health Center V2.
+- Version remains **held at `1.8.0`** pending live Supabase connected-pilot runs, remote CI verification, and live Vercel smoke checks before promoting to `1.9.0` / `2.0.0`.
+
+

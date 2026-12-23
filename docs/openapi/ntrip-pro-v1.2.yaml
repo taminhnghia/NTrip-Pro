@@ -1,0 +1,194 @@
+openapi: 3.1.0
+info:
+  title: NTrip Pro Integration API
+  version: 1.2.0
+  description: >
+    Versioned integration contract between the separate NTrip Marketplace and NTrip Pro.
+    Backward-compatible with v1.0.0 and v1.1.0 schemas. All payment and refund operations
+    in Release 10 remain simulated (real_money_moved = false).
+servers:
+  - url: https://ntrip-pro.vercel.app/api/ntrip/v1.2
+    description: Planned server-side edge/API proxy endpoint (requires CONNECTED_PILOT secrets)
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CorrelationId:
+      name: x-correlation-id
+      in: header
+      required: true
+      schema: { type: string, minLength: 8 }
+    RequestId:
+      name: x-request-id
+      in: header
+      required: true
+      schema: { type: string, minLength: 6 }
+    IdempotencyKey:
+      name: x-idempotency-key
+      in: header
+      required: true
+      schema: { type: string, minLength: 8 }
+    WebhookSignature:
+      name: x-ntrip-signature
+      in: header
+      required: true
+      schema: { type: string }
+    WebhookTimestamp:
+      name: x-ntrip-timestamp
+      in: header
+      required: true
+      schema: { type: string, description: "Unix epoch seconds (max skew +/- 300s)" }
+  schemas:
+    StandardError:
+      type: object
+      required: [apiVersion, code, message, correlationId, requestId, retryable, occurredAt]
+      properties:
+        apiVersion: { type: string, const: "1.2.0" }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - DUPLICATE_EVENT
+            - IDEMPOTENCY_PAYLOAD_MISMATCH
+            - CONFLICT
+            - HOLD_EXPIRED
+            - REPLAY_DETECTED
+            - RATE_LIMITED
+            - UPSTREAM_UNAVAILABLE
+            - INTERNAL_ERROR
+        message: { type: string }
+        correlationId: { type: string }
+        requestId: { type: string }
+        retryable: { type: boolean }
+        retryAfterMs: { type: integer, minimum: 0 }
+        occurredAt: { type: string, format: date-time }
+paths:
+  /catalog/services:
+    get:
+      summary: List published service listings
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/RequestId'
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: city
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200': { description: Published catalog page }
+        '429': { description: Rate limited }
+  /catalog/services/{serviceId}:
+    get:
+      summary: Get service detail and active variants
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Service details }
+        '404': { description: Service not found }
+  /availability:
+    post:
+      summary: Check real-time slot and resource availability
+      responses:
+        '200': { description: Availability response }
+  /quotes:
+    post:
+      summary: Generate server-verified price quote (ignores client totals)
+      responses:
+        '200': { description: Signed quote breakdown }
+  /bookings/holds:
+    post:
+      summary: Create transactional inventory hold
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201': { description: Hold created }
+        '409': { description: Capacity exhausted or idempotency payload mismatch }
+  /bookings/{bookingId}/confirm:
+    post:
+      summary: Atomically confirm held booking (requires matching expected revision)
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: Booking confirmed }
+        '409': { description: Revision conflict or hold expired }
+  /bookings/{bookingId}:
+    get:
+      summary: Retrieve booking status and unified timeline
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Booking status }
+  /bookings/{bookingId}/cancel:
+    post:
+      summary: Cancel booking and release inventory atomically
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: Booking cancelled }
+  /customers/{customerId}/itinerary:
+    get:
+      summary: Fetch unified multi-service customer itinerary
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Unified itinerary }
+  /payments/{bookingId}/status:
+    get:
+      summary: Retrieve simulated payment status (real_money_moved = false)
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Payment status }
+  /reviews:
+    post:
+      summary: Submit review linked to verified booking
+      responses:
+        '201': { description: Review created }
+  /webhooks/events:
+    post:
+      summary: Receive signed NTrip webhook event with timestamp & replay protection
+      parameters:
+        - $ref: '#/components/parameters/WebhookSignature'
+        - $ref: '#/components/parameters/WebhookTimestamp'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '202': { description: Accepted and processed idempotently }
+        '401': { description: Invalid signature or expired timestamp }
+        '409': { description: Replay or duplicate event detected }

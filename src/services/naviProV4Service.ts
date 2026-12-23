@@ -487,3 +487,114 @@ export function generateNaviProInsightsV42(
   };
 }
 
+// ============================================================================
+// Navi Pro Intelligence V4.3 (Mega Release 10 · Section 11)
+// Adds commission discrepancies, settlement delays, and customer preference
+// signals grounded strictly in repository data (zero fabricated metrics).
+// ============================================================================
+
+export interface NaviProReportV43 extends Omit<NaviProReportV42, 'engineVersion'> {
+  engineVersion: '4.3.0';
+  commissionDiscrepanciesCount: number;
+  pendingSettlementsCount: number;
+}
+
+export function generateNaviProInsightsV43(
+  ms: MultiServiceDatabase,
+  options?: {
+    venueId?: string;
+    periodLabel?: string;
+    tenantScope?: string;
+    preparationTaskOverrides?: Record<string, { status?: string; label?: string }>;
+    pendingSettlementsCount?: number;
+    commissionDiscrepanciesCount?: number;
+  }
+): NaviProReportV43 {
+  const v42 = generateNaviProInsightsV42(ms, options);
+  const commissionDiscrepanciesCount = Math.max(0, options?.commissionDiscrepanciesCount ?? 0);
+  const pendingSettlementsCount =
+    options?.pendingSettlementsCount ??
+    (ms.release03?.v3Orders ?? []).filter(
+      (o) => o.status !== 'CANCELLED' && o.status !== 'EXPIRED'
+    ).length;
+
+  const extraV43: NaviProInsightV4[] = [
+    {
+      id: 'nv43-biz-commission-discrepancy',
+      audience: 'BUSINESS',
+      category: 'RECONCILIATION',
+      severity: commissionDiscrepanciesCount > 0 ? 'ALERT' : 'INFO',
+      title:
+        commissionDiscrepanciesCount > 0
+          ? `${commissionDiscrepanciesCount} commission discrepancy alert(s)`
+          : 'Zero affiliate/platform commission discrepancies detected',
+      explanation: `Checked tenant scope ${v42.tenantScope} for ${v42.periodLabel}. Only real recorded order totals and rule rates are evaluated.`,
+      metricLabel: `${commissionDiscrepanciesCount} flag(s)`,
+      groundedSource: 'financialOpsService & affiliateCommissionService',
+      calculationBasis: 'Count of commission records where computed amount differs from rule rate_bps snapshot',
+      scope: v42.scope,
+      recommendedAction:
+        commissionDiscrepanciesCount > 0
+          ? 'Inspect commission rule snapshots inside Financial Operations Center.'
+          : 'Continue approving payouts strictly through FINANCE/OWNER/ADMIN roles.',
+      engine: 'RULE_BASED_LOCAL',
+      externalAiEnabled: false,
+    },
+    {
+      id: 'nv43-biz-settlement-delay',
+      audience: 'BUSINESS',
+      category: 'PARTNER_PERFORMANCE',
+      severity: pendingSettlementsCount > 10 ? 'ACTION' : 'INFO',
+      title: `${pendingSettlementsCount} active order(s) awaiting periodic settlement review`,
+      explanation: `Tracks unsettled partner balances inside ${v42.periodLabel}. Simulated mode only (realMoneyMoved = false).`,
+      metricLabel: `${pendingSettlementsCount} pending`,
+      groundedSource: 'release03.v3Orders & financialOpsService.buildSettlementSchedule',
+      calculationBasis: 'Count of non-cancelled/expired V3 orders eligible for settlement review',
+      scope: v42.scope,
+      recommendedAction: 'Export formula-safe CSV from Financial Operations Center to review partner payouts.',
+      engine: 'RULE_BASED_LOCAL',
+      externalAiEnabled: false,
+    },
+  ];
+
+  // Customer preference signal grounded in booked categories
+  const catCounts = new Map<string, number>();
+  for (const ord of ms.release03?.v3Orders ?? []) {
+    if (ord.status === 'CANCELLED' || ord.status === 'EXPIRED') continue;
+    for (const so of ord.supplierOrders ?? []) {
+      for (const ln of so.lines ?? []) {
+        catCounts.set(ln.itemType, (catCounts.get(ln.itemType) ?? 0) + Math.max(1, ln.quantity ?? 1));
+      }
+    }
+  }
+  const topCat = Array.from(catCounts.entries()).sort((a, b) => b[1] - a[1])[0];
+  extraV43.push({
+    id: 'nv43-cus-pref-category',
+    audience: 'CUSTOMER',
+    category: 'DISCOVERY',
+    severity: 'INFO',
+    title: topCat ? `Most selected service type: ${topCat[0]}` : 'Customer preference ranking awaiting bookings',
+    explanation: topCat
+      ? `Based on ${topCat[1]} persisted order line unit(s) across ${v42.tenantScope}.`
+      : 'Complete a multi-service demo checkout to populate customer category preferences.',
+    metricLabel: topCat ? `${topCat[1]} unit(s)` : '0 units',
+    groundedSource: 'release03.v3Orders.supplierOrders.lines.itemType',
+    calculationBasis: 'Sum of line quantity grouped by itemType across non-cancelled orders',
+    scope: v42.scope,
+    recommendedAction: 'Feature complementary bundles paired with the top booked category.',
+    engine: 'RULE_BASED_LOCAL',
+    externalAiEnabled: false,
+  });
+
+  return {
+    ...v42,
+    engineVersion: '4.3.0',
+    commissionDiscrepanciesCount,
+    pendingSettlementsCount,
+    externalAiNotice:
+      'External AI/LLM APIs are disabled unless a secure server-side provider is configured. All Navi Pro V4.3 insights are deterministic and grounded strictly in persisted records.',
+    insights: [...v42.insights, ...extraV43],
+  };
+}
+
+

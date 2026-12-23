@@ -38,3 +38,13 @@
 4. **Simulated payments & local intelligence:** `real_money_moved = false` is enforced both in TypeScript and PostgreSQL `CHECK` constraints; `externalAiEnabled` remains `false`.
 5. **Version intentionally held at `1.8.0`:** Promotion to `1.9.0` awaits green remote CI, isolated connected-DB verification, and live Vercel smoke checks.
 
+
+---
+
+## Mega Release 10 Known Limitations
+1. **Isolated Supabase migrations & Auth not yet executed live in sandbox:** Migrations `202612230001`–`202612230005` are verified statically; live execution requires running `.github/workflows/connected-pilot-tests.yml` with `PILOT_SUPABASE_*` secrets on an isolated test project.
+2. **Playwright E2E & live Vercel smoke checks blocked in sandbox:** No Chromium binary or external deployment access inside this container.
+3. **Simulated payment channels only:** `real_money_moved = false` is enforced in both TypeScript and PostgreSQL `CHECK` constraints; VNPay, MoMo, and Stripe adapters are contracts only.
+4. **Version held at `1.8.0`:** Promotion to `1.9.0` or `2.0.0` is gated on green remote CI, isolated connected-pilot DB/Auth runs, and live Vercel smoke verification.
+
+

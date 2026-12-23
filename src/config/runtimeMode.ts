@@ -28,7 +28,7 @@ export interface RuntimeModeConfig {
   realPaymentsEnabled: false;
 }
 
-export const EXPECTED_SCHEMA_MIGRATION = '202612230003_pilot_constraints_and_triggers';
+export const EXPECTED_SCHEMA_MIGRATION = '202612230005_atomic_booking_v2_and_finance';
 
 function decodeJwtRole(token: string): string | null {
   try {

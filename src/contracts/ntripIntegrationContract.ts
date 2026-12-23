@@ -401,3 +401,117 @@ export function processIntegrationInboxEvent(
   };
 }
 
+// ============================================================================
+// NTRIP INTEGRATION API v1.2.0 EXTENSIONS (Backward-compatible with v1.0/v1.1)
+// Adds 12-endpoint registry, webhook signature + timestamp + replay guard,
+// and outbox retry / dead-letter state machine.
+// ============================================================================
+
+export const NTRIP_API_V1_2_VERSION = '1.2.0' as const;
+
+export const NTRIP_V1_2_ENDPOINTS = [
+  'GET /catalog/services',
+  'GET /catalog/services/:serviceId',
+  'POST /availability',
+  'POST /quotes',
+  'POST /bookings/holds',
+  'POST /bookings/:bookingId/confirm',
+  'GET /bookings/:bookingId',
+  'POST /bookings/:bookingId/cancel',
+  'POST /partners/notifications',
+  'GET /customers/:customerId/itinerary',
+  'GET /payments/:bookingId/status',
+  'POST /reviews',
+] as const;
+
+/** Constant-time string comparison to reduce timing side-channel differences. */
+export function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+export interface WebhookVerificationInput {
+  signature: string;
+  expectedSignature: string;
+  timestampEpochSec: number;
+  nonceKey: string;
+  seenNonces: Set<string>;
+  nowEpochSec?: number;
+  maxSkewSeconds?: number;
+}
+
+export interface WebhookVerificationResult {
+  ok: boolean;
+  code: 'OK' | 'INVALID_SIGNATURE' | 'TIMESTAMP_EXPIRED' | 'REPLAY_DETECTED';
+  message: string;
+}
+
+/**
+ * Verifies signed webhook metadata: constant-time signature match,
+ * timestamp freshness window (+/- 300s default), and nonce replay guard.
+ */
+export function verifyWebhookEnvelope(input: WebhookVerificationInput): WebhookVerificationResult {
+  const nowSec = input.nowEpochSec ?? Math.floor(Date.now() / 1000);
+  const maxSkew = input.maxSkewSeconds ?? 300;
+
+  if (!Number.isFinite(input.timestampEpochSec) || Math.abs(nowSec - input.timestampEpochSec) > maxSkew) {
+    return {
+      ok: false,
+      code: 'TIMESTAMP_EXPIRED',
+      message: `Webhook timestamp outside allowed +/- ${maxSkew}s window.`,
+    };
+  }
+  if (!input.signature || !input.expectedSignature || !constantTimeEqual(input.signature, input.expectedSignature)) {
+    return {
+      ok: false,
+      code: 'INVALID_SIGNATURE',
+      message: 'Webhook signature mismatch.',
+    };
+  }
+  if (input.seenNonces.has(input.nonceKey)) {
+    return {
+      ok: false,
+      code: 'REPLAY_DETECTED',
+      message: 'Webhook nonce has already been processed.',
+    };
+  }
+
+  input.seenNonces.add(input.nonceKey);
+  return { ok: true, code: 'OK', message: 'Webhook envelope verified.' };
+}
+
+export function advanceOutboxRetry(
+  event: NTripOutboxEvent,
+  outcome: 'SUCCESS' | 'TRANSIENT_FAILURE',
+  nowMs: number = Date.now(),
+  errorCode = 'UPSTREAM_UNAVAILABLE'
+): NTripOutboxEvent {
+  if (outcome === 'SUCCESS') {
+    return { ...event, status: 'DELIVERED', nextRetryAt: undefined, lastErrorCode: undefined };
+  }
+  const nextAttempts = (event.attemptCount ?? 0) + 1;
+  const maxAttempts = event.maxAttempts ?? 6;
+  if (nextAttempts >= maxAttempts) {
+    return {
+      ...event,
+      status: 'DEAD_LETTER',
+      attemptCount: nextAttempts,
+      nextRetryAt: undefined,
+      lastErrorCode: errorCode,
+    };
+  }
+  const delayMs = computeRetryDelayMs(nextAttempts - 1);
+  return {
+    ...event,
+    status: 'FAILED',
+    attemptCount: nextAttempts,
+    nextRetryAt: new Date(nowMs + delayMs).toISOString(),
+    lastErrorCode: errorCode,
+  };
+}
+
+

@@ -7,16 +7,20 @@ This guide explains how to connect an **isolated non-production** Supabase proje
 - Supabase SQL Editor or `psql` with database connection string (`SUPABASE_DB_URL` kept strictly server-side).
 
 ## 1. Apply Forward-Only SQL Migrations
-Apply the three versioned migrations in exact order:
+Apply the five versioned migrations in exact order (tracked via `public.schema_migrations`):
 1. `supabase/migrations/202612230001_ntrip_pro_foundation.sql`
 2. `supabase/migrations/202612230002_rls_and_security.sql`
 3. `supabase/migrations/202612230003_pilot_constraints_and_triggers.sql`
+4. `supabase/migrations/202612230004_security_hardening_and_tracking.sql`
+5. `supabase/migrations/202612230005_atomic_booking_v2_and_finance.sql`
 
 Example with `psql`:
 ```bash
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230001_ntrip_pro_foundation.sql
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230002_rls_and_security.sql
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230003_pilot_constraints_and_triggers.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230004_security_hardening_and_tracking.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/202612230005_atomic_booking_v2_and_finance.sql
 ```
 
 ## 2. Configure Supabase Auth
