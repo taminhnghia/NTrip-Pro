@@ -1,0 +1,55 @@
+name: Connected Pilot Integration Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: 'Isolated non-production environment label'
+        required: true
+        default: 'pilot-staging'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  connected-pilot-verify:
+    name: Verify Connected Pilot Migrations & Contracts
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.PILOT_SUPABASE_DB_URL }}
+      VITE_OPERATING_MODE: CONNECTED_PILOT
+      VITE_SUPABASE_URL: ${{ secrets.PILOT_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.PILOT_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check pilot secrets availability
+        id: secrets_check
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Connected pilot secrets are not configured; skipping live DB checks safely."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run foundation & contract tests (offline safe)
+        run: bun run test:run -- src/tests/release09.foundation.test.ts
+
+      - name: Validate SQL migrations against isolated Postgres
+        if: steps.secrets_check.outputs.configured == 'true'
+        run: |
+          for file in supabase/migrations/*.sql; do
+            echo "Applying migration: $file"
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$file"
+          done

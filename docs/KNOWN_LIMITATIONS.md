@@ -27,3 +27,14 @@
 4. **Client-side DEMO RBAC only:** `ACTIVE_DEMO_POSTURE.authMode` is explicitly `CLIENT_DEMO_ONLY_NOT_PRODUCTION_RBAC` (`productionSecurityActive: false`).
 5. **Straight-line Haversine estimates:** Distance calculations in `SmartDiscoveryMap` and `geoProviderAdapters` are clearly labeled straight-line estimates, not live traffic/driving routes.
 6. **Version intentionally held at `1.8.0`:** Will promote to `1.9.0` only after CI Chromium E2E and live Vercel smoke checks pass.
+
+
+---
+
+## Mega Release 09 Known Limitations
+1. **No isolated Supabase test credentials in sandbox:** SQL migrations (`202612230001`–`202612230003`) are statically audited by unit tests but have not yet been executed against a live PostgreSQL instance inside this container. Run `.github/workflows/connected-pilot-tests.yml` after provisioning pilot secrets.
+2. **Customer-row RLS refinement needed before public customer onboarding:** Generic tenant-scoped policies on `customers`, `booking_groups`, `orders`, and `operational_tasks` isolate across tenants, but before opening `CONNECTED_PILOT` to external public customers, add `auth_user_id = auth.uid()` / staff-role scoping so customers cannot read peer records in a shared tenant.
+3. **No `.git`, Chromium binary, or live Vercel access in sandbox:** Playwright E2E, remote GitHub Actions logs, and live Vercel smoke checks remain external verification gates.
+4. **Simulated payments & local intelligence:** `real_money_moved = false` is enforced both in TypeScript and PostgreSQL `CHECK` constraints; `externalAiEnabled` remains `false`.
+5. **Version intentionally held at `1.8.0`:** Promotion to `1.9.0` awaits green remote CI, isolated connected-DB verification, and live Vercel smoke checks.
+

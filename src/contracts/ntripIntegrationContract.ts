@@ -232,3 +232,172 @@ export function createDemoNTripContractAdapter(db: DemoDatabase): NTripContractA
     },
   };
 }
+
+// ============================================================================
+// NTRIP INTEGRATION API v1.1.0 EXTENSIONS (Backward-compatible with v1.0.0)
+// Adds correlation IDs, standardized errors, outbox/inbox event envelopes,
+// retry backoff calculation, and idempotent duplicate detection.
+// ============================================================================
+
+export const NTRIP_API_VERSION = '1.1.0' as const;
+
+export const NTripCorrelationHeadersSchema = z.object({
+  'x-correlation-id': z.string().min(8),
+  'x-request-id': z.string().min(6),
+  'x-idempotency-key': z.string().min(8),
+  'x-api-version': z.enum([NTRIP_CONTRACT_VERSION, NTRIP_API_VERSION]).default(NTRIP_API_VERSION),
+  'x-source-system': z.enum(['NTRIP', 'NTRIP_PRO']),
+});
+
+export const NTripApiErrorSchema = z.object({
+  apiVersion: z.literal(NTRIP_API_VERSION),
+  code: z.enum([
+    'VALIDATION_ERROR',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'DUPLICATE_EVENT',
+    'CONFLICT',
+    'RATE_LIMITED',
+    'UPSTREAM_UNAVAILABLE',
+    'INTERNAL_ERROR',
+  ]),
+  message: z.string().min(1),
+  correlationId: z.string().min(1),
+  requestId: z.string().min(1),
+  retryable: z.boolean(),
+  retryAfterMs: z.number().int().nonnegative().optional(),
+  occurredAt: z.string().min(1),
+});
+
+export const NTripEventTypeSchema = z.enum([
+  'listing.published',
+  'listing.paused',
+  'availability.updated',
+  'booking.created',
+  'booking.confirmed',
+  'booking.cancelled',
+  'payment.simulated',
+  'refund.processed_demo',
+  'fulfillment.updated',
+  'review.submitted',
+]);
+
+export const NTripOutboxEventSchema = z.object({
+  apiVersion: z.literal(NTRIP_API_VERSION),
+  eventId: z.string().min(1),
+  eventType: NTripEventTypeSchema,
+  tenantId: z.string().min(1),
+  correlationId: z.string().min(1),
+  idempotencyKey: z.string().min(1),
+  payload: z.record(z.string(), z.unknown()),
+  status: z.enum(['PENDING', 'DISPATCHING', 'DELIVERED', 'FAILED', 'DEAD_LETTER']),
+  attemptCount: z.number().int().nonnegative().default(0),
+  maxAttempts: z.number().int().positive().default(6),
+  nextRetryAt: z.string().optional(),
+  lastErrorCode: z.string().optional(),
+  createdAt: z.string().min(1),
+});
+
+export const NTripInboxEventSchema = z.object({
+  apiVersion: z.literal(NTRIP_API_VERSION),
+  eventId: z.string().min(1),
+  sourceSystem: z.enum(['NTRIP', 'NTRIP_PRO']),
+  eventType: NTripEventTypeSchema,
+  correlationId: z.string().min(1),
+  idempotencyKey: z.string().min(1),
+  payload: z.record(z.string(), z.unknown()),
+  signatureVerified: z.boolean(),
+  receivedAt: z.string().min(1),
+  processedAt: z.string().optional(),
+  status: z.enum(['RECEIVED', 'PROCESSED', 'DUPLICATE', 'REJECTED']),
+});
+
+export type NTripOutboxEvent = z.infer<typeof NTripOutboxEventSchema>;
+export type NTripInboxEvent = z.infer<typeof NTripInboxEventSchema>;
+export type NTripApiError = z.infer<typeof NTripApiErrorSchema>;
+
+/**
+ * Deterministic bounded exponential backoff with optional jitter factor
+ * (`jitterFactor` in [0, 1]) for retrying transient outbox delivery failures.
+ */
+export function computeRetryDelayMs(
+  attempt: number,
+  options?: { baseDelayMs?: number; maxDelayMs?: number; jitterFactor?: number }
+): number {
+  const base = Math.max(100, options?.baseDelayMs ?? 1000);
+  const max = Math.max(base, options?.maxDelayMs ?? 60_000);
+  const clampedAttempt = Math.max(0, Math.min(attempt, 12));
+  const raw = Math.min(max, base * 2 ** clampedAttempt);
+  const jitter = Math.max(0, Math.min(options?.jitterFactor ?? 0, 1));
+  return Math.round(raw * (0.85 + 0.3 * jitter));
+}
+
+export interface InboxProcessingResult {
+  status: 'PROCESSED' | 'DUPLICATE' | 'REJECTED';
+  eventId: string;
+  idempotencyKey: string;
+  error?: NTripApiError;
+}
+
+/**
+ * Idempotent inbox processor enforcing schema validation, signature verification
+ * in live scenarios, and duplicate event suppression by idempotency key.
+ */
+export function processIntegrationInboxEvent(
+  rawEvent: unknown,
+  seenIdempotencyKeys: Set<string>,
+  options?: { requireSignature?: boolean }
+): InboxProcessingResult {
+  const parsed = NTripInboxEventSchema.safeParse(rawEvent);
+  if (!parsed.success) {
+    return {
+      status: 'REJECTED',
+      eventId: 'unknown',
+      idempotencyKey: 'unknown',
+      error: {
+        apiVersion: NTRIP_API_VERSION,
+        code: 'VALIDATION_ERROR',
+        message: parsed.error.issues.map((i) => `${i.path.join('.') || 'root'}: ${i.message}`).join('; '),
+        correlationId: 'unknown',
+        requestId: `in-${Date.now().toString(36)}`,
+        retryable: false,
+        occurredAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  const event = parsed.data;
+  if (options?.requireSignature && !event.signatureVerified) {
+    return {
+      status: 'REJECTED',
+      eventId: event.eventId,
+      idempotencyKey: event.idempotencyKey,
+      error: {
+        apiVersion: NTRIP_API_VERSION,
+        code: 'UNAUTHORIZED',
+        message: 'Webhook signature could not be verified.',
+        correlationId: event.correlationId,
+        requestId: `in-${Date.now().toString(36)}`,
+        retryable: false,
+        occurredAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  if (seenIdempotencyKeys.has(event.idempotencyKey)) {
+    return {
+      status: 'DUPLICATE',
+      eventId: event.eventId,
+      idempotencyKey: event.idempotencyKey,
+    };
+  }
+
+  seenIdempotencyKeys.add(event.idempotencyKey);
+  return {
+    status: 'PROCESSED',
+    eventId: event.eventId,
+    idempotencyKey: event.idempotencyKey,
+  };
+}
+

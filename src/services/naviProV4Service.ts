@@ -369,3 +369,121 @@ export function generateNaviProInsightsV4(
 }
 
 export const generateNaviProInsightsV41 = generateNaviProInsightsV4;
+
+// ============================================================================
+// Navi Pro Intelligence V4.2 (Mega Release 09 · Section 10)
+// Adds explicit periodLabel, tenantScope, outstanding operational tasks, and
+// financial reconciliation alerts while keeping V4.1 intact for compatibility.
+// ============================================================================
+
+export interface NaviProReportV42 extends Omit<NaviProReportV4, 'engineVersion'> {
+  engineVersion: '4.2.0';
+  periodLabel: string;
+  tenantScope: string;
+  outstandingTasksCount: number;
+  reconciliationAlertsCount: number;
+}
+
+export function generateNaviProInsightsV42(
+  ms: MultiServiceDatabase,
+  options?: {
+    venueId?: string;
+    periodLabel?: string;
+    tenantScope?: string;
+    preparationTaskOverrides?: Record<string, { status?: string; label?: string }>;
+  }
+): NaviProReportV42 {
+  const base = generateNaviProInsightsV4(ms, { venueId: options?.venueId });
+  const now = new Date();
+  const periodLabel =
+    options?.periodLabel ??
+    `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')} (Current Cycle)`;
+  const tenantScope =
+    options?.tenantScope ??
+    (options?.venueId && options.venueId !== 'ALL' ? `VENUE:${options.venueId}` : 'ALL_DEMO_TENANTS');
+
+  const extraInsights: NaviProInsightV4[] = [];
+
+  // 1. Outstanding Operational Tasks (from persisted preparationTaskOverrides)
+  const overrides = Object.entries(options?.preparationTaskOverrides ?? {});
+  const pendingTasks = overrides.filter(([, task]) => task.status && task.status !== 'DONE' && task.status !== 'COMPLETED');
+  const blockedTasks = pendingTasks.filter(([, task]) => task.status === 'BLOCKED');
+
+  extraInsights.push({
+    id: 'nv42-biz-ops-tasks',
+    audience: 'BUSINESS',
+    category: 'BOTTLENECK',
+    severity: blockedTasks.length > 0 ? 'ALERT' : pendingTasks.length > 0 ? 'ACTION' : 'INFO',
+    title:
+      pendingTasks.length > 0
+        ? `${pendingTasks.length} outstanding operational task(s) (${blockedTasks.length} blocked)`
+        : 'All tracked operational preparation tasks are clear',
+    explanation:
+      overrides.length > 0
+        ? `Inspected ${overrides.length} persisted task override(s) in ${periodLabel} for scope ${tenantScope}.`
+        : 'No custom preparation task overrides recorded yet; create or update tasks in Operations Command Center.',
+    metricLabel: `${pendingTasks.length} open`,
+    groundedSource: 'multiService.preparationTaskOverrides',
+    calculationBasis: 'Count of persisted operational task overrides where status not in (DONE, COMPLETED)',
+    scope: base.scope,
+    recommendedAction:
+      blockedTasks.length > 0
+        ? 'Resolve blocked preparation tasks immediately inside Operations Command Center.'
+        : pendingTasks.length > 0
+          ? 'Assign remaining open tasks before peak arrival windows.'
+          : 'Continue standard shift handover reviews.',
+    engine: 'RULE_BASED_LOCAL',
+    externalAiEnabled: false,
+  });
+
+  // 2. Financial Reconciliation & Idempotency Alerts
+  const ledger = ms.release03?.canonicalLedger ?? [];
+  const orders = ms.release03?.v3Orders ?? [];
+  const seenKeys = new Set<string>();
+  let duplicateKeys = 0;
+  for (const entry of ledger) {
+    if (!entry.idempotencyKey) continue;
+    if (seenKeys.has(entry.idempotencyKey)) duplicateKeys += 1;
+    else seenKeys.add(entry.idempotencyKey);
+  }
+  const negativeOrders = orders.filter((o) => (o.grandNetTotalVnd ?? 0) < 0).length;
+  const reconAlertCount = duplicateKeys + negativeOrders;
+
+  extraInsights.push({
+    id: 'nv42-biz-fin-recon-alert',
+    audience: 'BUSINESS',
+    category: 'RECONCILIATION',
+    severity: reconAlertCount > 0 ? 'ALERT' : 'INFO',
+    title:
+      reconAlertCount > 0
+        ? `${reconAlertCount} financial reconciliation alert(s) detected`
+        : 'Financial ledger idempotency & totals check passed',
+    explanation:
+      reconAlertCount > 0
+        ? `Found ${duplicateKeys} duplicate ledger idempotency key(s) and ${negativeOrders} negative order total(s) in ${periodLabel}.`
+        : `Verified ${ledger.length} ledger entry(ies) and ${orders.length} V3 order(s) with zero duplicate idempotency keys or negative totals.`,
+    metricLabel: reconAlertCount > 0 ? `${reconAlertCount} alert(s)` : '0 alerts',
+    groundedSource: 'release03.canonicalLedger & release03.v3Orders',
+    calculationBasis: 'Count(duplicate idempotencyKey) + Count(grandNetTotalVnd < 0)',
+    scope: base.scope,
+    recommendedAction:
+      reconAlertCount > 0
+        ? 'Open System Health Center and Super Admin V3 Ledger to audit affected records.'
+        : 'Maintain immutable append-only ledger controls when enabling connected pilot mode.',
+    engine: 'RULE_BASED_LOCAL',
+    externalAiEnabled: false,
+  });
+
+  return {
+    ...base,
+    engineVersion: '4.2.0',
+    periodLabel,
+    tenantScope,
+    outstandingTasksCount: pendingTasks.length,
+    reconciliationAlertsCount: reconAlertCount,
+    externalAiNotice:
+      'External AI/LLM APIs are disabled in DEMO mode. All Navi Pro V4.2 insights are deterministic and grounded strictly in persisted local records.',
+    insights: [...base.insights, ...extraInsights],
+  };
+}
+

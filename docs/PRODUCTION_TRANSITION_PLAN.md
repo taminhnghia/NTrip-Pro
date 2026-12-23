@@ -26,3 +26,14 @@ Replace browser-local repositories with server-side PostgreSQL implementations b
 5. Configure licensed tile/routing/geocoding APIs via `geoProviderAdapters.ts`.
 6. Replace illustrative media and synthetic demo records; keep `noindex` on non-verified pages.
 7. Explicit commercial launch approval before flipping `productionSecurityActive` or bumping beyond `1.8.0` pilot gates.
+
+---
+
+## Mega Release 09 Update — Foundation Implemented on Disk
+- **Dual runtime mode**: `src/config/runtimeMode.ts` (`DEMO` vs `CONNECTED_PILOT`) enforces strict env validation, rejects privileged keys under `VITE_*`, and refuses silent fallback to `DEMO`.
+- **SQL migrations**: `supabase/migrations/202612230001–202612230003` provide 27 multi-tenant tables, `FORCE ROW LEVEL SECURITY`, append-only triggers on ledger/audit tables, and `public.confirm_booking_atomic(...)`.
+- **Typed repository bundle**: `src/repositories/dualRepositoryFactory.ts` backs all 10 domains over IndexedDB (`DEMO`) or PostgREST (`CONNECTED_PILOT`) using in-memory GoTrue tokens (`src/repositories/supabaseClientAdapter.ts`).
+- **System Health Center**: `/:locale/admin/system-health` (`PlatformAdminGuard`) surfaces redacted readiness diagnostics.
+- **Security hardening**: `src/security/securityHardening.ts` + HTTP security headers in `vercel.json` (preserving 4-locale rewrites).
+- **Remaining before `1.9.0` / live pilot**: Execute migrations against an isolated Supabase project, run `.github/workflows/connected-pilot-tests.yml`, tighten per-row `CUSTOMER` RLS policies prior to public customer sign-ups, verify Playwright E2E in CI, and smoke-test `https://ntrip-pro.vercel.app/` with CSP headers active.
+

@@ -5,7 +5,7 @@ import { PageHeader } from '../components/common/PageHeader';
 import { useI18n } from '../hooks/useI18n';
 import { useScopedData } from '../hooks/useScopedData';
 import { askNaviPro, getSuggestedQuestions, type NaviProResponse } from '../services/naviProService';
-import { generateNaviProInsightsV4 } from '../services/naviProV4Service';
+import { generateNaviProInsightsV42 } from '../services/naviProV4Service';
 import { useAppStore } from '../stores/useAppStore';
 
 export const NaviProPage: React.FC = () => {
@@ -16,7 +16,11 @@ export const NaviProPage: React.FC = () => {
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<Array<{ question: string; response: NaviProResponse }>>([]);
 
-  const v4Report = db?.multiService ? generateNaviProInsightsV4(db.multiService) : null;
+  const v4Report = db?.multiService
+    ? generateNaviProInsightsV42(db.multiService, {
+        tenantScope: propertyIds.length > 0 ? `PROPERTIES:${propertyIds.length}` : 'ALL_DEMO_TENANTS',
+      })
+    : null;
 
   const handleAsk = (q: string) => {
     const text = q.trim();
@@ -37,7 +41,7 @@ export const NaviProPage: React.FC = () => {
     <div className="space-y-5 max-w-4xl">
       <PageHeader
         title={t('nav_navi_pro')}
-        subtitle="Navi Pro Intelligence V4.1 — RULE_BASED_LOCAL grounded in IndexedDB (External AI disabled in DEMO mode)."
+        subtitle="Navi Pro Intelligence V4.2 — RULE_BASED_LOCAL grounded in persisted records (External AI disabled in DEMO mode)."
       />
 
       {v4Report && (
@@ -47,7 +51,7 @@ export const NaviProPage: React.FC = () => {
               <Sparkles className="w-3.5 h-3.5" /> Live Local Insights V{v4Report.engineVersion} ({v4Report.engine})
             </div>
             <span className="text-[11px] text-slate-500">
-              {v4Report.generatedFromRecords.venues} venues · {v4Report.generatedFromRecords.services} services · {v4Report.generatedFromRecords.bookings} bookings · {v4Report.scope}
+              {v4Report.periodLabel} · {v4Report.tenantScope} · {v4Report.outstandingTasksCount} open task(s) · {v4Report.reconciliationAlertsCount} recon alert(s)
             </span>
           </div>
           <p className="text-[11px] text-slate-500">{v4Report.externalAiNotice}</p>

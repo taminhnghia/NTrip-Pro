@@ -95,6 +95,8 @@ const CommercialAndAdminV3Page = React.lazy(() => import('./pages/mega/Commercia
 // Mega Release 04: Operations Command Center & Partner Acquisition (Lazy-loaded)
 const OperationsCommandCenterPage = React.lazy(() => import('./pages/mega/OperationsCommandCenterPage'));
 const PartnerAcquisitionPage = React.lazy(() => import('./pages/business/PartnerAcquisitionPage'));
+// Mega Release 09: Platform Admin System Health Center (Lazy-loaded)
+const SystemHealthCenterPage = React.lazy(() => import('./pages/admin/SystemHealthCenterPage'));
 
 const VALID_LOCALES = new Set<SupportedLocale>(['vi', 'en', 'zh', 'ja']);
 
@@ -334,6 +336,7 @@ export default function App() {
           <Route path="/:locale/admin/product-fields" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="INDUSTRIES" /></PlatformAdminGuard></LocaleSync>} />
           <Route path="/:locale/admin/resource-types" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="RESOURCES" /></PlatformAdminGuard></LocaleSync>} />
           <Route path="/:locale/admin/service-rules" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="RULES" /></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/system-health" element={<LocaleSync><PlatformAdminGuard><SystemHealthCenterPage /></PlatformAdminGuard></LocaleSync>} />
 
           {/* BE01: Partner Management Platform (Protected by PartnerGuard) */}
           <Route
