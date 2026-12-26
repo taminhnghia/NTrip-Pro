@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import { BRAND_CONFIG, HERO_ASSETS } from '../config/brand';
 import { APP_CONFIG, SUPPORTED_LOCALES, type SupportedLocale } from '../config/app';
@@ -14,6 +14,8 @@ type AuthFormMode = 'LOGIN' | 'SIGNUP' | 'FORGOT';
 export const LoginPage: React.FC = () => {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const setupRequested = searchParams.get('next') === 'setup';
   const db = useAppStore((s) => s.db);
   const setLocale = useAppStore((s) => s.setLocale);
   const loginAsEmployee = useAppStore((s) => s.loginAsEmployee);
@@ -94,7 +96,7 @@ export const LoginPage: React.FC = () => {
         }
         if (payload.access_token) {
           setAuthSession(payload.access_token, payload.user?.email ?? cleanEmail, payload.user?.id);
-          navigate(`/${locale}/app/dashboard`);
+          navigate(setupRequested ? `/${locale}/admin/setup` : `/${locale}/app/dashboard`);
           return;
         }
         setAuthNotice('Đăng ký thành công. Vui lòng kiểm tra hộp thư để xác thực email trước khi đăng nhập.');
@@ -119,7 +121,7 @@ export const LoginPage: React.FC = () => {
       }
       // Keep Supabase access token strictly in JS memory (never written to web storage).
       setAuthSession(payload.access_token, payload.user?.email ?? cleanEmail, payload.user?.id);
-      navigate(`/${locale}/app/dashboard`);
+      navigate(setupRequested ? `/${locale}/admin/setup` : `/${locale}/app/dashboard`);
     } catch {
       setAuthError('Không thể kết nối máy chủ xác thực. Vui lòng thử lại.');
     } finally {
@@ -135,7 +137,7 @@ export const LoginPage: React.FC = () => {
 
   const handleLocale = (next: SupportedLocale) => {
     setLocale(next);
-    navigate(`/${next}/login`, { replace: true });
+    navigate(`/${next}/login${setupRequested ? '?next=setup' : ''}`, { replace: true });
   };
 
   return (
