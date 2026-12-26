@@ -11,16 +11,16 @@
 // - Persists sanitized run summary to public.setup_verification_runs (best-effort).
 // ============================================================================
 
-import { APP_CONFIG } from '../../src/config/app';
-import { ALL_EXPECTED_MIGRATION_VERSIONS } from '../../src/config/runtimeMode';
-import { checkEndpointRateLimit } from '../_lib/rateLimit';
-import { authenticateRequest } from '../_lib/serverAuth';
+import { APP_CONFIG } from '../../src/config/app.js';
+import { ALL_EXPECTED_MIGRATION_VERSIONS } from '../../src/config/runtimeMode.js';
+import { checkEndpointRateLimit } from '../_lib/rateLimit.js';
+import { authenticateRequest } from '../_lib/serverAuth.js';
 import {
   getSupabaseAdminConfig,
   getSupabaseKeyDiagnostics,
   supabaseAdminFetch,
   type SupabaseAdminConfig,
-} from '../_lib/supabaseAdmin';
+} from '../_lib/supabaseAdmin.js';
 
 export type WizardV4Status =
   | 'NOT_CONFIGURED'

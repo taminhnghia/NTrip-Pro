@@ -76,9 +76,9 @@ export const APP_CONFIG = {
     ntripExternalAdapterEnabled: false,
   },
   productionStatus: {
-    supabaseConfigured: Boolean(import.meta.env.VITE_SUPABASE_URL),
-    ntripApiConfigured: Boolean(import.meta.env.VITE_NTRIP_API_URL),
-    geminiConfigured: Boolean(import.meta.env.VITE_GEMINI_PROXY_URL),
+    supabaseConfigured: Boolean(import.meta.env?.VITE_SUPABASE_URL),
+    ntripApiConfigured: Boolean(import.meta.env?.VITE_NTRIP_API_URL),
+    geminiConfigured: Boolean(import.meta.env?.VITE_GEMINI_PROXY_URL),
     nexoErpConfigured: false,
     vinaOfficeConfigured: false,
   },

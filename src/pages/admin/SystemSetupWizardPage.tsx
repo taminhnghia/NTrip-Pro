@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
+import { useAppStore } from '../../stores/useAppStore';
 import {
   ACTIVE_RUNTIME_CONFIG,
   ALL_EXPECTED_MIGRATION_VERSIONS,
@@ -268,6 +269,8 @@ export const SystemSetupWizardPage: React.FC = () => {
     publicKeySource: ACTIVE_RUNTIME_CONFIG.supabaseKeySource,
   });
   const [adminToken, setAdminToken] = useState('');
+  const sessionToken = useAppStore((s) => s.sessionAccessToken);
+  const isDemoMode = ACTIVE_RUNTIME_CONFIG.mode === 'DEMO';
   const [checking, setChecking] = useState(false);
   const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [persistedRunId, setPersistedRunId] = useState<string | null>(null);
@@ -277,11 +280,11 @@ export const SystemSetupWizardPage: React.FC = () => {
     setChecking(true);
     setProbeError(null);
     try {
-      const base = ACTIVE_RUNTIME_CONFIG.apiBaseUrl
+      const base = isDemoMode && ACTIVE_RUNTIME_CONFIG.apiBaseUrl
         ? ACTIVE_RUNTIME_CONFIG.apiBaseUrl.replace(/\/$/, '')
         : '';
       const headers: Record<string, string> = { Accept: 'application/json' };
-      const trimmedToken = adminToken.trim();
+      const trimmedToken = (isDemoMode ? adminToken : (sessionToken ?? '')).trim();
       if (trimmedToken) {
         headers.Authorization = `Bearer ${trimmedToken}`;
       }
@@ -324,7 +327,7 @@ export const SystemSetupWizardPage: React.FC = () => {
     } finally {
       setChecking(false);
     }
-  }, [adminToken]);
+  }, [adminToken, sessionToken, isDemoMode]);
 
   const values = Object.values(checks);
   const verifiedCount = values.filter((c) => c.status === 'VERIFIED').length;
@@ -360,8 +363,8 @@ export const SystemSetupWizardPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Ephemeral admin JWT input (in-memory only, never stored) */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
+        {/* Manual token only for legacy demo diagnostics. Connected mode uses current login session. */}
+        {isDemoMode && <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
           <label htmlFor="admin-jwt-input" className="block text-xs font-bold text-slate-700 dark:text-slate-200">
             Access Token tài khoản PLATFORM_ADMIN (chỉ giữ tạm trong bộ nhớ RAM — không lưu vào trình duyệt)
           </label>
@@ -380,6 +383,7 @@ export const SystemSetupWizardPage: React.FC = () => {
           </p>
         </div>
 
+        }
         {/* Summary Card */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">

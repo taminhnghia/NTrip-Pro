@@ -12,7 +12,7 @@ import {
   isNewOpaqueSupabaseKey,
   supabaseAdminFetch,
   type SupabaseAdminConfig,
-} from './supabaseAdmin';
+} from './supabaseAdmin.js';
 
 export interface VerifiedMembership {
   tenantId: string;

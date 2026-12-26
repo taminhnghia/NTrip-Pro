@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import type { SupportedLocale } from './config/app';
+import { ACTIVE_RUNTIME_CONFIG } from './config/runtimeMode';
 import { AppLayout } from './layouts/AppLayout';
 import { ToastContainer } from './components/common/ToastContainer';
 import { OfflineIndicator, PWAUpdateBanner } from './components/common/PWAControls';
@@ -166,6 +167,45 @@ const PlatformAdminGuard: React.FC<{ children: React.ReactNode }> = ({ children 
       />
     );
   }
+  return <>{children}</>;
+};
+
+
+const SetupPlatformAdminGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const token = useAppStore((s) => s.sessionAccessToken);
+  const locale = useAppStore((s) => s.locale);
+  const [verifiedToken, setVerifiedToken] = React.useState<string | null>(null);
+  const [failure, setFailure] = React.useState<{token: string; status: number} | null>(null);
+  const demo = ACTIVE_RUNTIME_CONFIG.mode === 'DEMO';
+  useEffect(() => {
+    if (demo || !token) return;
+    const controller = new AbortController();
+    setVerifiedToken(null);
+    setFailure(null);
+    void fetch('/api/admin/setup-diagnostics', {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: controller.signal,
+      cache: 'no-store',
+    }).then(async (response) => {
+      if (controller.signal.aborted) return;
+      if (!response.ok) { setFailure({token, status: response.status}); return; }
+      const result = await response.json();
+      if (controller.signal.aborted) return;
+      if (result.ok === true && Array.isArray(result.checks)) setVerifiedToken(token);
+      else setFailure({token, status: 502});
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailure({token, status: 503});
+    });
+    return () => controller.abort();
+  }, [demo, token]);
+  if (demo) return <PlatformAdminGuard>{children}</PlatformAdminGuard>;
+  if (!token || (failure?.token === token && failure.status === 401)) {
+    return <Navigate to={`/${locale}/login?next=setup`} replace />;
+  }
+  if (failure?.token === token) {
+    return <AccessDeniedCard title="Không thể xác minh quyền quản trị" description={`Máy chủ trả về HTTP ${failure.status}. Kiểm tra quyền PLATFORM_ADMIN hoặc thử lại sau.`} />;
+  }
+  if (verifiedToken !== token) return <div className="p-8 text-sm">Đang xác minh quyền quản trị...</div>;
   return <>{children}</>;
 };
 
@@ -344,8 +384,8 @@ export default function App() {
           <Route path="/:locale/admin/system-health" element={<LocaleSync><PlatformAdminGuard><SystemHealthCenterPage /></PlatformAdminGuard></LocaleSync>} />
           <Route path="/:locale/admin/payments" element={<LocaleSync><PlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><PaymentAdminCenterPage /></React.Suspense></PlatformAdminGuard></LocaleSync>} />
           <Route path="/admin/setup" element={<Navigate to={`/${locale}/admin/setup`} replace />} />
-          <Route path="/:locale/admin/setup" element={<LocaleSync><PlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><SystemSetupWizardPage /></React.Suspense></PlatformAdminGuard></LocaleSync>} />
-          <Route path="/:locale/admin/setup-wizard" element={<LocaleSync><PlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><SystemSetupWizardPage /></React.Suspense></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/setup" element={<LocaleSync><SetupPlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><SystemSetupWizardPage /></React.Suspense></SetupPlatformAdminGuard></LocaleSync>} />
+          <Route path="/:locale/admin/setup-wizard" element={<LocaleSync><SetupPlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><SystemSetupWizardPage /></React.Suspense></SetupPlatformAdminGuard></LocaleSync>} />
 
           {/* BE01: Partner Management Platform (Protected by PartnerGuard) */}
           <Route
