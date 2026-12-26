@@ -25,6 +25,7 @@ bun run dev
 ```bash
 bun audit
 bun run check:i18n
+bun run check:config
 bun run lint
 bun run test:run
 bun run build
@@ -34,6 +35,8 @@ bun run test:e2e   # Requires Chromium installed (runs in GitHub Actions CI)
 ---
 
 ## One-Time Setup & Commercial Readiness Documentation
+- `GO_LIVE_CHECKLIST.md` — Concise PASS/PENDING/BLOCKED checklist & remaining missing configs.
+- `.env.vercel.template` — Bulk-import template for Vercel Environment Variables (no secrets).
 - `SERVICE_SETUP_MASTER.md` — Consolidated one-time setup guide for TIM across all external services.
 - `ENVIRONMENT_VARIABLES.md` & `.env.example` — Master source-verified env var inventory.
 - `PRODUCTION_SETUP.md` — Infrastructure provisioning and non-destructive migration plan.

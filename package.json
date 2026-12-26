@@ -12,7 +12,8 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:e2e": "playwright test",
-    "check:i18n": "tsx scripts/check-i18n.ts"
+    "check:i18n": "tsx scripts/check-i18n.ts",
+    "check:config": "tsx scripts/check-config.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { APP_CONFIG, type SupportedCurrency, type SupportedLocale } from '../config/app';
+import { ACTIVE_RUNTIME_CONFIG } from '../config/runtimeMode';
 import { canAccessProperty, hasPermission } from '../permissions/rbac';
 import { loadDemoDatabase, resetDemoDatabase, saveDemoDatabase } from '../repositories/demoDb';
 import {
@@ -69,6 +70,9 @@ interface AppState {
   hydrated: boolean;
   isAuthenticated: boolean;
   activeUserId: string;
+  /** Ephemeral Supabase access token held strictly in memory (never written to web storage). */
+  sessionAccessToken: string | null;
+  sessionEmail: string | null;
   locale: SupportedLocale;
   currency: SupportedCurrency;
   theme: 'light' | 'dark';
@@ -95,6 +99,7 @@ interface AppState {
   dismissToast: (id: string) => void;
 
   loginAsEmployee: (employeeId: string) => void;
+  setAuthSession: (token: string | null, email: string | null, userId?: string) => void;
   logout: () => void;
   resetDemoData: () => Promise<void>;
 
@@ -174,6 +179,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   hydrated: false,
   isAuthenticated: readPref<string>('auth', '0') === '1',
   activeUserId: readPref('activeUserId', 'emp-demo-owner'),
+  sessionAccessToken: null,
+  sessionEmail: null,
   locale: readPref<SupportedLocale>('locale', APP_CONFIG.defaultLocale),
   currency: readPref<SupportedCurrency>('currency', APP_CONFIG.defaultCurrency),
   theme: initialTheme,
@@ -254,12 +261,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  setAuthSession: (token, email, userId) => {
+    set({
+      isAuthenticated: Boolean(token),
+      sessionAccessToken: token,
+      sessionEmail: email,
+      activeUserId: userId ?? get().activeUserId,
+    });
+  },
+
   logout: () => {
     writePref('auth', '0');
-    set({ isAuthenticated: false });
+    set({ isAuthenticated: false, sessionAccessToken: null, sessionEmail: null });
   },
 
   resetDemoData: async () => {
+    if (ACTIVE_RUNTIME_CONFIG.mode !== 'DEMO' || APP_CONFIG.mode !== 'DEMO') {
+      get().pushToast('error', 'Không được phép reset dữ liệu ngoài chế độ DEMO.');
+      return;
+    }
     const fresh = await resetDemoDatabase();
     set({ db: fresh, selectedCompanyId: 'ALL', selectedPropertyId: 'ALL' });
     get().pushToast('info', 'Đã khôi phục toàn bộ dữ liệu dùng thử mặc định.');

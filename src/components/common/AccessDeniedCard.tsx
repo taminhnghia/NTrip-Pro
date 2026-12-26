@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { APP_CONFIG } from '../../config/app';
+import { ACTIVE_RUNTIME_CONFIG } from '../../config/runtimeMode';
 import { useI18n } from '../../hooks/useI18n';
 import type { DemoPersonaRole } from '../../types/marketplace';
 import { useMarketplaceStore } from '../../stores/useMarketplaceStore';
@@ -21,6 +22,7 @@ export function AccessDeniedCard({
   const { locale } = useI18n();
   const navigate = useNavigate();
   const switchPersona = useMarketplaceStore((s) => s.switchPersona);
+  const isDemoMode = ACTIVE_RUNTIME_CONFIG.mode === 'DEMO' && APP_CONFIG.mode === 'DEMO';
 
   return (
     <div className="min-h-[60vh] flex items-center justify-center p-6">
@@ -39,7 +41,7 @@ export function AccessDeniedCard({
           >
             Về trang chủ
           </Link>
-          {APP_CONFIG.mode === 'DEMO' && suggestedRole && (
+          {isDemoMode && suggestedRole && (
             <button
               type="button"
               onClick={() => {
