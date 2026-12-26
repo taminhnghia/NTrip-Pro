@@ -4,7 +4,7 @@
 // Note: In multi-instance serverless deployments, pair with CDN/WAF edge rules.
 // ============================================================================
 
-import { createRateLimiter, type SlidingWindowRateLimiter } from '../../src/security/securityHardening';
+import { createRateLimiter, type SlidingWindowRateLimiter } from '../../src/security/securityHardening.js';
 
 const limiters = new Map<string, SlidingWindowRateLimiter>();
 

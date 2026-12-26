@@ -1,5 +1,5 @@
-import { getSupabaseAdminConfig, getSupabaseKeyDiagnostics } from './_lib/supabaseAdmin';
-import { checkEndpointRateLimit } from './_lib/rateLimit';
+import { getSupabaseAdminConfig, getSupabaseKeyDiagnostics } from './_lib/supabaseAdmin.js';
+import { checkEndpointRateLimit } from './_lib/rateLimit.js';
 
 interface ApiReq {
   method?: string;
