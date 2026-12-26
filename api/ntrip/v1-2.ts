@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { authenticateRequest, canAccessBooking } from '../_lib/serverAuth';
+import { authenticateRequest, canAccessBooking } from '../_lib/serverAuth.js';
 import {
   encodeFilterValue,
   getSupabaseAdminConfig,
   supabaseAdminFetch,
-} from '../_lib/supabaseAdmin';
-import { checkEndpointRateLimit } from '../_lib/rateLimit';
+} from '../_lib/supabaseAdmin.js';
+import { checkEndpointRateLimit } from '../_lib/rateLimit.js';
 
 interface ApiReq {
   method?: string;
