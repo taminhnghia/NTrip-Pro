@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { authenticateRequest, hasTenantRole } from '../_lib/serverAuth';
-import { encodeFilterValue, supabaseAdminFetch } from '../_lib/supabaseAdmin';
-import { checkEndpointRateLimit } from '../_lib/rateLimit';
-import { renderEmailTemplate, type EmailTemplateCode } from '../_lib/emailTemplates';
+import { authenticateRequest, hasTenantRole } from '../_lib/serverAuth.js';
+import { encodeFilterValue, supabaseAdminFetch } from '../_lib/supabaseAdmin.js';
+import { checkEndpointRateLimit } from '../_lib/rateLimit.js';
+import { renderEmailTemplate, type EmailTemplateCode } from '../_lib/emailTemplates.js';
 
 const EmailSchema = z
   .object({
