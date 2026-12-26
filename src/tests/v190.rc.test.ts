@@ -144,6 +144,10 @@ describe('NTrip Pro V1.9.0 Release Candidate — Hardening, Security & Readiness
 
   it('fails closed in payOS create when paid-balance lookup errors (prevents double charge)', async () => {
     setupServerEnv();
+    // Exercise the authorized commercial path with mocked fetch only; the separate
+    // regression test covers the disabled/pilot live-payment gate.
+    process.env.PAYOS_LIVE_ENABLED = 'true';
+    process.env.PAYOS_LIVE_TEST_ONLY = 'false';
     globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
       const u = String(url);
       if (u.includes('/auth/v1/user')) {
