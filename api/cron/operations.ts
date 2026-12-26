@@ -4,9 +4,9 @@ import {
   getSupabaseAdminConfig,
   supabaseAdminFetch,
   type SupabaseAdminConfig,
-} from '../_lib/supabaseAdmin';
-import { logEvent } from '../_lib/structuredLogger';
-import { getPayOsPaymentInfo } from '../../src/services/payosServerService';
+} from '../_lib/supabaseAdmin.js';
+import { logEvent } from '../_lib/structuredLogger.js';
+import { getPayOsPaymentInfo } from '../../src/services/payosServerService.js';
 
 interface ApiReq {
   method?: string;
