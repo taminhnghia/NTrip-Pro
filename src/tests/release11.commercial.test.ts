@@ -60,12 +60,12 @@ describe('Mega Release 11 — Commercial Readiness, payOS v2, 3-Mode Config & Gu
     clearRecentMonitoringEvents();
   });
 
-  it('holds version at 1.8.0 and preserves R10 baseline while registering migration 0006', () => {
-    expect(APP_CONFIG.version).toBe('1.8.0');
+  it('holds version at 1.9.0 RC and preserves R10 baseline while registering migration 0006', () => {
+    expect(APP_CONFIG.version).toBe('1.9.0');
     const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as {
       version: string;
     };
-    expect(pkg.version).toBe('1.8.0');
+    expect(pkg.version).toBe('1.9.0');
     expect(EXPECTED_SCHEMA_MIGRATION).toBe('202612230005_atomic_booking_v2_and_finance');
     expect(LATEST_COMMERCIAL_MIGRATION).toBe('202612230006_storage_notifications_and_payos');
     expect(REQUIRED_SCHEMA_MIGRATIONS).toHaveLength(6);

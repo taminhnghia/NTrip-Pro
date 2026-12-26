@@ -9,6 +9,7 @@ import {
   generateServerOrderCode,
   supabaseAdminFetch,
 } from '../../_lib/supabaseAdmin';
+import { checkEndpointRateLimit } from '../../_lib/rateLimit';
 import { createPayOsPaymentLink } from '../../../src/services/payosServerService';
 
 // Strict schema: rejects client-supplied amount, currency, orderCode, tenantId, or role!
@@ -40,10 +41,11 @@ interface ApiReq {
 interface ApiRes {
   status(code: number): ApiRes;
   json(payload: unknown): void;
+  setHeader?(name: string, value: string): void;
 }
 
 /**
- * Authoritative Server-Side payOS Payment Creation Endpoint (Release 12).
+ * Authoritative Server-Side payOS Payment Creation Endpoint (Release 12–V1.9.0).
  * - Verifies real Supabase Auth JWT + tenant/booking ownership.
  * - Rejects client-submitted amounts, currencies, orderCodes, or tenantIds.
  * - Computes outstanding balance strictly from PostgreSQL booking/order records.
@@ -52,6 +54,12 @@ interface ApiRes {
 export default async function handler(req: ApiReq, res: ApiRes) {
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED', message: 'Use POST.' });
+  }
+
+  const rl = checkEndpointRateLimit('payos-create', req.headers, { maxRequests: 30, windowMs: 60_000 });
+  if (!rl.allowed) {
+    res.setHeader?.('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({ ok: false, code: 'RATE_LIMITED', message: 'Too many payment requests.' });
   }
 
   const auth = await authenticateRequest(req.headers);
@@ -177,7 +185,10 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     auth.cfg,
     `/rest/v1/payment_intents?tenant_id=eq.${encodeFilterValue(booking.tenant_id)}&idempotency_key=eq.${encodeFilterValue(parsed.data.idempotencyKey)}&select=id,status,provider_order_code,checkout_url,qr_code,amount_minor,currency&limit=1`
   );
-  if (idemRes.ok && idemRes.data?.length) {
+  if (!idemRes.ok) {
+    return res.status(502).json({ ok: false, code: 'DB_ERROR', message: 'Unable to verify payment idempotency.' });
+  }
+  if (idemRes.data?.length) {
     const existing = idemRes.data[0];
     return res.status(200).json({
       ok: true,
@@ -197,6 +208,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     auth.cfg,
     `/rest/v1/payment_intents?order_id=eq.${encodeFilterValue(order.id)}&status=in.(PAID,PARTIALLY_PAID)&select=paid_amount_minor,status`
   );
+  if (!paidRes.ok) {
+    return res.status(502).json({
+      ok: false,
+      code: 'DB_ERROR',
+      message: 'Unable to verify existing paid balance; refusing to create a potentially duplicate charge.',
+    });
+  }
   const alreadyPaidMinor = (paidRes.data ?? []).reduce(
     (sum, row) => sum + Math.max(0, Math.trunc(Number(row.paid_amount_minor ?? 0))),
     0
@@ -212,7 +230,8 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     return res.status(409).json({ ok: false, code: 'NOTHING_DUE', message: 'Booking balance is already settled.' });
   }
 
-  const providerMode = process.env.VITE_OPERATING_MODE === 'PRODUCTION' ? 'PAYOS_LIVE' : 'PAYOS_TEST';
+  const activeMode = (process.env.OPERATING_MODE || process.env.VITE_OPERATING_MODE || 'DEMO').trim().toUpperCase();
+  const providerMode = activeMode === 'PRODUCTION' ? 'PAYOS_LIVE' : 'PAYOS_TEST';
   let orderCode: number;
   try {
     orderCode = await generateServerOrderCode(auth.cfg);

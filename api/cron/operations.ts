@@ -1,10 +1,11 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   encodeFilterValue,
   getSupabaseAdminConfig,
   supabaseAdminFetch,
   type SupabaseAdminConfig,
 } from '../_lib/supabaseAdmin';
+import { logEvent } from '../_lib/structuredLogger';
 import { getPayOsPaymentInfo } from '../../src/services/payosServerService';
 
 interface ApiReq {
@@ -36,6 +37,42 @@ function safeTokenMatch(provided: string, expected: string): boolean {
 function computeBackoffIso(attempt: number): string {
   const delaySec = Math.min(3600, 30 * 2 ** Math.min(attempt, 7));
   return new Date(Date.now() + delaySec * 1000).toISOString();
+}
+
+/**
+ * Validates outbound webhook URLs against SSRF targets:
+ * requires HTTPS and blocks localhost, loopback, link-local metadata, and private IPv4 ranges.
+ */
+export function isSafePublicWebhookUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === '::1' ||
+      host === '[::1]'
+    ) {
+      return false;
+    }
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+      if (a === 10 || a === 127 || a === 0) return false;
+      if (a === 169 && b === 254) return false;
+      if (a === 172 && b >= 16 && b <= 31) return false;
+      if (a === 192 && b === 168) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function signOutboundWebhook(body: string, timestampSec: string, secret: string): string {
+  return createHmac('sha256', secret).update(`${timestampSec}.${body}`, 'utf8').digest('hex');
 }
 
 export async function runOperationalWorkers(
@@ -151,67 +188,77 @@ export async function runOperationalWorkers(
     }
   }
 
-  // 4. process_outbox — dispatch pending integration outbox events when NTrip webhook target exists
+  // 4. process_outbox — dispatch HMAC-signed pending integration outbox events to verified HTTPS target
   const ntripTarget = (process.env.NTRIP_WEBHOOK_URL || '').trim();
   const ntripSecret = (process.env.NTRIP_API_SIGNING_SECRET || '').trim();
   if (ntripTarget && ntripSecret) {
-    const outboxRes = await supabaseAdminFetch<
-      Array<{ id: string; event_id: string; event_type: string; payload: unknown; attempts: number }>
-    >(
-      cfg,
-      `/rest/v1/integration_outbox_events?status=in.(PENDING,FAILED)&attempts=lt.6&limit=25&select=id,event_id,event_type,payload,attempts`,
-      { fetchImpl }
-    );
-    if (outboxRes.ok) {
-      const fetcher = fetchImpl ?? fetch;
-      for (const evt of outboxRes.data ?? []) {
-        try {
-          const resp = await fetcher(ntripTarget, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-api-version': '1.2.0',
-              'x-event-id': evt.event_id,
-              'x-source-system': 'NTRIP_PRO',
-            },
-            body: JSON.stringify({ eventId: evt.event_id, eventType: evt.event_type, payload: evt.payload }),
-          });
-          if (resp.ok) {
-            await supabaseAdminFetch(
-              cfg,
-              `/rest/v1/integration_outbox_events?id=eq.${encodeFilterValue(evt.id)}`,
-              { method: 'PATCH', body: { status: 'DISPATCHED', updated_at: nowIso }, fetchImpl }
-            );
-            metrics.process_outbox += 1;
-          } else {
-            const nextAtt = (evt.attempts ?? 0) + 1;
-            await supabaseAdminFetch(
-              cfg,
-              `/rest/v1/integration_outbox_events?id=eq.${encodeFilterValue(evt.id)}`,
-              {
-                method: 'PATCH',
-                body: {
-                  status: nextAtt >= 6 ? 'DEAD_LETTER' : 'FAILED',
-                  attempts: nextAtt,
-                  next_retry_at: nextAtt >= 6 ? null : computeBackoffIso(nextAtt),
-                  updated_at: nowIso,
-                },
-                fetchImpl,
-              }
-            );
+    if (!isSafePublicWebhookUrl(ntripTarget)) {
+      errors.push('process_outbox:INVALID_WEBHOOK_TARGET');
+      logEvent('warn', 'cron.outbox.blocked_unsafe_target', { worker: 'process_outbox' });
+    } else {
+      const outboxRes = await supabaseAdminFetch<
+        Array<{ id: string; event_id: string; event_type: string; payload: unknown; attempts: number }>
+      >(
+        cfg,
+        `/rest/v1/integration_outbox_events?status=in.(PENDING,FAILED)&attempts=lt.6&limit=25&select=id,event_id,event_type,payload,attempts`,
+        { fetchImpl }
+      );
+      if (outboxRes.ok) {
+        const fetcher = fetchImpl ?? fetch;
+        for (const evt of outboxRes.data ?? []) {
+          try {
+            const rawBody = JSON.stringify({ eventId: evt.event_id, eventType: evt.event_type, payload: evt.payload });
+            const timestampSec = String(Math.floor(Date.now() / 1000));
+            const signature = signOutboundWebhook(rawBody, timestampSec, ntripSecret);
+            const resp = await fetcher(ntripTarget, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-api-version': '1.2.0',
+                'x-event-id': evt.event_id,
+                'x-source-system': 'NTRIP_PRO',
+                'x-ntrip-timestamp': timestampSec,
+                'x-ntrip-signature': signature,
+              },
+              body: rawBody,
+            });
+            if (resp.ok) {
+              await supabaseAdminFetch(
+                cfg,
+                `/rest/v1/integration_outbox_events?id=eq.${encodeFilterValue(evt.id)}`,
+                { method: 'PATCH', body: { status: 'DISPATCHED', updated_at: nowIso }, fetchImpl }
+              );
+              metrics.process_outbox += 1;
+            } else {
+              const nextAtt = (evt.attempts ?? 0) + 1;
+              await supabaseAdminFetch(
+                cfg,
+                `/rest/v1/integration_outbox_events?id=eq.${encodeFilterValue(evt.id)}`,
+                {
+                  method: 'PATCH',
+                  body: {
+                    status: nextAtt >= 6 ? 'DEAD_LETTER' : 'FAILED',
+                    attempts: nextAtt,
+                    next_retry_at: nextAtt >= 6 ? null : computeBackoffIso(nextAtt),
+                    updated_at: nowIso,
+                  },
+                  fetchImpl,
+                }
+              );
+            }
+          } catch {
+            errors.push(`process_outbox:${evt.id}`);
           }
-        } catch {
-          errors.push(`process_outbox:${evt.id}`);
         }
       }
     }
   }
 
-  // 5. send_booking_reminders — queue upcoming 24h confirmed booking reminders idempotently
-  const next24h = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  // 5. send_booking_reminders — queue reminders idempotently for recent confirmed bookings (last 7 days)
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const upcomingRes = await supabaseAdminFetch<Array<{ id: string; tenant_id: string; booking_number: string }>>(
     cfg,
-    `/rest/v1/booking_groups?status=eq.CONFIRMED&created_at=lte.${encodeFilterValue(next24h)}&limit=25&select=id,tenant_id,booking_number`,
+    `/rest/v1/booking_groups?status=eq.CONFIRMED&created_at=gte.${encodeFilterValue(sevenDaysAgo)}&limit=25&select=id,tenant_id,booking_number`,
     { fetchImpl }
   );
   if (upcomingRes.ok) {

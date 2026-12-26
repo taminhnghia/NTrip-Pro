@@ -65,12 +65,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     emailResend: hasResend ? 'NOT_VERIFIED' : 'NOT_CONFIGURED',
     scheduledJobs: hasCron && dbCfg ? 'NOT_VERIFIED' : 'NOT_CONFIGURED',
     errorMonitoring: hasSentry ? 'NOT_VERIFIED' : 'NOT_CONFIGURED',
+    mapProvider: 'NOT_VERIFIED',
   };
 
   return res.status(200).json({
     ok: true,
     status: 'OK',
-    version: '1.8.0',
+    version: '1.9.0',
     mode,
     checkedAt: new Date().toISOString(),
     services,

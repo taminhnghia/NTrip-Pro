@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authenticateRequest, hasTenantRole } from '../../_lib/serverAuth';
 import { encodeFilterValue, supabaseAdminFetch } from '../../_lib/supabaseAdmin';
+import { checkEndpointRateLimit } from '../../_lib/rateLimit';
 
 const RefundRequestSchema = z
   .object({
@@ -29,10 +30,11 @@ interface ApiReq {
 interface ApiRes {
   status(code: number): ApiRes;
   json(payload: unknown): void;
+  setHeader?(name: string, value: string): void;
 }
 
 /**
- * Release 13 / Ultra 01 — Manual Refund Workflow matching actual payOS v2 capability.
+ * Release 13 / Ultra 01 / V1.9.0 — Manual Refund Workflow matching actual payOS v2 capability.
  *
  * Official payOS API v2 does NOT provide an automated refund API for standard
  * QR payment links. Refunds must be executed manually via bank transfer or
@@ -45,6 +47,12 @@ interface ApiRes {
 export default async function handler(req: ApiReq, res: ApiRes) {
   if (req.method !== 'POST' && req.method !== 'PATCH') {
     return res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED' });
+  }
+
+  const rl = checkEndpointRateLimit('payos-refund', req.headers, { maxRequests: 25, windowMs: 60_000 });
+  if (!rl.allowed) {
+    res.setHeader?.('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({ ok: false, code: 'RATE_LIMITED' });
   }
 
   const auth = await authenticateRequest(req.headers);

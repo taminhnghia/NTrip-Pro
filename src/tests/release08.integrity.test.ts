@@ -181,14 +181,14 @@ describe('Mega Release 08 — Smart Map V2, Safe Studio QR, PWA & Version Gate',
     expect(ops).toContain('NaviPro V4.1');
   });
 
-  it('ships LoadingSkeleton, preserves SW static-only safety, and holds version at 1.8.0', () => {
+  it('ships LoadingSkeleton, preserves SW static-only safety, and holds version at 1.9.0 RC', () => {
     expect(existsSync(resolve(process.cwd(), 'src/components/common/LoadingSkeleton.tsx'))).toBe(true);
     const sw = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8');
     expect(sw).toContain('__SW_BUILD_ID__');
     expect(sw).toContain('SKIP_WAITING');
 
     const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('1.8.0');
-    expect(APP_CONFIG.version).toBe('1.8.0');
+    expect(pkg.version).toBe('1.9.0');
+    expect(APP_CONFIG.version).toBe('1.9.0');
   });
 });

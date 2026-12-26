@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getSupabaseAdminConfig, supabaseAdminFetch } from '../../_lib/supabaseAdmin';
+import { checkEndpointRateLimit } from '../../_lib/rateLimit';
 import {
   verifyPayOsWebhookSignature,
   type PayOsWebhookPayload,
@@ -15,11 +16,13 @@ const PayOsWebhookSchema = z.object({
 
 interface ApiReq {
   method?: string;
+  headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
 }
 interface ApiRes {
   status(code: number): ApiRes;
   json(payload: unknown): void;
+  setHeader?(name: string, value: string): void;
 }
 
 /**
@@ -32,6 +35,12 @@ interface ApiRes {
 export default async function handler(req: ApiReq, res: ApiRes) {
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED' });
+  }
+
+  const rl = checkEndpointRateLimit('payos-webhook', req.headers, { maxRequests: 120, windowMs: 60_000 });
+  if (!rl.allowed) {
+    res.setHeader?.('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({ ok: false, code: 'RATE_LIMITED' });
   }
 
   const checksumKey = process.env.PAYOS_CHECKSUM_KEY;
@@ -134,6 +143,16 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       verified: true,
       status: 'RECORDED_NON_SETTLED',
       eventId: insertRes.data[0].id,
+    });
+  }
+
+  // Validate positive safe integer amount on settled non-probe payments
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    return res.status(400).json({
+      ok: false,
+      code: 'INVALID_AMOUNT',
+      eventId: insertRes.data[0].id,
+      message: 'Settled webhook must carry a positive integer amount.',
     });
   }
 

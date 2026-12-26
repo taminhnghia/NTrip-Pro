@@ -89,10 +89,10 @@ describe('Mega Release 07 — CI E2E Fixtures & IndexedDB Persistence Recovery',
     expect(ops).toContain('saveDemoDatabase');
   });
 
-  it('holds version at 1.8.0 until CI Chromium E2E & live Vercel deploy pass', () => {
+  it('holds version at 1.9.0 RC until CI Chromium E2E & live Vercel deploy pass', () => {
     const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('1.8.0');
-    expect(APP_CONFIG.version).toBe('1.8.0');
+    expect(pkg.version).toBe('1.9.0');
+    expect(APP_CONFIG.version).toBe('1.9.0');
   });
 });
 

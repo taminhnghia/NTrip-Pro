@@ -27,6 +27,7 @@ import {
 import {
   buildHealthBadgeClasses,
   captureRedactedEvent,
+  getRecentMonitoringEvents,
   readMonitoringConfig,
   type ServiceHealthStatus,
 } from '../../monitoring/errorMonitoring';
@@ -137,8 +138,9 @@ export const SystemHealthCenterPage: React.FC = () => {
         { name: 'payOS Payment Gateway', status: s.paymentPayOs ?? 'NOT_VERIFIED', detail: 'Server-side API v2 at https://api-merchant.payos.vn.' },
         { name: 'payOS Webhook Delivery', status: s.webhookDelivery ?? 'NOT_VERIFIED', detail: 'Constant-time HMAC-SHA256 verification on /api/payments/payos/webhook.' },
         { name: 'Resend Transactional Email', status: s.emailResend ?? 'NOT_VERIFIED', detail: 'Multilingual VI/EN/ZH/JA templates via /api/notifications/email.' },
-        { name: 'Scheduled Cron Operations', status: s.scheduledJobs ?? 'NOT_VERIFIED', detail: 'Daily Vercel cron /api/cron/operations guarded by CRON_SECRET.' },
+        { name: 'Scheduled Cron Operations', status: s.scheduledJobs ?? 'NOT_VERIFIED', detail: 'Daily Vercel cron /api/cron/operations guarded by CRON_SECRET + pg_cron option.' },
         { name: 'Error Monitoring (Sentry)', status: s.errorMonitoring ?? 'NOT_VERIFIED', detail: 'Secret-redacted event forwarding.' },
+        { name: 'Map & Geo Layer (OSM)', status: s.mapProvider ?? 'NOT_VERIFIED', detail: 'OpenStreetMap free default tiles + Haversine estimates (no paid keys required).' },
       ];
     }
     return [
@@ -190,13 +192,21 @@ export const SystemHealthCenterPage: React.FC = () => {
           ? 'Public DSN present; remote alert test still recommended.'
           : 'VITE_SENTRY_DSN unset; redacted local ring buffer active.',
       },
+      { name: 'Map & Geo Layer (OSM)', status: 'NOT_VERIFIED', detail: 'OpenStreetMap free default tiles (no paid keys required).' },
     ];
   }, [apiHealth, healthReport, monitoring.enabled]);
+
+  const recentErrorCount = useMemo(
+    () => getRecentMonitoringEvents().filter((e) => e.level === 'error').length,
+    [running]
+  );
 
   const safeRuntimeSummary = useMemo(
     () =>
       redactSensitiveData({
         appVersion: APP_CONFIG.version,
+        releaseChannel: 'RC (1.9.0)',
+        buildMode: String(import.meta.env?.MODE ?? 'production'),
         mode: ACTIVE_RUNTIME_CONFIG.mode,
         configValid: ACTIVE_RUNTIME_CONFIG.valid,
         supabaseConfigured: Boolean(
@@ -207,11 +217,12 @@ export const SystemHealthCenterPage: React.FC = () => {
         baselineMigration: EXPECTED_SCHEMA_MIGRATION,
         latestCommercialMigration: LATEST_COMMERCIAL_MIGRATION,
         apiHealthStatus: apiProbeStatus,
+        recentClientErrors: recentErrorCount,
         apiVersions: `${NTRIP_CONTRACT_VERSION} / ${NTRIP_API_VERSION} / ${NTRIP_API_V1_2_VERSION}`,
         externalAiEnabled: false,
         realPaymentsEnabled: ACTIVE_RUNTIME_CONFIG.realPaymentsEnabled,
-      }) as Record<string, string | boolean>,
-    [apiProbeStatus]
+      }) as Record<string, string | boolean | number>,
+    [apiProbeStatus, recentErrorCount]
   );
 
   const featureEntries = Object.entries(APP_CONFIG.featureFlags);

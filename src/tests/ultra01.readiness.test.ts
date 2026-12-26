@@ -57,8 +57,8 @@ describe('Ultra Engineering Prompt 01 — Unified Ops, Security & Readiness', ()
     process.env.APP_URL = 'https://ntrip-pro.vercel.app';
   }
 
-  it('holds version at 1.8.0 and audits forward-only migration 0009', () => {
-    expect(APP_CONFIG.version).toBe('1.8.0');
+  it('holds version at 1.9.0 RC and audits forward-only migration 0009', () => {
+    expect(APP_CONFIG.version).toBe('1.9.0');
     expect(ULTRA01_MIGRATION).toBe('202612230009_ultra01_unified_ops_and_diagnostics');
     expect(ALL_EXPECTED_MIGRATION_VERSIONS).toHaveLength(9);
 
@@ -81,7 +81,7 @@ describe('Ultra Engineering Prompt 01 — Unified Ops, Security & Readiness', ()
     expect(res.statusCode).toBe(200);
     const body = res.body as Record<string, unknown>;
     expect(body.ok).toBe(true);
-    expect(body.version).toBe('1.8.0');
+    expect(body.version).toBe('1.9.0');
     expect(body).not.toHaveProperty('missingEnvVars');
     expect(body).not.toHaveProperty('keySources');
 

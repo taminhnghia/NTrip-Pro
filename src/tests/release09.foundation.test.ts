@@ -69,10 +69,10 @@ const DEMO_CTX = {
 };
 
 describe('Mega Release 09 — Dual Backend Foundation, Security & API v1.1', () => {
-  it('holds application version at 1.8.0 until external gates pass', () => {
-    expect(APP_CONFIG.version).toBe('1.8.0');
+  it('holds application version at 1.9.0 RC until external gates pass', () => {
+    expect(APP_CONFIG.version).toBe('1.9.0');
     const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(pkg.version).toBe('1.8.0');
+    expect(pkg.version).toBe('1.9.0');
   });
 
   it('defaults cleanly to DEMO mode with simulated payments posture', () => {

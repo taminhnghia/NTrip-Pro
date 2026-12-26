@@ -690,12 +690,12 @@ describe('Release 05 — Migration 800, PWA Hardening, Vercel SPA & CI Integrity
     expect(ci).toContain('actions/upload-artifact@v4');
   });
 
-  it('keeps package.json and APP_CONFIG at 1.8.0 pending real browser E2E + Vercel deployment gate', () => {
+  it('keeps package.json and APP_CONFIG at 1.9.0 RC pending real browser E2E + Vercel deployment gate', () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')) as {
       version: string;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.version).toBe('1.8.0');
+    expect(pkg.version).toBe('1.9.0');
     expect(pkg.devDependencies['@playwright/test']).toBeDefined();
   });
 });

@@ -270,7 +270,12 @@ export function SmartDiscoveryMap({
             ? `${(item.priceVnd / 1_000_000).toFixed(1)}M`
             : `${Math.round(item.priceVnd / 1000)}k`;
 
-        const safeTitle = item.title.replace(/"/g, '&quot;');
+        const safeTitle = item.title
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
         const icon = L.divIcon({
           className: 'nt-map-pin',
           html: `<div role="button" tabindex="0" aria-label="${safeTitle}" style="padding:3px 8px;border-radius:9999px;background:${isSelected ? '#10233F' : color};color:#fff;border:2px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,.28);font-size:11px;font-weight:700;white-space:nowrap;transform:${isSelected ? 'scale(1.12)' : 'scale(1)'};">${priceShort}</div>`,

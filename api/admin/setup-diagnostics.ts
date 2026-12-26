@@ -482,7 +482,7 @@ async function runLiveDiagnostics(
           ? 'CONFIGURED'
           : 'BLOCKED',
       detail:
-        'Version stays held at 1.8.0 until live Supabase, RLS, payOS, webhook, Resend, cron, NTrip cross-repo sync, backup drill, and owner sign-off are completed.',
+        'Version held at 1.9.0 Release Candidate until live Supabase, RLS, payOS, webhook, Resend, cron, NTrip cross-repo sync, backup drill, and owner sign-off approve 2.0.0.',
       missingEnvVars: [],
     },
   ];

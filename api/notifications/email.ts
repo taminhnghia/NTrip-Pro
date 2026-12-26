@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authenticateRequest, hasTenantRole } from '../_lib/serverAuth';
-import { supabaseAdminFetch } from '../_lib/supabaseAdmin';
+import { encodeFilterValue, supabaseAdminFetch } from '../_lib/supabaseAdmin';
+import { checkEndpointRateLimit } from '../_lib/rateLimit';
 import { renderEmailTemplate, type EmailTemplateCode } from '../_lib/emailTemplates';
 
 const EmailSchema = z
@@ -52,11 +53,18 @@ interface ApiReq {
 interface ApiRes {
   status(code: number): ApiRes;
   json(payload: unknown): void;
+  setHeader?(name: string, value: string): void;
 }
 
 export default async function handler(req: ApiReq, res: ApiRes) {
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED' });
+  }
+
+  const rl = checkEndpointRateLimit('notifications-email', req.headers, { maxRequests: 30, windowMs: 60_000 });
+  if (!rl.allowed) {
+    res.setHeader?.('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({ ok: false, code: 'RATE_LIMITED' });
   }
 
   const auth = await authenticateRequest(req.headers);
@@ -117,8 +125,16 @@ export default async function handler(req: ApiReq, res: ApiRes) {
   if (queueRes.status === 409) {
     return res.status(200).json({ ok: true, duplicate: true, message: 'Duplicate email request suppressed.' });
   }
+  if (!queueRes.ok || !queueRes.data?.[0]?.id) {
+    return res.status(502).json({
+      ok: false,
+      code: 'DB_ERROR',
+      message: 'Unable to record idempotent delivery row; refusing to send unlogged email.',
+    });
+  }
 
-  const deliveryId = queueRes.data?.[0]?.id;
+  const deliveryId = queueRes.data[0].id;
+  const encodedDeliveryId = encodeFilterValue(deliveryId);
 
   try {
     const response = await fetch('https://api.resend.com/emails', {
@@ -136,30 +152,24 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     });
 
     if (!response.ok) {
-      if (deliveryId) {
-        await supabaseAdminFetch(auth.cfg, `/rest/v1/notification_deliveries?id=eq.${deliveryId}`, {
-          method: 'PATCH',
-          body: { status: 'FAILED', last_error: `RESEND_HTTP_${response.status}` },
-        });
-      }
+      await supabaseAdminFetch(auth.cfg, `/rest/v1/notification_deliveries?id=eq.${encodedDeliveryId}`, {
+        method: 'PATCH',
+        body: { status: 'FAILED', last_error: `RESEND_HTTP_${response.status}` },
+      });
       return res.status(502).json({ ok: false, code: 'EMAIL_PROVIDER_ERROR' });
     }
 
     const result = (await response.json()) as { id?: string };
-    if (deliveryId) {
-      await supabaseAdminFetch(auth.cfg, `/rest/v1/notification_deliveries?id=eq.${deliveryId}`, {
-        method: 'PATCH',
-        body: { status: 'SENT', provider_message_id: result.id ?? null, sent_at: new Date().toISOString() },
-      });
-    }
-    return res.status(200).json({ ok: true, id: result.id ?? null, deliveryId: deliveryId ?? null });
+    await supabaseAdminFetch(auth.cfg, `/rest/v1/notification_deliveries?id=eq.${encodedDeliveryId}`, {
+      method: 'PATCH',
+      body: { status: 'SENT', provider_message_id: result.id ?? null, sent_at: new Date().toISOString() },
+    });
+    return res.status(200).json({ ok: true, id: result.id ?? null, deliveryId });
   } catch {
-    if (deliveryId) {
-      await supabaseAdminFetch(auth.cfg, `/rest/v1/notification_deliveries?id=eq.${deliveryId}`, {
-        method: 'PATCH',
-        body: { status: 'FAILED', last_error: 'NETWORK_ERROR' },
-      });
-    }
+    await supabaseAdminFetch(auth.cfg, `/rest/v1/notification_deliveries?id=eq.${encodedDeliveryId}`, {
+      method: 'PATCH',
+      body: { status: 'FAILED', last_error: 'NETWORK_ERROR' },
+    });
     return res.status(502).json({ ok: false, code: 'NETWORK_ERROR' });
   }
 }

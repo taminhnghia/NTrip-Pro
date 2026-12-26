@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authenticateRequest, canAccessBooking } from '../../_lib/serverAuth';
 import { encodeFilterValue, supabaseAdminFetch } from '../../_lib/supabaseAdmin';
+import { checkEndpointRateLimit } from '../../_lib/rateLimit';
 import {
   cancelPayOsPaymentLink,
   getPayOsPaymentInfo,
@@ -34,6 +35,7 @@ interface ApiReq {
 interface ApiRes {
   status(code: number): ApiRes;
   json(payload: unknown): void;
+  setHeader?(name: string, value: string): void;
 }
 
 /**
@@ -44,6 +46,12 @@ interface ApiRes {
 export default async function handler(req: ApiReq, res: ApiRes) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED' });
+  }
+
+  const rl = checkEndpointRateLimit('payos-status', req.headers, { maxRequests: 60, windowMs: 60_000 });
+  if (!rl.allowed) {
+    res.setHeader?.('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({ ok: false, code: 'RATE_LIMITED' });
   }
 
   const auth = await authenticateRequest(req.headers);
@@ -85,8 +93,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       auth.cfg,
       `/rest/v1/payment_intents?id=eq.${encodeFilterValue(paymentIntentId)}&select=id,tenant_id,booking_group_id,provider_order_code,provider_payment_link_id,status,amount_minor,paid_amount_minor,currency&limit=1`
     );
+    if (!intentRes.ok) {
+      return res.status(502).json({ ok: false, code: 'DB_ERROR' });
+    }
     const intent = intentRes.data?.[0];
-    if (!intentRes.ok || !intent) {
+    if (!intent) {
       return res.status(404).json({ ok: false, code: 'NOT_FOUND' });
     }
 
@@ -194,7 +205,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     }
   }
 
-  await supabaseAdminFetch(
+  const patchRes = await supabaseAdminFetch(
     auth.cfg,
     `/rest/v1/payment_intents?id=eq.${encodeFilterValue(intent.id)}`,
     {
@@ -216,9 +227,14 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       action: 'PAYMENT_LINK_CANCELLED',
       entity_type: 'payment_intent',
       entity_id: intent.id,
-      payload: { reason: parsed.data.cancellationReason },
+      payload: { reason: parsed.data.cancellationReason, dbSynced: patchRes.ok },
     },
   });
 
-  return res.status(200).json({ ok: true, paymentIntentId: intent.id, status: 'CANCELLED' });
+  return res.status(200).json({
+    ok: true,
+    paymentIntentId: intent.id,
+    status: patchRes.ok ? 'CANCELLED' : 'RECOVERY_PENDING',
+    warning: patchRes.ok ? undefined : 'DB_SYNC_PENDING_RECONCILIATION',
+  });
 }
