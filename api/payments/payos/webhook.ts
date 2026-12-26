@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { encodeFilterValue, getSupabaseAdminConfig, supabaseAdminFetch } from '../../_lib/supabaseAdmin';
-import { checkEndpointRateLimit } from '../../_lib/rateLimit';
+import { encodeFilterValue, getSupabaseAdminConfig, supabaseAdminFetch } from '../../_lib/supabaseAdmin.js';
+import { checkEndpointRateLimit } from '../../_lib/rateLimit.js';
 import {
   verifyPayOsWebhookSignature,
   type PayOsWebhookPayload,
-} from '../../../src/services/payosServerService';
+} from '../../../src/services/payosServerService.js';
 
 const PayOsWebhookSchema = z.object({
   code: z.string().min(1).max(20),

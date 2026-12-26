@@ -3,14 +3,14 @@ import {
   authenticateRequest,
   canAccessBooking,
   getAllowedAppOrigin,
-} from '../../_lib/serverAuth';
+} from '../../_lib/serverAuth.js';
 import {
   encodeFilterValue,
   generateServerOrderCode,
   supabaseAdminFetch,
-} from '../../_lib/supabaseAdmin';
-import { checkEndpointRateLimit } from '../../_lib/rateLimit';
-import { createPayOsPaymentLink } from '../../../src/services/payosServerService';
+} from '../../_lib/supabaseAdmin.js';
+import { checkEndpointRateLimit } from '../../_lib/rateLimit.js';
+import { createPayOsPaymentLink } from '../../../src/services/payosServerService.js';
 
 // Strict schema: rejects client-supplied amount, currency, orderCode, tenantId, or role!
 const CreateBookingPaymentSchema = z
@@ -144,6 +144,16 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     return res.status(403).json({ ok: false, code: 'FORBIDDEN', message: 'Not authorized to pay for this booking.' });
   }
 
+  // Live gateway is explicitly enabled only on the server. Pilot never calls real payOS.
+  const activeMode = (process.env.OPERATING_MODE || '').trim().toUpperCase();
+  if (activeMode !== 'PRODUCTION' || process.env.PAYOS_LIVE_ENABLED !== 'true') {
+    return res.status(503).json({ ok: false, code: 'LIVE_PAYMENTS_DISABLED', message: 'Live payOS payments are not enabled.' });
+  }
+  const trialOnly = process.env.PAYOS_LIVE_TEST_ONLY !== 'false';
+  if (trialOnly && !auth.principal.isPlatformAdmin) {
+    return res.status(403).json({ ok: false, code: 'PAYMENT_TRIAL_ADMIN_ONLY', message: 'Live payment trials are restricted to platform administrators.' });
+  }
+
   // 3. Validate currency, booking status, and hold expiry directly against DB
   if (String(booking.currency).toUpperCase() !== 'VND') {
     return res.status(400).json({ ok: false, code: 'UNSUPPORTED_CURRENCY', message: 'payOS supports VND only.' });
@@ -230,8 +240,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     return res.status(409).json({ ok: false, code: 'NOTHING_DUE', message: 'Booking balance is already settled.' });
   }
 
-  const activeMode = (process.env.OPERATING_MODE || process.env.VITE_OPERATING_MODE || 'DEMO').trim().toUpperCase();
-  const providerMode = activeMode === 'PRODUCTION' ? 'PAYOS_LIVE' : 'PAYOS_TEST';
+  if (trialOnly) {
+    const configuredLimit = Number(process.env.PAYOS_LIVE_TEST_MAX_VND || '10000');
+    if (!Number.isSafeInteger(configuredLimit) || configuredLimit < 1000 || outstandingAmountVnd > configuredLimit) {
+      return res.status(409).json({ ok: false, code: 'PAYMENT_TRIAL_LIMIT', message: 'Payment exceeds the configured live trial limit.' });
+    }
+  }
+  const providerMode = 'PAYOS_LIVE';
   let orderCode: number;
   try {
     orderCode = await generateServerOrderCode(auth.cfg);
