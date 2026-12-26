@@ -194,6 +194,33 @@ describe('Release 12 — Final Security Hotfix, Auth Middleware, payOS Reconcili
     expect(noOriginRes.statusCode).toBe(503);
   });
 
+  it('requires explicit production live payment opt-in before any write or gateway request', async () => {
+    setLiveEnv();
+    process.env.OPERATING_MODE = 'CONNECTED_PILOT';
+    process.env.PAYOS_LIVE_ENABLED = 'true';
+    const calls: string[] = [];
+    globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      calls.push(`${init?.method ?? 'GET'} ${u}`);
+      if (u.includes('/auth/v1/user')) return new Response(JSON.stringify({ id: USER_B }), {status:200});
+      if (u.includes('/rest/v1/organization_memberships')) return new Response(JSON.stringify([{ tenant_id: TENANT_A, role_code: 'PLATFORM_ADMIN', status: 'ACTIVE' }]), {status:200});
+      if (u.includes('/rest/v1/booking_groups')) return new Response(JSON.stringify([{ id: BOOKING_A, tenant_id: TENANT_A, currency: 'VND', status:'HELD' }]), {status:200});
+      throw new Error('Unexpected write or gateway request');
+    }) as unknown as typeof fetch;
+    const req = { method:'POST', headers:{ authorization:'Bearer valid-admin-token-1234567890' }, body:{ bookingId:BOOKING_A, idempotencyKey:'idem-live-gate-001', returnUrl:'https://ntrip-pro.vercel.app/vi/account', cancelUrl:'https://ntrip-pro.vercel.app/vi/account' } };
+    const pilot = makeRes();
+    await payosCreateHandler(req,pilot);
+    expect(pilot.statusCode).toBe(503);
+    expect(pilot.body).toMatchObject({code:'LIVE_PAYMENTS_DISABLED'});
+    process.env.OPERATING_MODE = 'PRODUCTION';
+    delete process.env.PAYOS_LIVE_ENABLED;
+    const disabled = makeRes();
+    await payosCreateHandler(req,disabled);
+    expect(disabled.statusCode).toBe(503);
+    expect(disabled.body).toMatchObject({code:'LIVE_PAYMENTS_DISABLED'});
+    expect(calls.every(call => call.startsWith('GET ') && call.includes('supabase.co'))).toBe(true);
+  });
+
   it('blocks cross-tenant payment lookup, unauthorized cancellation, and cancelling already-PAID intents', async () => {
     setLiveEnv();
     let activeIntentStatus = 'AWAITING_PAYMENT';
