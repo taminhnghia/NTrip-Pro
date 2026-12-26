@@ -11,6 +11,13 @@ const RefundRequestSchema = z
   })
   .strict();
 
+const RefundCompleteSchema = z
+  .object({
+    refundId: z.string().uuid(),
+    refundReference: z.string().min(4).max(120),
+  })
+  .strict();
+
 const REFUND_ALLOWED_ROLES = ['PLATFORM_ADMIN', 'COMPANY_OWNER', 'ACCOUNTANT'];
 const REFUNDABLE_INTENT_STATUSES = new Set(['PAID', 'OVERPAID', 'LATE_PAYMENT_EXCEPTION', 'PARTIALLY_PAID']);
 
@@ -25,16 +32,18 @@ interface ApiRes {
 }
 
 /**
- * Release 13 — Refund Request Endpoint matching actual payOS v2 capability.
+ * Release 13 / Ultra 01 — Manual Refund Workflow matching actual payOS v2 capability.
  *
  * Official payOS API v2 does NOT provide an automated refund API for standard
  * QR payment links. Refunds must be executed manually via bank transfer or
- * the payOS merchant portal (https://my.payos.vn/). This route records an
- * authorized, auditable MANUAL_PENDING_BANK refund request strictly capped at
- * the verified paid amount — it NEVER simulates an automated provider refund.
+ * the payOS merchant portal (https://my.payos.vn/).
+ *
+ * - POST:  Records an auditable MANUAL_PENDING_BANK refund request capped at paid amount.
+ * - PATCH: Marks a refund MANUAL_REFUNDED ONLY when a verified bank refund reference (>=4 chars)
+ *          is supplied, executing atomic RPC complete_manual_refund_tx (ledger debit + audit).
  */
 export default async function handler(req: ApiReq, res: ApiRes) {
-  if (req.method !== 'POST') {
+  if (req.method !== 'POST' && req.method !== 'PATCH') {
     return res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED' });
   }
 
@@ -43,6 +52,57 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     return res.status(auth.status).json({ ok: false, code: auth.code, message: auth.message });
   }
 
+  if (req.method === 'PATCH') {
+    const parsed = RefundCompleteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        ok: false,
+        code: 'REFUND_EVIDENCE_REQUIRED',
+        message: 'A valid refundId and verified bank refundReference (>=4 chars) are required to complete a refund.',
+      });
+    }
+
+    const refRes = await supabaseAdminFetch<Array<{ id: string; tenant_id: string; status: string }>>(
+      auth.cfg,
+      `/rest/v1/payment_refunds?id=eq.${encodeFilterValue(parsed.data.refundId)}&select=id,tenant_id,status&limit=1`
+    );
+    if (!refRes.ok) {
+      return res.status(502).json({ ok: false, code: 'DB_ERROR' });
+    }
+    const existing = refRes.data?.[0];
+    if (!existing) {
+      return res.status(404).json({ ok: false, code: 'NOT_FOUND' });
+    }
+    if (!hasTenantRole(auth.principal, existing.tenant_id, REFUND_ALLOWED_ROLES)) {
+      return res.status(403).json({
+        ok: false,
+        code: 'FORBIDDEN',
+        message: 'Only authorized tenant finance/admin roles can verify completed refunds.',
+      });
+    }
+
+    const rpcRes = await supabaseAdminFetch<{ ok?: boolean; code?: string; status?: string; refund_reference?: string }>(
+      auth.cfg,
+      '/rest/v1/rpc/complete_manual_refund_tx',
+      {
+        method: 'POST',
+        body: {
+          p_refund_id: existing.id,
+          p_actor_id: auth.principal.userId,
+          p_refund_reference: parsed.data.refundReference.trim(),
+        },
+      }
+    );
+    if (!rpcRes.ok) {
+      return res.status(502).json({ ok: false, code: 'DB_ERROR' });
+    }
+    if (!rpcRes.data?.ok) {
+      return res.status(409).json({ ok: false, ...rpcRes.data });
+    }
+    return res.status(200).json({ ok: true, ...rpcRes.data });
+  }
+
+  // POST — record manual refund request
   const parsed = RefundRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ ok: false, code: 'VALIDATION_ERROR', message: 'Invalid refund request payload.' });
@@ -62,8 +122,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     auth.cfg,
     `/rest/v1/payment_intents?id=eq.${encodeFilterValue(parsed.data.paymentIntentId)}&select=id,tenant_id,order_id,status,currency,paid_amount_minor,provider_mode&limit=1`
   );
+  if (!intentRes.ok) {
+    return res.status(502).json({ ok: false, code: 'DB_ERROR' });
+  }
   const intent = intentRes.data?.[0];
-  if (!intentRes.ok || !intent) {
+  if (!intent) {
     return res.status(404).json({ ok: false, code: 'NOT_FOUND' });
   }
 
@@ -160,6 +223,6 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     realMoneyMoved: false,
     message: isDemo
       ? 'Demo refund request recorded (no real money moved).'
-      : 'payOS API v2 does not support automated refunds for QR payment links. Complete the bank transfer manually and reconcile the refund reference in Admin.',
+      : 'payOS API v2 does not support automated refunds for QR payment links. Complete the bank transfer manually and confirm via PATCH with the verified refundReference.',
   });
 }

@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.8.0] — Ultra Engineering Prompt 01: Unified Ops, Admin Diagnostics & Hardening (HOLD)
+
+Status: **HOLD at `1.8.0`** — code complete and locally verified; do NOT promote to `2.0.0 Commercial Ready` until all live external gates pass with explicit owner approval.
+
+### Fixed (P0 / Security)
+- **Minimal Public `/api/health` & Protected Admin Diagnostics** (`api/health.ts`, `api/admin/setup-diagnostics.ts`): Removed `missingEnvVars`, `keySources`, and DB/Storage probe leaks from public `/api/health` (`?probe=1` now returns `401 ADMIN_DIAGNOSTICS_MOVED`). Moved all 17 Setup Wizard V4 probes behind `PLATFORM_ADMIN`-authenticated `GET /api/admin/setup-diagnostics`, verifying all 9 migration versions (`202612230001`–`202612230009`).
+- **NTrip v1.2 Hardening** (`api/ntrip/v1-2.ts`): Strict inner join on `venues.published=eq.true` and `organizations.status=eq.ACTIVE`, pagination, PostgREST-safe `q` sanitization, server-authoritative `POST quote`, atomic `POST booking-initiate` via `create_booking_hold_v3_tx`, `POST cancel-request`, sliding-window rate limiting (`429`), and honest `502 DB_ERROR` instead of silent empty-200 responses.
+- **Manual Refund Evidence Enforcement** (`api/payments/payos/refund.ts`, migration `0009`): Added `PATCH` completion handler invoking `complete_manual_refund_tx` (requires `refundReference` >= 4 chars) backed by DB CHECK constraint `payment_refunds_manual_evidence_check`.
+
+### Added
+- **Forward-Only Migration `0009`** (`supabase/migrations/202612230009_ultra01_unified_ops_and_diagnostics.sql`): `setup_verification_runs` (`FORCE ROW LEVEL SECURITY`), `payment_refunds_manual_evidence_check`, `complete_manual_refund_tx`, `create_booking_hold_v3_tx`, and 6 performance indexes.
+- **Shared Rate Limiter** (`api/_lib/rateLimit.ts`) and **13-Code Multilingual Email Templates** (`api/_lib/emailTemplates.ts`, `vi`/`en`/`zh`/`ja`) wired into `api/notifications/email.ts`.
+- **17-Step Vietnamese System Setup Wizard V4** (`src/pages/admin/SystemSetupWizardPage.tsx`) with 7 honest statuses (`NOT_CONFIGURED | CONFIGURED | VERIFYING | VERIFIED | ERROR | BLOCKED | NOT_APPLICABLE`) and in-memory admin JWT input.
+- **Updated OpenAPI Contract & Operational Docs**: `docs/openapi/ntrip-pro-v1.2.yaml`, `docs/SERVICE_CONFIGURATION_MATRIX.md`, `docs/DATABASE_MIGRATION_GUIDE.md`, `docs/DEPLOYMENT_AND_ROLLBACK.md`, `docs/COMMERCIAL_ACCEPTANCE_CHECKLIST.md`, `docs/FINAL_TEST_REPORT.md`, plus updated `docs/FINAL_PRODUCTION_READINESS.md`, `docs/FINAL_DEFECT_REGISTER.md`, `docs/NTRIP_INTEGRATION_CONTRACT.md`, and `docs/OWNER_GO_LIVE_SETUP_VI.md`.
+- **Ultra 01 Regression Suite** (`src/tests/ultra01.readiness.test.ts`).
+
+### Changed
+- **Vite Config Cleanup** (`vite.config.ts`): Migrated `__dirname` → `import.meta.dirname` and added `manualChunks` splitting `recharts`, `leaflet`, `react-router`, `lucide-react`, and `zod`.
+
 ## [1.8.0] — Release 13: New Supabase API Keys, Durable Order Codes, Manual Refunds & Setup Wizard V3 (HOLD)
 
 Status: **HOLD at `1.8.0`** — code complete and locally verified; do NOT promote to `2.0.0` until live database, payment, webhook, email, tenant isolation, and Vercel deployment acceptance pass with explicit owner approval.

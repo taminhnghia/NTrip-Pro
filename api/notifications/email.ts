@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authenticateRequest, hasTenantRole } from '../_lib/serverAuth';
 import { supabaseAdminFetch } from '../_lib/supabaseAdmin';
+import { renderEmailTemplate, type EmailTemplateCode } from '../_lib/emailTemplates';
 
 const EmailSchema = z
   .object({
@@ -14,14 +15,18 @@ const EmailSchema = z
       'password_recovery',
       'booking_confirmation',
       'payment_confirmation',
+      'voucher_delivery',
+      'booking_reminder',
       'payment_reminder',
       'booking_cancellation',
       'refund_confirmation',
       'partner_booking_notification',
       'settlement_notification',
+      'operational_alert',
     ]),
-    subject: z.string().min(1).max(160),
-    textBody: z.string().min(1).max(5000),
+    subject: z.string().min(1).max(160).optional(),
+    textBody: z.string().min(1).max(5000).optional(),
+    templateVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   })
   .strict();
 
@@ -82,6 +87,14 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     });
   }
 
+  const rendered = renderEmailTemplate(
+    parsed.data.template as EmailTemplateCode,
+    parsed.data.locale,
+    parsed.data.templateVars ?? {}
+  );
+  const subject = parsed.data.subject ?? rendered.subject;
+  const textBody = parsed.data.textBody ?? rendered.body;
+
   // Record idempotent delivery attempt (prevents duplicate sends)
   const queueRes = await supabaseAdminFetch<Array<{ id: string }>>(
     auth.cfg,
@@ -117,8 +130,8 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       body: JSON.stringify({
         from: fromEmail,
         to: [parsed.data.to],
-        subject: parsed.data.subject,
-        text: parsed.data.textBody,
+        subject,
+        text: textBody,
       }),
     });
 

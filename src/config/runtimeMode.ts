@@ -51,6 +51,22 @@ export const RELEASE12_MIGRATION = '202612230007_release12_security_and_workers'
 /** Release 13 migration adding durable orderCode RPC, manual refund tracking, and RLS tightening. */
 export const RELEASE13_MIGRATION = '202612230008_release13_supabase_keys_and_go_live';
 
+/** Ultra Engineering Prompt 01 migration adding setup verification runs, refund evidence check, and atomic v3 hold RPC. */
+export const ULTRA01_MIGRATION = '202612230009_ultra01_unified_ops_and_diagnostics';
+
+/** Complete forward-only migration version history required for Ultra 01 acceptance. */
+export const ALL_EXPECTED_MIGRATION_VERSIONS = [
+  '202612230001',
+  '202612230002',
+  '202612230003',
+  '202612230004',
+  '202612230005',
+  '202612230006',
+  '202612230007',
+  '202612230008',
+  '202612230009',
+] as const;
+
 const FORBIDDEN_PUBLIC_KEY_FRAGMENTS = [
   'SERVICE_ROLE',
   'SECRET_KEY',

@@ -18,6 +18,7 @@ import {
 } from '../../api/_lib/supabaseAdmin';
 import { authenticateRequest } from '../../api/_lib/serverAuth';
 import healthHandler from '../../api/health';
+import setupDiagnosticsHandler from '../../api/admin/setup-diagnostics';
 import refundHandler from '../../api/payments/payos/refund';
 
 const TENANT_A = '11111111-1111-4111-8111-111111111111';
@@ -214,16 +215,30 @@ describe('Release 13 — New Supabase API Keys, Durable Order Codes, Manual Refu
     );
   });
 
-  it('runs real /api/health?probe=1 checks for all 12 Wizard V3 items without leaking secrets', async () => {
+  it('moves sensitive probes from public /api/health?probe=1 to PLATFORM_ADMIN /api/admin/setup-diagnostics without leaking secrets', async () => {
     clearSupabaseEnv();
     process.env.VITE_SUPABASE_URL = 'https://pilot-r13.supabase.co';
     process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_valid_key_1234567890';
     process.env.SUPABASE_SECRET_KEY = 'sb_secret_valid_server_key_1234567890';
     process.env.APP_URL = 'https://ntrip-pro.vercel.app';
 
+    // Public /api/health?probe=1 MUST be rejected with 401
+    const pubProbe = makeRes();
+    await healthHandler({ method: 'GET', query: { probe: '1' } }, pubProbe);
+    expect(pubProbe.statusCode).toBe(401);
+
     globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url);
       const headers = (init?.headers ?? {}) as Record<string, string>;
+      if (u.includes('/auth/v1/user')) {
+        return new Response(JSON.stringify({ id: USER_A, email: 'admin@example.com' }), { status: 200 });
+      }
+      if (u.includes('/rest/v1/organization_memberships')) {
+        return new Response(
+          JSON.stringify([{ tenant_id: TENANT_A, role_code: 'PLATFORM_ADMIN', status: 'ACTIVE' }]),
+          { status: 200 }
+        );
+      }
       if (u.includes('/auth/v1/health')) {
         expect(headers.apikey).toBe('sb_publishable_valid_key_1234567890');
         return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
@@ -231,7 +246,20 @@ describe('Release 13 — New Supabase API Keys, Durable Order Codes, Manual Refu
       if (u.includes('/rest/v1/schema_migrations')) {
         expect(headers.apikey).toBe('sb_secret_valid_server_key_1234567890');
         expect(headers.Authorization).toBeUndefined();
-        return new Response(JSON.stringify([{ version: '202612230008' }]), { status: 200 });
+        return new Response(
+          JSON.stringify([
+            { version: '202612230001' },
+            { version: '202612230002' },
+            { version: '202612230003' },
+            { version: '202612230004' },
+            { version: '202612230005' },
+            { version: '202612230006' },
+            { version: '202612230007' },
+            { version: '202612230008' },
+            { version: '202612230009' },
+          ]),
+          { status: 200 }
+        );
       }
       if (u.includes('/storage/v1/bucket')) {
         return new Response(
@@ -239,11 +267,17 @@ describe('Release 13 — New Supabase API Keys, Durable Order Codes, Manual Refu
           { status: 200 }
         );
       }
+      if (u.includes('/rest/v1/setup_verification_runs')) {
+        return new Response(JSON.stringify([{ id: 'run-uuid-1' }]), { status: 201 });
+      }
       return new Response('{}', { status: 200 });
     }) as unknown as typeof fetch;
 
     const res = makeRes();
-    await healthHandler({ method: 'GET', query: { probe: '1' } }, res);
+    await setupDiagnosticsHandler(
+      { method: 'GET', headers: { authorization: 'Bearer valid-admin-jwt-token-1234567890' } },
+      res
+    );
     expect(res.statusCode).toBe(200);
 
     const raw = JSON.stringify(res.body);
@@ -256,11 +290,11 @@ describe('Release 13 — New Supabase API Keys, Durable Order Codes, Manual Refu
     };
     expect(body.keySources.publicKeySource).toBe('PUBLISHABLE');
     expect(body.keySources.secretKeySource).toBe('SECRET');
-    expect(body.checks).toHaveLength(12);
+    expect(body.checks).toHaveLength(17);
     expect(body.checks.find((c) => c.key === 'database_migrations')?.status).toBe('VERIFIED');
     expect(body.checks.find((c) => c.key === 'authentication')?.status).toBe('VERIFIED');
     expect(body.checks.find((c) => c.key === 'storage')?.status).toBe('VERIFIED');
-    expect(body.checks.find((c) => c.key === 'payos')?.status).toBe('NOT_CONFIGURED');
+    expect(body.checks.find((c) => c.key === 'payos_connection')?.status).toBe('NOT_APPLICABLE');
 
     // Missing keys diagnostic lists exact env var names without values
     clearSupabaseEnv();

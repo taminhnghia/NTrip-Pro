@@ -131,7 +131,7 @@ export const SystemHealthCenterPage: React.FC = () => {
     const s = apiHealth?.services;
     if (s) {
       return [
-        { name: 'Database (Supabase PostgreSQL)', status: s.database ?? 'NOT_VERIFIED', detail: 'Checked via /api/health (migration target 0006).' },
+        { name: 'Database (Supabase PostgreSQL)', status: s.database ?? 'NOT_VERIFIED', detail: 'Minimal public liveness via /api/health; full migration 0001–0009 check requires /api/admin/setup-diagnostics.' },
         { name: 'Auth & Row-Level Security', status: s.auth ?? 'NOT_VERIFIED', detail: 'Requires live Supabase JWT + RLS test suite.' },
         { name: 'Supabase Storage Buckets', status: s.storage ?? 'NOT_VERIFIED', detail: 'Targets ntrip-public-media & ntrip-private-docs.' },
         { name: 'payOS Payment Gateway', status: s.paymentPayOs ?? 'NOT_VERIFIED', detail: 'Server-side API v2 at https://api-merchant.payos.vn.' },
@@ -451,11 +451,11 @@ export const SystemHealthCenterPage: React.FC = () => {
           <p className="text-xs text-slate-500 leading-relaxed">
             Use the{' '}
             <Link to={`/${locale}/admin/setup-wizard`} className="text-[#0066FF] underline font-semibold">
-              10-step System Setup Wizard
+              17-step System Setup Wizard V4
             </Link>{' '}
             to apply migrations{' '}
             <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
-              202612230001–202612230006
+              202612230001–202612230009
             </code>
             , configure Supabase Storage buckets, connect payOS server secrets, and verify webhooks
             before switching from <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">DEMO</code>{' '}
