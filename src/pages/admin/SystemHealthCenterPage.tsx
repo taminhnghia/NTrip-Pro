@@ -205,7 +205,7 @@ export const SystemHealthCenterPage: React.FC = () => {
     () =>
       redactSensitiveData({
         appVersion: APP_CONFIG.version,
-        releaseChannel: 'RC (1.9.0)',
+        releaseChannel: 'RC (1.9.2)',
         buildMode: String(import.meta.env?.MODE ?? 'production'),
         mode: ACTIVE_RUNTIME_CONFIG.mode,
         configValid: ACTIVE_RUNTIME_CONFIG.valid,

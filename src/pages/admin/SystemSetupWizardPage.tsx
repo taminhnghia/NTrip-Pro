@@ -56,8 +56,8 @@ const WIZARD_V4_STEPS: WizardStepMeta[] = [
     key: 'runtime_mode',
     title: 'Chế độ vận hành (Runtime Mode)',
     summary: 'Xác định rõ môi trường DEMO, CONNECTED_PILOT hoặc PRODUCTION. Không bao giờ tự fallback âm thầm về DEMO.',
-    envVars: ['VITE_OPERATING_MODE'],
-    verificationHint: 'Phiên bản hệ thống giữ nguyên HOLD 1.8.0 cho tới khi chủ sở hữu phê duyệt nghiệm thu thực tế.',
+    envVars: ['VITE_OPERATING_MODE', 'OPERATING_MODE'],
+    verificationHint: 'Phiên bản hệ thống giữ nguyên HOLD 1.9.2 Commercial Release Candidate cho tới khi chủ sở hữu phê duyệt nghiệm thu thực tế.',
   },
   {
     id: 2,
@@ -191,7 +191,7 @@ const WIZARD_V4_STEPS: WizardStepMeta[] = [
     envVars: ['APP_URL', 'VITE_PUBLIC_APP_URL', 'VITE_API_BASE_URL'],
     officialUrl: 'https://vercel.com/dashboard',
     officialLabel: 'Quản lý Domain Vercel',
-    verificationHint: 'Chỉ đánh dấu VERIFIED khi fetch trực tiếp HTTPS tới /api/health trả về HTTP 200.',
+    verificationHint: 'Chỉ đánh dấu VERIFIED khi fetch trực tiếp HTTPS tới /api/health trả về HTTP 200 kèm HSTS header và bản đồ OSM tải bình thường.',
   },
   {
     id: 16,
@@ -207,9 +207,9 @@ const WIZARD_V4_STEPS: WizardStepMeta[] = [
     id: 17,
     key: 'commercial_readiness',
     title: 'Cổng phê duyệt thương mại (v2.0.0 HOLD)',
-    summary: 'Tổng hợp toàn bộ điều kiện trước khi chủ sở hữu phê duyệt nâng phiên bản từ 1.8.0 lên 2.0.0 Commercial Ready.',
+    summary: 'Tổng hợp toàn bộ điều kiện trước khi chủ sở hữu phê duyệt nâng phiên bản từ 1.9.2 RC lên 2.0.0 Commercial Ready.',
     envVars: [],
-    verificationHint: 'Xem checklist cuối cùng tại docs/COMMERCIAL_ACCEPTANCE_CHECKLIST.md.',
+    verificationHint: 'Truy cập nhanh qua /admin/setup hoặc /:locale/admin/setup-wizard. Xem checklist cuối cùng tại PRODUCTION_CHECKLIST.md và GO_LIVE_RUNBOOK.md.',
   },
 ];
 

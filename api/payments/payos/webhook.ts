@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSupabaseAdminConfig, supabaseAdminFetch } from '../../_lib/supabaseAdmin';
+import { encodeFilterValue, getSupabaseAdminConfig, supabaseAdminFetch } from '../../_lib/supabaseAdmin';
 import { checkEndpointRateLimit } from '../../_lib/rateLimit';
 import {
   verifyPayOsWebhookSignature,
@@ -148,6 +148,17 @@ export default async function handler(req: ApiReq, res: ApiRes) {
 
   // Validate positive safe integer amount on settled non-probe payments
   if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    await supabaseAdminFetch(
+      dbCfg,
+      `/rest/v1/payos_webhook_events?id=eq.${encodeFilterValue(insertRes.data[0].id)}`,
+      {
+        method: 'PATCH',
+        body: {
+          processing_status: 'INVALID_AMOUNT',
+          processed_at: new Date().toISOString(),
+        },
+      }
+    );
     return res.status(400).json({
       ok: false,
       code: 'INVALID_AMOUNT',

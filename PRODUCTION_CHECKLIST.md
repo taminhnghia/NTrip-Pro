@@ -1,33 +1,24 @@
-# Production Readiness Checklist (NTrip Pro V1.9.0 RC -> V2.0.0)
+# NTrip Pro — Production Release Checklist (V1.9.2 RC)
 
-Status: **V1.9.0 Release Candidate** — do **not** activate live payments or promote to `2.0.0` until all external items below have verified evidence and explicit owner approval.
+**Overall Status:** **HOLD before `2.0.0` commercial launch.** Mandatory external gates remain `PENDING` or `BLOCKED` inside the local sandbox.
 
-## Code & Automated Local Gates
-- [x] Consolidated architecture preserved (no rebuild; DEMO mode intact)
-- [x] Reproducible P0/P1 API, SSRF, double-charge, webhook, and map HTML-escaping defects resolved
-- [x] Strict `DEMO` / `CONNECTED_PILOT` / `PRODUCTION` separation with zero silent fallback
-- [x] Public `/api/health` minimal (`?probe=1` returns `401`); full 17-step probes gated behind `PLATFORM_ADMIN` at `/api/admin/setup-diagnostics`
-- [x] Privacy-conscious structured logger (`api/_lib/structuredLogger.ts`) redacts keys, JWTs, secrets, and emails
-- [x] `bun audit` clean (`0` vulnerabilities across `323` packages)
-- [x] `bun run check:i18n` passed (`358` keys verified across `vi, en, zh, ja`)
-- [x] `bun run test:run` passed (`25/25` files, `688/688` tests)
-- [x] `tsc --noEmit` (`lint_applet`) and production Vite build passed (`compile_applet`)
-- [x] `vercel.json` includes `Strict-Transport-Security`, CSP, `X-Frame-Options`, `X-Content-Type-Options`, and Hobby-compatible cron
-- [ ] Playwright E2E Desktop & Mobile Chromium (**BLOCKED** — no Chromium binary in sandbox)
-- [ ] Git commit/push & GitHub Actions remote verification (**BLOCKED** — no `.git` directory in sandbox)
+---
 
-## External Live Service Gates (Owner Action Required)
-- [ ] Provision isolated production Supabase project & verify `sb_publishable_*` / `sb_secret_*` keys
-- [ ] Apply all 9 migrations (`202612230001`–`202612230009`) and confirm 0 tables without RLS
-- [ ] Run live 2-tenant RLS isolation test (Tenant B denied on Tenant A rows)
-- [ ] Verify Storage buckets (`ntrip-public-media`, `ntrip-private-docs`) and anon denial on private docs
-- [ ] Enable `pg_cron` (`supabase/cron/expire_holds_pg_cron.sql`) for 1-minute hold expiration
-- [ ] Configure live payOS credentials & register `/api/payments/payos/webhook`
-- [ ] Execute VND 10,000 live end-to-end payment → webhook → ledger → voucher → duplicate replay → manual refund with bank reference
-- [ ] Verify Resend domain (SPF/DKIM/DMARC) & confirm live email delivery in `vi`, `en`, `zh`, `ja`
-- [ ] Configure `CRON_SECRET`, `NTRIP_WEBHOOK_URL`, `NTRIP_API_SIGNING_SECRET` & verify signed outbound outbox dispatch
-- [ ] Verify live cross-repo NTrip sync against `/api/ntrip/v1-2`
-- [ ] Verify custom HTTPS domain on Vercel + hard-refresh HTTP `200` on `/vi`, `/en`, `/zh`, `/ja`
-- [ ] Complete Supabase backup check & disposable-DB restore drill
-- [ ] Legal, privacy, refund policy, and tax sign-off
-- [ ] Explicit owner sign-off to activate `PRODUCTION` live payments and promote to `V2.0.0`
+## Mandatory Go-Live Control Gates (GATE A – GATE H)
+
+| Gate | Scope | Status | Evidence & Notes |
+| --- | --- | --- | --- |
+| **GATE A** | Code, Types, Localization & Build | **PASS** | `tsc --noEmit` passed; `compile_applet` succeeded; `358` i18n keys verified across `vi, en, zh, ja`; `bun audit` 0 vulnerabilities (323 packages); `26/26` test files (`693/693` tests passed, `0` skipped). |
+| **GATE B** | Functional Workflows & Routes | **PENDING** | Unit/integration suites cover booking lifecycle, multi-service 360, operations, finance, and `/admin/setup` route aliasing. Real browser Playwright E2E (`86` scenarios, `0` skipped) is **BLOCKED** locally (no Chromium cache) — must run in GitHub Actions CI. |
+| **GATE C** | Security Controls & Headers | **PASS** | Verified in source & tests: server-side auth & tenant checks, constant-time webhook & cron signature checks, HSTS (`max-age=31536000; includeSubDomains`), CSP, HTML escaping in map pins, rate limiting, SSRF host blocking, redacted logs, zero `dangerouslySetInnerHTML`/`eval`/wildcard CORS. Live penetration/smoke verification remains pending deployment. |
+| **GATE D** | Database, Migrations & Auth (Live Supabase) | **BLOCKED** | 9 forward-only SQL migrations (`202612230001`–`202612230009`) audited in code/tests. Live Supabase project, RLS two-tenant test (`Tenant A` vs `Tenant B`), Storage buckets, and backup restore drill require external credentials. |
+| **GATE E** | Payment Verification (Live payOS v2) | **BLOCKED** | Create/status/webhook/refund endpoints and idempotency/fail-closed guards pass unit/integration tests. Live sandbox + VND 10,000 real payment/webhook/manual refund round-trip requires merchant credentials and owner approval. |
+| **GATE F** | Email Verification (Live Resend) | **BLOCKED** | 13×4 multilingual templates, fail-closed queue logging, and `DEMO`-only simulation pass unit/integration tests. Live SPF/DKIM/DMARC verification and 4-locale inbox delivery test require Resend credentials. |
+| **GATE G** | Deployment, Domain & Direct Routing (Vercel) | **PENDING** | `vercel.json` includes security headers, cron, and `/vi|/en|/zh|/ja|/admin/:path*` rewrites. Git push (`.git` absent here), preview deployment, and live HTTPS smoke test remain pending externally. |
+| **GATE H** | Business Acceptance & Owner Sign-Off | **PENDING** | Requires written owner approval after GATE B, D, E, F, and G pass, before bumping version from `1.9.2` RC to `2.0.0` Commercial Ready. |
+
+---
+
+## Release Decision
+- **Staging / Owner-Guided Setup (`V1.9.2` RC):** **GO**
+- **Commercial Production (`V2.0.0` Live Payments & Customer Mail):** **HOLD** until GATE B, D, E, F, G, and H all show `PASS` with recorded evidence.

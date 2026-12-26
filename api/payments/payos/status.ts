@@ -107,6 +107,9 @@ export default async function handler(req: ApiReq, res: ApiRes) {
         auth.cfg,
         `/rest/v1/booking_groups?id=eq.${encodeFilterValue(intent.booking_group_id)}&select=customer_id&limit=1`
       );
+      if (!bRes.ok) {
+        return res.status(502).json({ ok: false, code: 'DB_ERROR' });
+      }
       customerId = bRes.data?.[0]?.customer_id ?? null;
     }
 
@@ -160,8 +163,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     auth.cfg,
     `/rest/v1/payment_intents?id=eq.${encodeFilterValue(parsed.data.paymentIntentId)}&select=id,tenant_id,booking_group_id,provider_order_code,provider_payment_link_id,status&limit=1`
   );
+  if (!intentRes.ok) {
+    return res.status(502).json({ ok: false, code: 'DB_ERROR' });
+  }
   const intent = intentRes.data?.[0];
-  if (!intentRes.ok || !intent) {
+  if (!intent) {
     return res.status(404).json({ ok: false, code: 'NOT_FOUND' });
   }
 
@@ -171,6 +177,9 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       auth.cfg,
       `/rest/v1/booking_groups?id=eq.${encodeFilterValue(intent.booking_group_id)}&select=customer_id&limit=1`
     );
+    if (!bRes.ok) {
+      return res.status(502).json({ ok: false, code: 'DB_ERROR' });
+    }
     customerId = bRes.data?.[0]?.customer_id ?? null;
   }
 

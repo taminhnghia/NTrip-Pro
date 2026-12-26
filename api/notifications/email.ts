@@ -74,7 +74,12 @@ export default async function handler(req: ApiReq, res: ApiRes) {
 
   const resendKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.EMAIL_FROM;
-  if (!resendKey || !fromEmail) {
+  const operatingMode = (process.env.OPERATING_MODE || process.env.VITE_OPERATING_MODE || 'DEMO')
+    .trim()
+    .toUpperCase();
+  const isDemoMode = operatingMode === 'DEMO';
+
+  if ((!resendKey || !fromEmail) && !isDemoMode) {
     return res.status(503).json({
       ok: false,
       code: 'NOT_CONFIGURED',
@@ -102,6 +107,20 @@ export default async function handler(req: ApiReq, res: ApiRes) {
   );
   const subject = parsed.data.subject ?? rendered.subject;
   const textBody = parsed.data.textBody ?? rendered.body;
+
+  if (!resendKey || !fromEmail) {
+    // Development/DEMO-safe simulation: never calls Resend or sends real customer mail.
+    return res.status(200).json({
+      ok: true,
+      simulated: true,
+      provider: 'DEMO_SIMULATED',
+      template: parsed.data.template,
+      locale: parsed.data.locale,
+      recipientMasked: maskEmail(parsed.data.to),
+      subject,
+      message: 'Email simulated safely in DEMO mode (Resend not configured).',
+    });
+  }
 
   // Record idempotent delivery attempt (prevents duplicate sends)
   const queueRes = await supabaseAdminFetch<Array<{ id: string }>>(

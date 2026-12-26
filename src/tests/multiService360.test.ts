@@ -479,7 +479,7 @@ describe('Mega Upgrade 04 — Multi-Service Booking 360 (24 QA Topics)', () => {
     expect(ENVIRONMENT_PROFILES.DEMO.realPaymentsEnabled).toBe(false);
     expect(ENVIRONMENT_PROFILES.DEMO.multiDeviceSyncEnabled).toBe(false);
     expect(ENVIRONMENT_PROFILES.PRODUCTION.realPaymentsEnabled).toBe(true);
-    expect(APP_CONFIG.version).toBe('1.9.0');
+    expect(APP_CONFIG.version).toBe('1.9.2');
   });
 
   it('24. Provides 19 industry templates and deterministic RULE_BASED_LOCAL Navi Pro', () => {

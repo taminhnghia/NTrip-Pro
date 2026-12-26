@@ -57,8 +57,8 @@ describe('Release 12 — Final Security Hotfix, Auth Middleware, payOS Reconcili
     process.env.EMAIL_FROM = 'no-reply@ntrippro.example';
   }
 
-  it('holds version at 1.9.0 RC and registers corrective migration 0007', () => {
-    expect(APP_CONFIG.version).toBe('1.9.0');
+  it('holds version at 1.9.2 RC and registers corrective migration 0007', () => {
+    expect(APP_CONFIG.version).toBe('1.9.2');
     expect(RELEASE12_MIGRATION).toBe('202612230007_release12_security_and_workers');
     const m7 = readFileSync(
       resolve(process.cwd(), 'supabase/migrations/202612230007_release12_security_and_workers.sql'),

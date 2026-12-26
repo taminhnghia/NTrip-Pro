@@ -695,7 +695,7 @@ describe('Release 05 — Migration 800, PWA Hardening, Vercel SPA & CI Integrity
       version: string;
       devDependencies: Record<string, string>;
     };
-    expect(pkg.version).toBe('1.9.0');
+    expect(pkg.version).toBe('1.9.2');
     expect(pkg.devDependencies['@playwright/test']).toBeDefined();
   });
 });

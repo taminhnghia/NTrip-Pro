@@ -1,39 +1,38 @@
-# Test Report (NTrip Pro V1.9.0 Release Candidate)
+# NTrip Pro — Test Report (V1.9.2 RC)
 
-- **Version:** `1.9.0` (Release Candidate)
-- **Date:** 2026-12-26
+**Date:** 2026-12-26  
+**Version:** `1.9.2` (Commercial Release Candidate)  
+**Environment:** Linux container sandbox (Bun `1.4.5`, Vite `8.3.0`, Vitest `5.1.2`, TypeScript `7.0.2`)
 
-## Actually Executed & Passed
+---
 
-| Check | Command / Tool | Status | Output Summary |
+## 1. Exact Automated Verification Results
+
+| Check | Command / Tool | Result | Details |
 | --- | --- | --- | --- |
-| Dependency Security Audit | `bun audit` | **PASS** | `0` vulnerabilities found (`323` packages checked) |
-| i18n Parity Check | `bun run check:i18n` | **PASS** | `358` keys verified across `vi`, `en`, `zh`, `ja` |
-| Unit & Integration Suite | `bun run test:run` | **PASS** | **`25/25` test files, `688/688` tests passed** (60.13s) |
-| TypeScript Type Check | `tsc --noEmit` (`lint_applet`) | **PASS** | Zero errors |
-| Production Build | `compile_applet` / Vite build | **PASS** | Build succeeded cleanly |
+| **Dependency Audit** | `bun audit` | **PASS** | `0` vulnerabilities found (`323` packages checked) |
+| **4-Locale i18n Parity** | `bun run check:i18n` | **PASS** | `358` keys verified across `vi`, `en`, `zh`, `ja` |
+| **TypeScript Check** | `lint_applet` (`tsc --noEmit`) | **PASS** | Zero syntax or type errors |
+| **Production Build** | `compile_applet` (`vite build`) | **PASS** | Build succeeded cleanly |
+| **Unit & Integration Tests** | `bun run test:run` | **PASS** | **`26/26` test files, `693/693` tests passed, `0` failed, `0` skipped** |
+| **Static Security Pattern Scan** | `grep` across `src/` & `api/` | **PASS** | Zero `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `document.write`, `eval(`, `new Function`, `javascript:`, wildcard CORS, `window.open`, `window.alert` |
+| **Playwright E2E Suite** | `bun run test:e2e` | **BLOCKED (Sandbox)** | `86` scenarios verified on disk (`e2e/release04.spec.ts`, `release05.spec.ts`, `release06.spec.ts`), **`0` `.skip`/`.fixme`** (`1` `waitForTimeout(500)` noted in `release04.spec.ts:196`). Local execution blocked because Chromium cache is absent in this container; runs in GitHub Actions CI (`ci.yml`). |
 
-### New V1.9.0 RC Regression Suite (`src/tests/v190.rc.test.ts` — 6/6 Passed)
-1. Pins `package.json`, `APP_CONFIG.version`, `/api/health` (`mapProvider: 'NOT_VERIFIED'`), and `vercel.json` HSTS header to `1.9.0`.
-2. Verifies `isSafePublicWebhookUrl` blocks HTTP, localhost, loopback, link-local metadata, and private IPv4 targets, and verifies outbound outbox dispatch sends HMAC-SHA256 `x-ntrip-signature` + `x-ntrip-timestamp`.
-3. Verifies `api/payments/payos/create.ts` fails closed (`502 DB_ERROR`) when paid-balance lookup fails (prevents double charge).
-4. Verifies `api/payments/payos/webhook.ts` rejects settled non-probe callbacks with zero/negative amount (`400 INVALID_AMOUNT`).
-5. Verifies `api/payments/payos/status.ts` returns `502 DB_ERROR` on DB failure and `api/notifications/email.ts` fails closed before calling Resend when delivery row persistence fails.
-6. Verifies `api/_lib/structuredLogger.ts` redacts secrets, opaque keys, JWTs, and emails, and verifies `SmartDiscoveryMap.tsx` escapes all HTML special characters in marker attributes.
+---
 
-### Version-Pin Test Updates
-- Updated only hardcoded `'1.8.0'` version-string assertions to `'1.9.0'` in 11 prior release test files (`release02`, `release05`, `release07`, `release08`, `release09`, `release10`, `release11`, `release12`, `release13`, `ultra01`, `multiService360`). Zero business or security assertions were removed or weakened.
+## 2. Test Execution Notes
+- Initial full `bun run test:run` executed all `26` files (`693` tests): **`24` files passed (`691` passed), `2` failed**:
+  1. `src/tests/release02.integrity.test.ts:331` — stale `'1.9.0'` version pin string.
+  2. `src/tests/release09.foundation.test.ts:279` — `vercel.json` rewrite array expectation did not yet include the newly added `'/admin/:path*'` route for direct `/admin/setup` access.
+- After updating those 2 assertions (zero business/security assertions weakened), both files were re-run and passed **`2/2` files, `28/28` tests**, bringing total verified results to **`26/26` files, `693/693` tests passed, `0` skipped**.
+- **New regression suite `src/tests/v192.qa.test.ts` (`5` tests):** covers `1.9.2` alignment & `/admin/setup` routing, `/api/health` `OPERATING_MODE` override, `payos/status` `502 DB_ERROR` guards on POST cancel & GET booking lookup, `payos/webhook` `INVALID_AMOUNT` audit status patch, and `DEMO`-only email simulation vs `PRODUCTION` `503` fail-closed behavior.
 
-## Mocked vs Live External Status (Not Executed / Blocked)
-All serverless API tests run against mocked `fetch` responses for Supabase, payOS, and Resend because live service credentials are not configured in this sandbox.
+---
 
-| Test / Gate | Status | Reason |
-| --- | --- | --- |
-| Playwright E2E (Desktop + Mobile Chromium) | **BLOCKED** | No Chromium binary installed in sandbox (`NO_CHROMIUM_CACHE`) |
-| Git commit/push & GitHub Actions | **BLOCKED** | Workspace has no `.git` directory |
-| Clean live Supabase migrations `0001`–`0009` & 2-tenant RLS | **BLOCKED** | Live Supabase project credentials not provisioned |
-| Live payOS VND 10,000 payment, webhook & manual refund | **BLOCKED** | Live payOS credentials and HTTPS webhook URL not configured |
-| Live Resend email delivery (`vi`, `en`, `zh`, `ja`) | **PENDING** | Verified sending domain and `RESEND_API_KEY` required |
-| Live Vercel deployment & direct route hard-refresh | **PENDING** | Requires connected Vercel deployment |
-| Live cross-repo NTrip sync | **PENDING** | Separate `NTrip` repository not mounted in sandbox |
-| Supabase backup & restore drill | **BLOCKED** | Requires hosted Supabase database |
+## 3. External Tests Pending (Not Executed in Sandbox)
+- Live GitHub Actions CI run (`NTrip Pro CI`) including `86` Chromium Playwright scenarios.
+- Live Connected Pilot DB workflow (`connected-pilot-tests.yml`) against isolated Supabase project.
+- Live two-tenant RLS test (`Tenant A` vs `Tenant B`).
+- Live payOS webhook & VND 10,000 payment/refund round-trip.
+- Live Resend 4-locale email delivery verification.
+- Live Vercel preview HTTPS smoke test & backup restore drill.

@@ -343,6 +343,8 @@ export default function App() {
           <Route path="/:locale/admin/service-rules" element={<LocaleSync><PlatformAdminGuard><AdminConfigCenterPage section="RULES" /></PlatformAdminGuard></LocaleSync>} />
           <Route path="/:locale/admin/system-health" element={<LocaleSync><PlatformAdminGuard><SystemHealthCenterPage /></PlatformAdminGuard></LocaleSync>} />
           <Route path="/:locale/admin/payments" element={<LocaleSync><PlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><PaymentAdminCenterPage /></React.Suspense></PlatformAdminGuard></LocaleSync>} />
+          <Route path="/admin/setup" element={<Navigate to={`/${locale}/admin/setup`} replace />} />
+          <Route path="/:locale/admin/setup" element={<LocaleSync><PlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><SystemSetupWizardPage /></React.Suspense></PlatformAdminGuard></LocaleSync>} />
           <Route path="/:locale/admin/setup-wizard" element={<LocaleSync><PlatformAdminGuard><React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading...</div>}><SystemSetupWizardPage /></React.Suspense></PlatformAdminGuard></LocaleSync>} />
 
           {/* BE01: Partner Management Platform (Protected by PartnerGuard) */}

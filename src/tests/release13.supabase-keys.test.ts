@@ -63,8 +63,8 @@ describe('Release 13 — New Supabase API Keys, Durable Order Codes, Manual Refu
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   }
 
-  it('holds version at 1.9.0 RC and verifies forward-only migration 0008 and pg_cron script', () => {
-    expect(APP_CONFIG.version).toBe('1.9.0');
+  it('holds version at 1.9.2 RC and verifies forward-only migration 0008 and pg_cron script', () => {
+    expect(APP_CONFIG.version).toBe('1.9.2');
     expect(RELEASE13_MIGRATION).toBe('202612230008_release13_supabase_keys_and_go_live');
 
     const m8 = readFileSync(

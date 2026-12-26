@@ -1,33 +1,42 @@
-# Environment Variables Reference (NTrip Pro V1.9.0 RC)
+# NTrip Pro — Environment Variable Master Inventory (V1.9.2 RC)
 
-> Never commit real credentials or place server-only variables under the `VITE_` prefix. All browser-exposed variables are explicitly marked **Public**.
+Generated directly from source code inspection across `api/` and `src/` (excluding tests). Never commit real secret values to Git or store private keys under `VITE_*`.
 
-| Exact Variable Name | Purpose | Provider | Classification | Required Environment | Where to Obtain | Where to Configure | How to Verify |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `VITE_APP_MODE` | Legacy mode flag (`DEMO`, `STAGING`, `PRODUCTION`) | App | Public | All | Internal config | `.env.local` / Vercel | Confirm `SystemHealthCenterPage` mode badge |
-| `VITE_OPERATING_MODE` | Primary runtime mode (`DEMO`, `CONNECTED_PILOT`, `PRODUCTION`) | App | Public | All | Internal config | `.env.local` / Vercel | `GET /api/health` returns matching `mode` |
-| `OPERATING_MODE` | Optional server-side runtime mode override (prioritized over `VITE_OPERATING_MODE` in payment APIs) | App | Server-only | Pilot / Prod | Internal config | Vercel Project Env | `GET /api/admin/setup-diagnostics` step 1 |
-| `VITE_PUBLIC_APP_URL` | Canonical HTTPS app origin for links & redirects | App | Public | Pilot / Prod | Vercel Domains | Vercel Project Env | Hard-refresh `/vi`, `/en`, `/zh`, `/ja` |
-| `VITE_API_BASE_URL` | Base URL for serverless `/api/*` requests | App | Public | Required in `PRODUCTION` | Vercel Domains | Vercel Project Env | `readRuntimeModeConfig()` passes without error |
-| `VITE_SUPABASE_URL` | Hosted Supabase HTTPS project URL | Supabase | Public | Pilot / Prod | https://supabase.com/dashboard | `.env.local` / Vercel | `setup-diagnostics` step 2 `VERIFIED` |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Preferred new client API key (`sb_publishable_*`) | Supabase | Public | Pilot / Prod | https://supabase.com/dashboard/project/_/settings/api-keys | `.env.local` / Vercel | `setup-diagnostics` step 3 `VERIFIED` |
-| `VITE_SUPABASE_ANON_KEY` | Legacy JWT anon key fallback (leave blank if using publishable key) | Supabase | Public | Legacy fallback | Supabase API Keys | `.env.local` / Vercel | Warning clears once migrated to publishable key |
-| `VITE_NTRIP_API_BASE_URL` | Consumer NTrip marketplace integration URL | NTrip | Public | Optional | NTrip deployment | Vercel Project Env | `setup-diagnostics` step 14 |
-| `VITE_NTRIP_API_URL` | Legacy alias for NTrip API URL | NTrip | Public | Optional | NTrip deployment | Vercel Project Env | `APP_CONFIG.productionStatus.ntripApiConfigured` |
-| `VITE_OSM_TILE_URL` | OpenStreetMap tile URL template (no API key needed) | OSM | Public | Optional | Default `tile.openstreetmap.org` | Vercel Project Env | Map tiles render with OSM attribution |
-| `VITE_SENTRY_DSN` | Public browser error-ingest DSN (not auth token) | Sentry | Public | Optional | https://sentry.io/ | Vercel Project Env | `SystemHealthCenterPage` Sentry row |
-| `VITE_GEMINI_PROXY_URL` | Optional future server-side AI proxy endpoint | Internal | Public | Optional (disabled in DEMO) | Internal proxy | Vercel Project Env | Remains disabled unless configured |
-| `APP_URL` | Trusted redirect origin allowlist for payOS `returnUrl`/`cancelUrl` & HTTPS probe | App | Secret / Server-only | Pilot / Prod | Vercel Domains | Vercel Project Env | `setup-diagnostics` step 15 `VERIFIED` |
-| `SUPABASE_SECRET_KEY` | Preferred new privileged server key (`sb_secret_*`, sent via `apikey` only) | Supabase | Secret / Server-only | Pilot / Prod | https://supabase.com/dashboard/project/_/settings/api-keys | Vercel Project Env | `setup-diagnostics` step 4 `VERIFIED` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Legacy JWT service-role fallback (leave blank if using secret key) | Supabase | Secret / Server-only | Legacy fallback | Supabase API Keys | Vercel Project Env | Used only if `SUPABASE_SECRET_KEY` unset |
-| `SUPABASE_DB_URL` | Direct PostgreSQL URI for CLI migrations & backup drills | Supabase | Secret / Server-only | Migrations / CI | Supabase Database Settings | CI secrets / local CLI | `psql "$SUPABASE_DB_URL" -c "SELECT 1"` |
-| `PAYOS_CLIENT_ID` | payOS merchant client ID | payOS | Secret / Server-only | Production live payments | https://my.payos.vn/ | Vercel Project Env | `setup-diagnostics` step 9 + VND 10k test |
-| `PAYOS_API_KEY` | payOS merchant API key | payOS | Secret / Server-only | Production live payments | https://my.payos.vn/ | Vercel Project Env | `setup-diagnostics` step 9 + VND 10k test |
-| `PAYOS_CHECKSUM_KEY` | payOS HMAC-SHA256 signing & webhook verification secret | payOS | Secret / Server-only | Production live payments | https://my.payos.vn/ | Vercel Project Env | Signed webhook probe returns HTTP `200` |
-| `RESEND_API_KEY` | Resend transactional email API key | Resend | Secret / Server-only | Pilot / Prod | https://resend.com/api-keys | Vercel Project Env | Send test email across `vi/en/zh/ja` |
-| `EMAIL_FROM` | Verified sender address (`no-reply@<domain>`) | Resend | Server-only | Pilot / Prod | https://resend.com/domains | Vercel Project Env | SPF/DKIM verified in Resend dashboard |
-| `CRON_SECRET` | Constant-time Bearer secret guarding `/api/cron/operations` | App | Secret / Server-only | Pilot / Prod | Generate 32+ random bytes | Vercel Project Env | `GET /api/cron/operations` without secret returns `401` |
-| `SENTRY_DSN` | Server-side error reporting ingest DSN | Sentry | Secret / Server-only | Optional | https://sentry.io/ | Vercel Project Env | Test error appears redacted in Sentry |
-| `NTRIP_WEBHOOK_URL` | Public HTTPS target URL for signed NTrip outbox webhooks | NTrip | Server-only | Optional | NTrip deployment | Vercel Project Env | SSRF guard rejects non-HTTPS/private IPs |
-| `NTRIP_API_SIGNING_SECRET` | HMAC-SHA256 signing secret for outbound NTrip webhooks | NTrip | Secret / Server-only | Optional | Shared secret manager | Vercel Project Env | Consumer verifies `x-ntrip-signature` + timestamp |
-| `GEMINI_API_KEY` | Optional future server-side AI proxy key (unused by default) | Google AI | Secret / Server-only | Optional | AI Console | Server env only | Never exposed to browser bundle |
+## 1. Master Inventory
+
+| Exact Variable Name | Provider / Owner | Purpose | Required | Visibility | Scope | Where to Obtain | Where to Configure | Verification Procedure |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `OPERATING_MODE` | NTrip Pro | Authoritative server runtime mode (`DEMO`, `CONNECTED_PILOT`, `PRODUCTION`) read by `/api/health`, `/api/payments/*`, `/api/notifications/email`, `/api/admin/setup-diagnostics` | Recommended (defaults `DEMO`) | Server-only | Preview / Prod | Internal policy | Vercel Env Vars | `GET /api/health` returns matching `mode` |
+| `VITE_OPERATING_MODE` | NTrip Pro | Browser runtime mode (`DEMO`, `CONNECTED_PILOT`, `PRODUCTION`) read by `src/config/runtimeMode.ts` | Required for Pilot/Prod | Public | Demo / Preview / Prod | Internal policy | Vercel Env Vars | Check System Health Center `mode` |
+| `VITE_APP_MODE` | NTrip Pro | Legacy compatibility mode read by `src/config/app.ts` (`DEMO`, `STAGING`, `PRODUCTION`) | Optional (legacy) | Public | Demo / Preview / Prod | Internal policy | Vercel Env Vars | Keep aligned with `VITE_OPERATING_MODE` |
+| `APP_URL` | NTrip Pro / Vercel | Strict HTTPS origin enforced for payOS `returnUrl`/`cancelUrl` and diagnostics probe | Required for Pilot/Prod | Server-only | Preview / Prod | Vercel Domain | Vercel Env Vars | `payos/create` rejects mismatched origins |
+| `VITE_PUBLIC_APP_URL` | NTrip Pro / Vercel | Public HTTPS origin fallback for `APP_URL` and auth redirect configuration | Required for Pilot/Prod | Public | Preview / Prod | Vercel Domain | Vercel Env Vars | Check Step 6 & 15 in `/admin/setup` |
+| `VITE_API_BASE_URL` | NTrip Pro | Optional separate API origin if serverless functions are hosted on another HTTPS domain | Required for `PRODUCTION` in `runtimeMode.ts` | Public | Preview / Prod | Vercel Domain | Vercel Env Vars | `/api/health` fetch resolves HTTP 200 |
+| `VITE_SUPABASE_URL` | Supabase | Project HTTPS URL (client + server) | Required for Pilot/Prod | Public | Preview / Prod | Supabase Dashboard → Settings → API | Vercel Env Vars | Step 2 in `/admin/setup` returns `VERIFIED` |
+| `SUPABASE_URL` | Supabase | Server-only alias fallback for `VITE_SUPABASE_URL` | Optional (alias) | Server-only | Preview / Prod | Supabase Dashboard → Settings → API | Vercel Env Vars | `/api/health` shows `database: NOT_VERIFIED` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase | Preferred public key (`sb_publishable_*`), passed only via `apikey` header | Required for Pilot/Prod | Public | Preview / Prod | Supabase Dashboard → API Keys | Vercel Env Vars | Step 3 in `/admin/setup` shows `PUBLISHABLE` |
+| `SUPABASE_PUBLISHABLE_KEY` | Supabase | Server-only alias for publishable key | Optional (alias) | Server-only | Preview / Prod | Supabase Dashboard → API Keys | Vercel Env Vars | Used by `api/_lib/supabaseAdmin.ts` |
+| `VITE_SUPABASE_ANON_KEY` | Supabase | Legacy JWT anon fallback (`eyJ...`) | Optional (legacy fallback) | Public | Preview / Prod | Supabase Dashboard → Legacy API Keys | Vercel Env Vars | Migrate to `VITE_SUPABASE_PUBLISHABLE_KEY` |
+| `SUPABASE_ANON_KEY` | Supabase | Server-only legacy anon fallback | Optional (legacy fallback) | Server-only | Preview / Prod | Supabase Dashboard → Legacy API Keys | Vercel Env Vars | Read by `supabaseAdmin.ts` if publishable unset |
+| `SUPABASE_SECRET_KEY` | Supabase | Preferred privileged server key (`sb_secret_*`) — never `Bearer`, never `VITE_` | Required for Pilot/Prod | **Secret** | Preview / Prod | Supabase Dashboard → API Keys | Vercel Env Vars (Encrypted) | Step 4 in `/admin/setup` shows `SECRET` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase | Legacy privileged server JWT fallback (`service_role`) — never `VITE_` | Optional (legacy fallback) | **Secret** | Preview / Prod | Supabase Dashboard → Legacy API Keys | Vercel Env Vars (Encrypted) | Migrate to `SUPABASE_SECRET_KEY` |
+| `SUPABASE_DB_URL` | Supabase | Direct PostgreSQL URI for applying migrations & CI pilot verification | Required for migrations/CI | **Secret** | CI / Migration CLI | Supabase Dashboard → Database | GitHub Secrets (`PILOT_SUPABASE_DB_URL`) / CLI | `psql` verifies 9 migrations + RLS |
+| `PAYOS_CLIENT_ID` | payOS | Merchant API v2 client ID | Required for Pilot/Prod payments | **Secret** | Preview (sandbox) / Prod | `my.payos.vn` | Vercel Env Vars (Encrypted) | Step 9 in `/admin/setup` shows `CONFIGURED` |
+| `PAYOS_API_KEY` | payOS | Merchant API v2 API key | Required for Pilot/Prod payments | **Secret** | Preview (sandbox) / Prod | `my.payos.vn` | Vercel Env Vars (Encrypted) | Create low-value test link |
+| `PAYOS_CHECKSUM_KEY` | payOS | HMAC-SHA256 checksum key for signing requests & verifying webhooks | Required for Pilot/Prod payments | **Secret** | Preview (sandbox) / Prod | `my.payos.vn` | Vercel Env Vars (Encrypted) | Bad signature returns `401` on webhook |
+| `RESEND_API_KEY` | Resend | Transactional email API key (VI/EN/ZH/JA); simulated in `DEMO` when unset | Required for live email | **Secret** | Preview / Prod | `resend.com/api-keys` | Vercel Env Vars (Encrypted) | Send test email in 4 locales |
+| `EMAIL_FROM` | Resend | Verified sender email address (SPF/DKIM/DMARC domain) | Required for live email | Server-only | Preview / Prod | `resend.com/domains` | Vercel Env Vars | Confirm email arrives without spam flag |
+| `CRON_SECRET` | NTrip Pro | Bearer token guarding `/api/cron/operations` (constant-time compare) | Required for cron jobs | **Secret** | Preview / Prod | Generated 32+ byte random string | Vercel Env Vars (Encrypted) | Missing/wrong token returns `401` |
+| `VITE_NTRIP_API_BASE_URL` | NTrip | Preferred NTrip consumer API base URL (`runtimeMode.ts`, `setup-diagnostics.ts`) | Optional (integration) | Public | Preview / Prod | NTrip deployment URL | Vercel Env Vars | Step 14 in `/admin/setup` |
+| `VITE_NTRIP_API_URL` | NTrip | Legacy alias checked by `src/config/app.ts` `productionStatus` | Optional (legacy alias) | Public | Preview / Prod | NTrip deployment URL | Vercel Env Vars | Keep aligned with `VITE_NTRIP_API_BASE_URL` |
+| `NTRIP_WEBHOOK_URL` | NTrip | Outbound HTTPS partner webhook endpoint (private/local hosts blocked) | Optional (integration) | Server-only | Preview / Prod | NTrip receiver endpoint | Vercel Env Vars | Cron outbox dispatches signed HTTPS POST |
+| `NTRIP_API_SIGNING_SECRET` | NTrip | Shared HMAC-SHA256 secret signing outbound webhooks & verifying `/api/ntrip/v1-2` | Optional (integration) | **Secret** | Preview / Prod | Shared secret vault | Vercel Env Vars (Encrypted) | Verify `x-ntrip-signature` + `x-ntrip-timestamp` |
+| `VITE_SENTRY_DSN` | Sentry | Browser error monitoring DSN (secret-redacted before send) | Optional | Public | Preview / Prod | `sentry.io` | Vercel Env Vars | Check System Health Center monitoring card |
+| `SENTRY_DSN` | Sentry | Server-side error monitoring DSN | Optional | Server-only | Preview / Prod | `sentry.io` | Vercel Env Vars | `/api/health` shows `errorMonitoring: NOT_VERIFIED` |
+| `VITE_GEMINI_PROXY_URL` | Internal | Optional future AI proxy URL (external AI disabled by default in V1.9.2) | Optional (disabled) | Public | Future | N/A | Leave empty in V1.9.2 | `externalAiEnabled` remains `false` |
+
+## 2. Compatibility & Conflict Notes (Preserved Intentionally)
+- `VITE_APP_MODE` (`src/config/app.ts`) vs `VITE_OPERATING_MODE` / `OPERATING_MODE` (`src/config/runtimeMode.ts` and `api/*`): keep `OPERATING_MODE` and `VITE_OPERATING_MODE` aligned; both remain supported so existing builds/tests do not break.
+- `VITE_NTRIP_API_URL` (`src/config/app.ts`) vs `VITE_NTRIP_API_BASE_URL` (`src/config/runtimeMode.ts` & `api/admin/setup-diagnostics.ts`): keep both aligned if enabling NTrip cross-repo sync.
+- `runtimeMode.ts` blocks any `VITE_*` key containing `SERVICE_ROLE`, `SECRET_KEY`, `SUPABASE_SECRET`, `SIGNING_SECRET`, `PRIVATE_KEY`, `PAYOS_*`, `RESEND_API_KEY`, `CRON_SECRET`, `SUPABASE_DB_URL`, or `GEMINI_API_KEY`.
+- `api/_lib/supabaseAdmin.ts` never sends `sb_secret_*` or `sb_publishable_*` as `Authorization: Bearer` tokens; new opaque keys are sent strictly in the `apikey` header.

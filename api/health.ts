@@ -45,7 +45,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
     });
   }
 
-  const mode = (process.env.VITE_OPERATING_MODE || 'DEMO').toUpperCase();
+  const mode = (process.env.OPERATING_MODE || process.env.VITE_OPERATING_MODE || 'DEMO').trim().toUpperCase();
   const keyDiag = getSupabaseKeyDiagnostics();
   const dbCfg = getSupabaseAdminConfig();
   const hasPayOs = Boolean(
@@ -71,7 +71,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
   return res.status(200).json({
     ok: true,
     status: 'OK',
-    version: '1.9.0',
+    version: '1.9.2',
     mode,
     checkedAt: new Date().toISOString(),
     services,

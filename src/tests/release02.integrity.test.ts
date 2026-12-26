@@ -324,11 +324,11 @@ describe('Mega Release 02 — Universal Business, Smart Scheduling V2 & Platform
     expect(upgraded.multiService?.bookings.length).toBe(legacy400.multiService.bookings.length);
   });
 
-  it('17. Keeps backend readiness adapters strictly in DEMO mode and version at 1.9.0 RC', () => {
+  it('17. Keeps backend readiness adapters strictly in DEMO mode and version at 1.9.2 RC', () => {
     expect(demoBackendAdapters.metadata.usesLocalRepositories).toBe(true);
     expect(demoBackendAdapters.metadata.productionSecurityActive).toBe(false);
     expect(demoBackendAdapters.ai.mode).toBe('RULE_BASED_LOCAL');
-    expect(APP_CONFIG.version).toBe('1.9.0');
+    expect(APP_CONFIG.version).toBe('1.9.2');
     expect(validateDemoDatabasePayload(JSON.stringify(generateDemoDatabase())).ok).toBe(true);
   });
 });

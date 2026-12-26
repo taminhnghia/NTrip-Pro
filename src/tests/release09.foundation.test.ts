@@ -69,10 +69,10 @@ const DEMO_CTX = {
 };
 
 describe('Mega Release 09 — Dual Backend Foundation, Security & API v1.1', () => {
-  it('holds application version at 1.9.0 RC until external gates pass', () => {
-    expect(APP_CONFIG.version).toBe('1.9.0');
+  it('holds application version at 1.9.2 RC until external gates pass', () => {
+    expect(APP_CONFIG.version).toBe('1.9.2');
     const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(pkg.version).toBe('1.9.0');
+    expect(pkg.version).toBe('1.9.2');
   });
 
   it('defaults cleanly to DEMO mode with simulated payments posture', () => {
@@ -276,7 +276,7 @@ describe('Mega Release 09 — Dual Backend Foundation, Security & API v1.1', () 
       expect(headerKeys).toContain(expected.key);
     }
     const rewriteSources = vercel.rewrites.map((r) => r.source);
-    expect(rewriteSources).toEqual(['/vi/:path*', '/en/:path*', '/zh/:path*', '/ja/:path*']);
+    expect(rewriteSources).toEqual(['/vi/:path*', '/en/:path*', '/zh/:path*', '/ja/:path*', '/admin/:path*']);
   });
 
   it('validates NTrip Integration API v1.1.0 envelopes, retry backoff, and idempotent inbox', () => {

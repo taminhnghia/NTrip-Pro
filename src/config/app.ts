@@ -55,7 +55,7 @@ function resolveAppMode(): AppMode {
 
 export const APP_CONFIG = {
   appName: 'NTrip Pro',
-  version: '1.9.0',
+  version: '1.9.2',
   mode: resolveAppMode(),
   defaultLocale: 'vi' as SupportedLocale,
   defaultCurrency: 'VND' as SupportedCurrency,

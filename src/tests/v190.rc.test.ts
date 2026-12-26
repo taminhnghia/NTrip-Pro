@@ -63,8 +63,8 @@ describe('NTrip Pro V1.9.0 Release Candidate — Hardening, Security & Readiness
 
   it('pins package.json, APP_CONFIG, /api/health, and HSTS header for V1.9.0 RC', async () => {
     const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(pkg.version).toBe('1.9.0');
-    expect(APP_CONFIG.version).toBe('1.9.0');
+    expect(pkg.version).toBe('1.9.2');
+    expect(APP_CONFIG.version).toBe('1.9.2');
 
     const vercel = JSON.parse(readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8')) as {
       headers: Array<{ headers: Array<{ key: string; value: string }> }>;
@@ -76,7 +76,7 @@ describe('NTrip Pro V1.9.0 Release Candidate — Hardening, Security & Readiness
     await healthHandler({ method: 'GET', headers: { 'x-real-ip': '203.0.113.90' } }, res);
     expect(res.statusCode).toBe(200);
     const body = res.body as { version: string; services: Record<string, string> };
-    expect(body.version).toBe('1.9.0');
+    expect(body.version).toBe('1.9.2');
     expect(body.services.mapProvider).toBe('NOT_VERIFIED');
   });
 

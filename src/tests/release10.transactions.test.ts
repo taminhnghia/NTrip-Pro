@@ -64,8 +64,8 @@ function createSeedDatabase(): DemoDatabase {
 }
 
 describe('Mega Release 10 — Secure Transaction Engine, Connected Pilot & Financial Ops', () => {
-  it('retains version 1.9.0 RC and points expected migration to 202612230005', () => {
-    expect(APP_CONFIG.version).toBe('1.9.0');
+  it('retains version 1.9.2 RC and points expected migration to 202612230005', () => {
+    expect(APP_CONFIG.version).toBe('1.9.2');
     expect(EXPECTED_SCHEMA_MIGRATION).toBe('202612230005_atomic_booking_v2_and_finance');
   });
 
